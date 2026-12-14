@@ -119,7 +119,7 @@ int main(int argc, char* argv[]) {
     parser.addOption({"video-xml", "Load danmaku for --video after media readiness", "path"});
     parser.addOption({"fullscreen-validation", "Exercise integrated fullscreen during real playback validation"});
     parser.addOption({"playback-validation", "Internal real playback validation duration (seconds)", "seconds"});
-    parser.addOption({"page", "Initial page: home, player, logs, settings, about", "page", "home"});
+    parser.addOption({"page", "Initial page: home, player, logs, settings, about, media", "page", "home"});
     parser.addOption({"online-search", "Open online danmaku search on the home page (UI validation)"});
     parser.addOption({"theme", "Theme for isolated UI validation", "theme"});
     parser.addOption({"window-width", "Width for layout validation", "pixels"});
@@ -130,7 +130,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     try {
-        const QStringList pageNames{"home", "player", "logs", "settings", "about"};
+        const QStringList pageNames{"home", "player", "logs", "settings", "about", "media"};
         const int initialPage = pageNames.indexOf(parser.value("page"));
         if (initialPage < 0) throw std::runtime_error("Unknown initial page");
         const auto paths =
@@ -179,8 +179,12 @@ int main(int argc, char* argv[]) {
         auto* mainWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         if (!mainWindow)
             return 1;
-        if (parser.isSet("window-width"))
-            mainWindow->setWidth(parser.value("window-width").toInt());
+        if (parser.isSet("window-width")) {
+            const int requestedWidth = parser.value("window-width").toInt();
+            if (parser.isSet("smoke-test") && requestedWidth > 0 && requestedWidth < mainWindow->minimumWidth())
+                mainWindow->setMinimumWidth(requestedWidth);
+            mainWindow->setWidth(requestedWidth);
+        }
         backdrop.attach(mainWindow);
         QObject::connect(mainWindow, &QWindow::visibleChanged, &app, [&](bool visible) {
             if (!visible && controller.closingApplication())

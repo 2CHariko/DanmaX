@@ -8,8 +8,9 @@ Invoke-ProjectEnvironment {
     $results = @()
     foreach ($theme in @('light','dark')) {
         foreach ($width in @(520,800,1080)) {
-            foreach ($page in $(if ($SettingsGroups) { @('diagnostics-group','cache-group','metadata-cache-group') } elseif ($ScrollPopup) { @('settings-middle','font-popup') } else { @('home','player','settings','logs','about') })) {
+            foreach ($page in $(if ($SettingsGroups) { @('diagnostics-group','cache-group','metadata-cache-group') } elseif ($ScrollPopup) { @('settings-middle','font-popup') } else { @('home','player','media','settings','logs','about') })) {
                 $name = "$page-$theme-$width"
+                $initialPage = if ($ScrollPopup -or $SettingsGroups) { 'settings' } else { $page }
                 # QQuickWindow::grabWindow captures only Qt pixels, not the DWM
                 # backdrop. Use a deliberate opaque fixture for layout captures;
                 # validate Mica separately with desktop-composited screenshots.
@@ -20,7 +21,7 @@ Invoke-ProjectEnvironment {
                 $info.UseShellExecute = $false
                 $info.CreateNoWindow = $true
                 $info.RedirectStandardError = $true
-                foreach ($arg in @('--smoke-test','--seconds','2','--page',$page,'--theme',$theme,'--window-width',"$width",'--capture',"$output/$name.png",'--data-dir',"$output/$name-data",'--cache-dir',"$output/cache")) { $info.ArgumentList.Add($arg) }
+                foreach ($arg in @('--smoke-test','--seconds','2','--page',$initialPage,'--theme',$theme,'--window-width',"$width",'--capture',"$output/$name.png",'--data-dir',"$output/$name-data",'--cache-dir',"$output/cache")) { $info.ArgumentList.Add($arg) }
                 if ($ScrollPopup -or $SettingsGroups) { $info.ArgumentList.Add('--capture-state'); $info.ArgumentList.Add($page) }
                 $process = [Diagnostics.Process]::Start($info)
                 $errorText = $process.StandardError.ReadToEnd()
