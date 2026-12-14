@@ -5,8 +5,8 @@
 <h1 align="center">DanmaX</h1>
 
 <p align="center">
-  <strong>Windows平台下的原生高性能外挂弹幕工具</strong><br>
-  基于 C++20 与 Qt 6 Quick 构建，专为本地播放器与在线流媒体打造的轻量级、低开销桌面悬浮弹幕系统
+  <strong>Windows 桌面本地视频弹幕覆盖工具</strong><br>
+  基于 C++20 与 Qt 6.11 Quick 构建，在本地播放器或桌面之上叠加透明、鼠标点击穿透的实时弹幕
 </p>
 
 <p align="center">
@@ -14,184 +14,175 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B20-blue.svg?style=flat-square" alt="C++20" />
   <img src="https://img.shields.io/badge/GUI-Qt%206.11%20Quick-41CD52.svg?style=flat-square" alt="Qt 6.11" />
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg?style=flat-square" alt="Windows x64" />
-  <img src="https://img.shields.io/badge/Style-Qt_FluentWinUI3-005FB8.svg?style=flat-square" alt="Qt 官方 FluentWinUI3" />
+  <img src="https://img.shields.io/badge/Style-Qt_FluentWinUI3-005FB8.svg?style=flat-square" alt="Qt FluentWinUI3" />
   <img src="https://img.shields.io/badge/Package-Static%20Single--EXE-orange.svg?style=flat-square" alt="Static EXE" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg?style=flat-square" alt="License: GPL-3.0" /></a>
 </p>
 
 ---
 
-## 项目简介
+## 简介与核心特点
 
-**DanmaX** 是一款专为 Windows 平台打造的原生高性能外挂弹幕工具。它能够将弹幕以完全鼠标穿透、自适应刷新率、低系统资源开销的方式，悬浮置顶在任意本地视频播放器（如 PotPlayer、MPC-HC、VLC、mpv 等）或网页浏览器之上。
+在本地播放器中观看收藏的动画、剧集或电影时，传统播放器通常没有原生弹幕支持。**DanmaX** 为 Windows 10 / 11 x64 提供独立的桌面弹幕覆盖层与配套控制面板，帮助你免重压制、免给播放器装插件即可体验本地与在线弹幕：
 
-可选开发构建已接入 libVLC 内置播放：文字底栏、后退 10 秒／前进 30 秒、隐藏侧栏的观看页、局部深色主题及 F11 全屏，播放中空闲 3 秒隐藏全屏控制条。默认发布预设仍不包含内置播放器，开发运行和实测边界见 [观看布局说明](docs/playback/playback-presentation.md)。
+- **受控播放器联动**：通过应用启动 **PotPlayer x64**（`/new` 独立实例）或 **VLC 3.x x64**，同步播放、暂停与进度位置；结束任务或退出应用时仅请求关闭本次由 DanmaX 启动的实例，不影响你原有的其他播放器窗口。
+- **独立弹幕模式**：无需打开播放器即可加载本地 Bilibili XML 弹幕或在线检索分集，内置单调时钟支持暂停、拖动与偏移微调。
+- **鼠标点击穿透**：弹幕覆盖层使用 Windows 扩展窗口样式（`WS_EX_TRANSPARENT` 与 `WS_EX_NOACTIVATE`），常规点击、双击与滚轮操作会透传给底层播放器。
+- **Windows 11 原生界面**：控制面板基于 Qt 官方 `FluentWinUI3` 与 `QWindowKit` 实现，支持系统深浅色切换、Mica 背景、Windows 11 贴靠布局（Snap Layouts）与官方 Fluent SVG 图标。
+- **绿色便携单文件**：默认静态便携版将运行时编入单个可执行文件，配置、日志与缓存均写在同级目录，不依赖额外安装的运行库。
 
-### 解决的核心痛点
-
-1. **本地观影缺少弹幕互动**：当用户在本地观看收藏的高画质动漫、电影或剧集（如 BDRip）时，传统本地播放器通常缺乏原生弹幕支持。DanmaX 提供免重压制、免内嵌字幕的独立外挂弹幕解决方案。
-2. **传统外挂弹幕工具开销大、易掉帧**：基于 Electron 或网页套壳的弹幕工具常伴随较高的 CPU 与内存消耗，在高刷新率（165Hz/240Hz）或 4K 屏幕上容易出现卡顿或撕裂。DanmaX 底层采用纯 C++20 物理调度与 Qt Quick 场景图硬件加速，兼具丝滑流畅度与极低能耗。
-3. **播放状态同步繁琐**：无需在播放器中安装插件或注入 DLL。DanmaX 通过本次 PotPlayer 原生消息或受控 VLC 本地接口捕获状态与进度；视频就绪后自动匹配，匹配失败会请求指定播放器暂停并提供手动匹配弹窗。
-4. **窗口遮挡与鼠标交互冲突**：全屏弹幕覆盖层原生应用 `WS_EX_TRANSPARENT`，保持 100% 物理点击穿透；控制工具栏则采用物理双窗口架构与吸顶自动隐藏设计，既保障全屏操作无干扰，又能在需要时随时调节时间轴偏移、透明度与字号。
-
----
-
-## 核心特性
-
-| 特性模块 | 技术实现与功能亮点 |
-|---|---|
-| 原生高性能与自适应显存预算 | 纯 C++20 领域核心调度，单一单调时钟帧驱动；采用自适应文字纹理缓存（Texture Budget），动态管理 64 ~ 512 MiB 显存，超限平滑回退矢量渲染，轻松支持高密度同屏弹幕与高刷新率屏幕。 |
-| 视频弹幕同步 | 通过应用打开 PotPlayer x64 或 VLC 3.x x64，按本次受控实例同步；弹幕来源绑定当前视频。 |
-| 本地与在线双弹幕生态 | 支持流式加载 Bilibili XML 本地弹幕文件，自带非法控制字符清洗与缺色容错；开箱即用支持在线弹幕检索与选集下载，并持久化隔离在本地便携缓存目录中。 |
-| 双窗口解耦与 Fluent 沉浸交互 | 弹幕覆盖层与快捷控制栏物理分离，保障全屏 100% 物理点击穿透；主控制面板采用 Qt 官方 FluentWinUI3 原生控件，支持 Windows 11 Mica 材质、系统深浅色自适应与原生 Snap Layouts 贴靠布局。 |
-| 吸顶快捷悬浮工具栏 | 采用独立原生无激活悬浮窗口，平时自动收起无感知；鼠标移至屏幕顶部中央平滑展开，支持实时进度拖拽、微调时间轴偏移、字号缩放、不透明度调节与一键清屏。 |
-| 真正的绿色便携单 EXE | 基于 MSVC `/MT` 静态编译，Qt、QML 插件与 C++ 运行库完整内置于约 34 MiB 的单个可执行文件中；运行时无解压临时目录，同级自动创建并维护配置文件、日志与弹幕缓存。 |
-| 透明的 UTF-8 INI 配置管理 | 首次启动自动生成全中文注释的 `settings.ini` 配置文件（包含 21 项详尽可调参数）；支持运行时防抖原子持久化与内存热生效，配置文件破损自动安全备份。 |
+> [!NOTE]
+> 默认便携发布版（`v0.2.4`）聚焦 **PotPlayer / VLC 外挂联动**与**独立弹幕播放**。仓库同时提供面向开发验证的 **内置 libVLC 观看页（开发版预览）**，详见 [内置播放页接入](docs/playback/libvlc-integration.md) 与 [播放底栏与内置观看布局](docs/playback/playback-presentation.md)。
 
 ---
 
-## 系统架构与数据流
+## 实机界面一览
 
-DanmaX 遵循严格的高内聚、低耦合分层架构设计，各层职责边界清晰明确：
+### 1. 首页周历、番剧推荐与全局搜索
 
-```text
-+--------------------------------------------------------+
-|               QML UI (FluentWinUI3 Controls)           |
-|       [PlayerPage]      [SettingsPage]      [LogsPage] |
-+---------------------------+----------------------------+
-                            | 状态绑定 / 用户操作
-+---------------------------v----------------------------+
-|         Application Layer (AppController / Library)    |
-|  - 状态编排 (Idle/Playing/Paused)   - 多服务顺序回退   |
-|  - INI 原子存储 (SettingsStore)     - 异步 XML/在线流  |
-+---------------------+----------------------+-----------+
-                      | 媒体快照 / 采样推进  | 紧凑时钟帧
-+---------------------v-------+  +-----------v-----------+
-|   Platform Adapter (WinRT)  |  |  C++20 Core (danmaku) |
-|  - 受控实例与媒体采样时间戳|  |  - PlaybackClock      |
-|  - 前台窗口匹配与层级协调   |  |  - 物理轨道防重叠算法 |
-|  - 物理鼠标穿透/透明属性    |  |  - 有界活跃对象池     |
-+-----------------------------+  +-----------+-----------+
-                                             | 活跃弹幕快照移交
-+--------------------------------------------v-----------+
-|             Renderer (Qt Quick Scene Graph)            |
-|  - 整条文字栅格化与图集缓存 (QSGSimpleTextureNode)     |
-|  - 自适应显存预算管控 (TextureBudget: 64 ~ 512 MiB)    |
-|  - 超限平滑回退文字矢量节点 (QSGTextNode)              |
-+--------------------------------------------------------+
-```
+打开 DanmaX 即可查看每日放送周历与近期缓存封面，顶部搜索框（支持 `Ctrl+F`）可直接检索番剧并为当前任务匹配弹幕。
 
-### 架构设计原则
+![DanmaX 深色模式首页界面](docs/assets/screenshots/home-dark.jpg)
 
-1. **领域核心纯粹性**：`src/core/` 领域核心逻辑仅依赖 C++20 标准库，不引入任何 Qt、QML 或 Windows API 依赖，具备完整的平台独立性与确定性单元测试能力。
-2. **生命周期与线程安全**：GUI 与 Qt Quick 渲染生命周期严格解耦，图形硬件资源仅在场景图更新阶段由渲染线程管理，严禁跨线程操作 QML 对象。
-3. **零外部污染**：所有开发依赖、本地配置、运行缓存与构建产物均严格隔离在项目与便携目录之内，不修改系统注册表或永久系统环境变量。
+![DanmaX 浅色模式首页界面](docs/assets/screenshots/home-light.jpg)
+
+### 2. 透明弹幕覆盖层与顶部快捷悬浮工具栏
+
+弹幕覆盖层悬浮在屏幕之上并支持点击穿透；将鼠标移至目标屏幕顶部中央感应带时展开快捷悬浮工具栏，可进行暂停、跳转、调节不透明度、字号与时间轴同步偏移（正值提前、负值延后）。
+
+![透明弹幕覆盖层与顶部快捷悬浮工具栏](docs/assets/screenshots/danmaku-overlay-toolbar.jpg)
+
+### 3. 自动识别与手动匹配弹窗
+
+拖入本地视频后，DanmaX 结合规则与 Anitomy 解析文件名并依次尝试读取本地缓存、已确认关联或在线接口；遇到无法自动识别的文件时，会请求暂停视频并打开“手动匹配弹幕”窗口，支持复制标题搜索或通过 Windows 原生文件选择器加载本地 XML。
+
+![手动匹配弹幕弹窗](docs/assets/screenshots/matching-dialog.jpg)
+
+### 4. 设置与播放器预设管理
+
+设置页采用 Fluent 独立小卡片结构，修改即时生效并写入同级 `settings.ini`；通过 **管理播放器** 弹窗可从注册表自动发现或手动指定本机 PotPlayer / VLC 路径。
+
+![设置页面与外部播放器管理](docs/assets/screenshots/settings-and-players.jpg)
+
+### 5. 内置观看布局（开发版预览）
+
+使用 `windows-libvlc-*` 开发预设构建时，可切换内置观看布局：播放页隐藏侧栏与分割线，应用局部深色控制底栏，并支持 `F11` 全屏与播放中空闲 3 秒隐藏控制条。
+
+![内置观看布局（开发版预览）](docs/assets/screenshots/embedded-watching-preview.jpg)
 
 ---
 
-## 典型使用场景
+## 快速上手（3 步开始使用）
 
-当前开发版本支持视频同步与独立弹幕两种任务：播放页和全宽底部条展示当前视频，媒体库提供打开视频与最近播放。浏览不打断播放，启动应用不自动播放。提供 PotPlayer x64 与 VLC 3.x x64 预设，支持自动发现和路径校验；详见[播放说明](docs/architecture/now-playing.md)及[播放器配置](docs/playback/external-players.md)。尚未重打正式发布包。
+### 第 1 步：下载运行包
 
-1. 在设置中选择默认播放器，然后通过“打开视频”或拖入本地视频开始播放。
-2. 视频就绪后自动匹配弹幕；已有 XML、搜索或缓存均从底部“弹幕”菜单选择。首页卡片／详情选集也将弹幕载入当前视频。
-3. 弹幕菜单提供显示／隐藏、卸载和重新匹配；这些操作保留视频连接。
-4. “更多”结束当前播放；应用拥有的 PotPlayer 随之正常关闭，播放器自行退出也会结束对应弹幕层。VLC 保留现有非拥有语义。
+前往 [GitHub Releases](https://github.com/2CHariko/DanmaX/releases) 获取发布包：
 
-通过“更多 → 独立播放弹幕 XML”可单独播放弹幕，无需播放器，支持暂停、拖动及从搜索／缓存换源。XML 解析成功才切换任务，失败保留当前播放。跟随现有播放器、浏览器 SMTC 连接及手填应用 ID 继续移除。自动匹配失败或歧义时提供当前视频的匹配弹窗，仅恢复本次确认暂停的播放；复杂标题仍可能需要手动选择。
+| 发布版本 | 适用场景 | 说明 |
+|---|---|---|
+| `DanmaX-v0.2.4-windows-x64-portable.exe` | **常规使用（推荐）** | 静态单文件便携版，双击即可启动，不依赖外部运行库 |
+| `DanmaX-v0.2.4-windows-x64.zip` | 需要独立 Qt DLL 的场景 | 解压后运行目录中的 `DanmaX.exe` |
 
+> [!TIP]
+> 建议将 `DanmaX.exe` 放置在具备写入权限的独立目录（如 `D:\Tools\DanmaX\`）。程序会把配置、日志与缓存保存在同级目录，迁移设备时直接复制该文件夹即可保留设置与离线弹幕。
 
----
+### 第 2 步：选择播放模式
 
-## 快速上手与便携运行
+- **模式 A（视频联动）**：先在 **设置 → 播放器配置 → 管理播放器** 中选择并校验 **PotPlayer x64**（`PotPlayerMini64.exe`）或 **VLC 3.x x64**（`vlc.exe`，须包含 Lua HTTP 组件），随后将单个本地视频拖入 DanmaX 窗口或点击 **打开视频** 即可。
+- **模式 B（独立弹幕）**：点击底部操作栏右侧 **更多 → 独立播放弹幕 XML**，或通过搜索/缓存为独立任务选集，无需外部播放器。
 
-### 获取发布包
+### 第 3 步：认识便携目录结构
 
-前往 [Releases 页面](https://github.com/2CHariko/DanmaX/releases) 下载最新发行文件：
-- **`DanmaX-v0.2.4-windows-x64-portable.exe`**：推荐使用。无需解压、无需安装的纯静态单 EXE 便携版，直接双击运行。
-- **`DanmaX-v0.2.4-windows-x64.zip`**：外壳便携压缩包，解压后直接运行目录中的 `DanmaX.exe`。
-
-### 便携目录结构
-
-运行后，程序将在同级目录下维护所有配置与数据，不向系统 AppData 或注册表写入数据：
+首次运行后，程序同级目录结构如下：
 
 ```text
 DanmaX/
-├── DanmaX.exe          # 主程序（静态单文件，约 34 MiB）
-├── settings.ini         # 配置文件（纯 UTF-8，自带完整中文说明）
-├── app.log              # 运行日志（单文件 2 MiB 自动轮转）
-└── cache/              # 运行缓存目录
-    ├── danmaku/        # 在线搜索下载的弹幕缓存（离线可重复使用）
-    └── tmp/            # 临时渲染与解析缓存
+├── DanmaX.exe           # 主程序
+├── settings.ini         # UTF-8 配置文件（含完整中文注释）
+├── player-presets.json  # 默认外部播放器预设与校验后路径
+├── recent-videos.json   # 媒体库最近播放、续播进度与弹幕来源引用
+├── media/               # 视频与弹幕匹配关联记录
+├── app.log              # 运行日志（单文件上限 2 MiB 自动轮转）
+└── cache/
+    ├── danmaku/         # 已下载的在线弹幕缓存（支持离线复用）
+    ├── metadata/        # 番剧元信息与封面缓存
+    └── tmp/             # 进程临时目录（退出后可安全清理）
 ```
 
----
-
-## 上游开源项目与致谢
-
-DanmaX 的构建与良好体验离不开以下优秀开源项目、平台服务及标准的支撑，在此表达诚挚的敬意与感谢：
-
-### 核心框架与底层引擎
-
-- **[Qt 6](https://www.qt.io/) (The Qt Company / Qt Project)**
-  - 许可证：LGPL-3.0-only / GPL-3.0
-  - 作用：为 DanmaX 提供跨组件 GUI 基础、Qt Quick 场景图硬件加速渲染体系（QSGSimpleTextureNode / QSGTextNode）、流式 XML 容错解析引擎与异步网络通讯底层。
-
-### 原生窗口与系统适配
-
-- **[QWindowKit](https://github.com/stdware/qwindowkit) (stdware)**
-  - 许可证：Apache-2.0
-  - 作用：跨平台无边框窗口解决方案，在 Windows 11 下实现原生沉浸式自绘标题栏、系统阴影、Snap Layouts 贴靠布局及 Mica 背景材质集成。
-
-### 视觉设计与图标资产
-
-- **[Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) (Microsoft Corporation)**
-  - 许可证：MIT License
-  - 作用：控制面板、导航栏与快捷悬浮工具栏所采用的统一现代 Fluent 风格矢量图标，经离线转换为高质量 PNG 资产并保留原始 SVG 与 SHA-256 锁定清单。
-
-### 网络服务与开放协议生态
-
-- **[uosc_danmaku](https://github.com/Tony15246/uosc_danmaku) (Tony15246)**
-  - 项目作者：Tony15246
-  - 许可证：GPL-3.0-or-later
-  - 作用与致谢：**DanmaX 默认在线弹幕服务器（`https://danmaku-api.152468.xyz`）由该项目提供支撑**。该服务兼容弹弹play 协议，为 DanmaX 提供了开箱即用的在线弹幕查询与分P下载后端支持。在此对作者 Tony15246 及其开源项目的公共服务支持表示由衷感谢。
-- **[弹弹play (Dandanplay)](https://www.dandanplay.com/) 开放平台协议**
-  - 作用：DanmaX 在线弹幕检索与下载功能遵循并兼容弹弹play 公开 API 规范，实现动画作品关联与分集弹幕检索。
-- **Bilibili XML 弹幕格式**
-  - 作用：业界通用的弹幕数据交换格式，DanmaX 对其提供流式高性能容错解析支持。
-
-### 构建与系统开发基础设施
-
-- **[CMake](https://cmake.org/) (Kitware, Inc.)**：BSD-3-Clause，现代 C++ 构建配置与 CMake Presets 管理。
-- **[Ninja](https://ninja-build.org/) (ninja-build contributors)**：Apache-2.0，高效并行构建底层工具。
-- **Microsoft Windows SDK & C++/WinRT**：Windows 受控进程、窗口消息、高精度时钟与扩展窗口样式支持。
-
-详细第三方许可证说明与合规体系请参阅 **[第三方组件说明 (docs/release/third-party.md)](docs/release/third-party.md)**。
+更多使用细节与常见问题排查，请参阅 [DanmaX 用户指南](docs/user/user-guide.md) 与 [配置文件参考](docs/user/configuration.md)。
 
 ---
 
-## 完整文档导航
+## 核心功能与可调参数
 
-更多进阶用法、架构细节与工程规范请查阅 **[文档中心 (docs/README.md)](docs/README.md)** 及以下专题文档：
-
-| 文档名称 | 核心内容概要 |
+| 功能模块 | 功能机制说明 |
 |---|---|
-| [用户指南 (docs/user/user-guide.md)](docs/user/user-guide.md) | 新手入门、便携目录结构、双模播放技巧、外观微调与常见问题 FAQ |
-| [配置文件参考 (docs/user/configuration.md)](docs/user/configuration.md) | `settings.ini` 21 项全量参数速查字典、字段类型、合法区间与手工编辑规范 |
-| [示例配置文件 (docs/user/settings.example.ini)](docs/user/settings.example.ini) | 首次启动生成的完整 UTF-8 INI 配置文件模板与中文注释 |
-| [C++ / Qt 核心架构 (docs/architecture/cpp-qt-architecture.md)](docs/architecture/cpp-qt-architecture.md) | 系统设计原则、分层边界、线程安全、帧时钟模型与系统隔离规则 |
-| [FluentWinUI3 界面设计系统 (docs/ui/ui-design-system.md)](docs/ui/ui-design-system.md) | Qt 官方 FluentWinUI3 默认控件与平台适配约束、4 单位布局节奏与下拉弹出层边界 |
-| [Windows 便携分发 (docs/release/packaging.md)](docs/release/packaging.md) | 静态单 EXE 架构、依赖精简、配套重编译材料及三种分发格式区别 |
-| [第三方组件与合规说明 (docs/release/third-party.md)](docs/release/third-party.md) | 第三方许可证清单、LGPLv3 静态分发合规流水线与重新链接保障 |
-| [PowerShell 脚本手册 (docs/engineering/scripts-manual.md)](docs/engineering/scripts-manual.md) | 全量 42 个 PowerShell 脚本参数手册、环境准备、静态 SDK 编译与基准测试 |
-| [当前交付状态与验收边界 (docs/status/current-status.md)](docs/status/current-status.md) | 历史里程碑演进记录、全量 CTest 覆盖率与真机实测数据链 |
-| [开发贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md) | 源码编译环境搭建、本地调试、自动化测试与 PR 提交流程 |
+| **视频联动与续播** | 按本应用启动并核实身份的播放器实例同步；满足 `5s ≤ 进度 < 总时长 - 10s` 时支持自动续播，更换或卸载弹幕不会关闭当前视频 |
+| **本地与在线弹幕源** | 流式读取 Bilibili XML（清洗非法 C0 控制字符、缺省颜色回退白色）；支持兼容弹弹play 协议的在线搜索、多服务端顺序回退与本地缓存 |
+| **防重叠物理轨道** | 根据文字实际测算宽高、速度与行距分配安全轨道，默认关闭重叠以保证阅读辨识度；需要高密度展示时可在设置中开启“允许重叠” |
+| **纹理显存预算** | 默认在 `64 MiB ~ 512 MiB` 区间按活跃文字需求动态扩缩文字图片缓存（可手动设为 `32 ~ 1024 MiB`），超出上限的弹幕回退为矢量文本节点渲染 |
+| **快捷悬浮工具栏** | 悬停目标屏幕顶部中央感应带唤出，离开 1 秒自动收起（支持图钉固定）；内置进度预览、时间轴偏移（±120 秒）、字号与不透明度调整及清屏 |
 
 ---
 
-## 开源协议与声明
+## 技术原理与分层架构
 
-- 本项目主程序及源代码采用 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 授权开源。
-- 使用本项目前请仔细阅读 **[免责声明与使用条款 (DISCLAIMER.md)](DISCLAIMER.md)**。
-- 本项目严格履行 LGPLv3 针对静态分发的合规义务，静态发行包配套提供源码快照、SBOM、符号表与脱机重新链接指引，详见 **[第三方组件说明 (docs/release/third-party.md)](docs/release/third-party.md)**。
-- 历史 Python 原型及早期计划文档已完整归档至独立的 **[archive 分支](https://github.com/2CHariko/DanmaX/tree/archive/archive)**，不参与主线代码构建。
+DanmaX 采用“领域核心、应用编排、平台适配、场景图渲染”分层结构，各模块边界清晰：
+
+```text
++-------------------------------------------------------------------+
+|            QML UI (Qt 官方 FluentWinUI3 + QWindowKit)             |
+|       首页 / 播放 / 媒体库 / 日志 / 关于 / 设置 / 快捷工具栏         |
++---------------------------------+---------------------------------+
+                                  │ 属性绑定 / 命令派发
++---------------------------------v---------------------------------+
+|         Application Layer (NowPlayingModel / SeekController)       |
+|  - 双任务互斥编排 (MediaSession / DanmakuSession)                  |
+|  - 混合标题匹配与自动暂停恢复 · UTF-8 INI 原子持久化 (QSaveFile)    |
++------------------------+------------------------+-----------------+
+                         │ 受控实例状态/定位       │ 单调帧时间与状态
++------------------------v--------+   +-----------v-----------------+
+|   Windows Platform Adapter      |   |  纯 C++20 核心 (src/core)    |
+|  - PotPlayer (/new) 原生消息    |   |  - 零 Qt/Win32/WinRT 依赖    |
+|  - VLC 3.x HTTP 校验与关闭      |   |  - TimelineEngine 时间轴游标 |
+|  - WS_EX_TRANSPARENT 穿透与置顶 |   |  - TrackAllocator 物理防重叠 |
++---------------------------------+   +-----------+-----------------+
+                                                  │ 活跃弹幕快照
++-------------------------------------------------v-----------------+
+|              Renderer (Qt Quick D3D11 Scene Graph)                |
+|  - 整条文字按 DPR 栅格化图集 (QSGSimpleTextureNode)             |
+|  - 自适应纹理预算 (64–512 MiB) · 超限回退矢量 (QSGTextNode)       |
++-------------------------------------------------------------------+
+```
+
+- **纯净 C++20 领域核心**：`src/core/` 仅依赖 C++20 标准库，不引入 Qt、QML、Win32 或 WinRT，时间轴与轨道调度可独立进行单元测试。
+- **单一单调时钟帧驱动**：所有在屏弹幕共用同一帧驱动与实际单调时间差，不为单条弹幕创建独立 `Timer` 或线程；暂停冻结位置与寿命，跳转与媒体切换同时重置游标、活动对象与轨道状态。
+- **实事求是的验证边界**：所有测试与实机状态严格区分 **已验证**、**已实现未验证** 与 **计划中**，具体验收数据与已知限制见 [当前交付状态](docs/status/current-status.md)。
+
+---
+
+## 文档中心与参与贡献
+
+全部工程与使用文档统一索引于 **[DanmaX 文档中心 (docs/README.md)](docs/README.md)**：
+
+- **用户与配置**：[用户指南](docs/user/user-guide.md) · [配置文件参考](docs/user/configuration.md) · [默认配置模板](docs/user/settings.example.ini)
+- **播放器与观看**：[外部播放器预设](docs/playback/external-players.md) · [内置播放预览](docs/playback/libvlc-integration.md) · [观看布局规范](docs/playback/playback-presentation.md)
+- **架构与设计**：[C++ / Qt 核心架构](docs/architecture/cpp-qt-architecture.md) · [FluentWinUI3 界面规范](docs/ui/ui-design-system.md) · [看板娘设定集](docs/ui/mascot-design.md) · [当前交付状态](docs/status/current-status.md)
+- **构建与贡献**：[PowerShell 脚本手册](docs/engineering/scripts-manual.md) · [Windows 便携分发](docs/release/packaging.md) · [参与贡献指南](CONTRIBUTING.md)
+
+---
+
+## 开源致谢与许可声明
+
+| 项目 / 协议 | 许可证 | 作用说明 |
+|---|---|---|
+| **[Qt 6](https://www.qt.io/)** | LGPL-3.0-only / GPL-3.0 | GUI 框架、Qt Quick D3D11 场景图、流式 XML 解析与网络通讯 |
+| **[QWindowKit](https://github.com/stdware/qwindowkit)** | Apache-2.0 | Windows 11 无边框标题栏、Snap Layouts 贴靠与 Mica 集成 |
+| **[Anitomy](https://github.com/erengy/anitomy)** | MPL-2.0 | 视频文件名动画标题与集数解析 |
+| **[Fluent System Icons](https://github.com/microsoft/fluentui-system-icons)** | MIT | 界面标准矢量 SVG 图标 |
+| **[uosc_danmaku](https://github.com/Tony15246/uosc_danmaku)**（Tony15246） | GPL-3.0-or-later | 提供默认公共在线弹幕服务（`https://danmaku-api.152468.xyz`，兼容弹弹play 协议） |
+| **[弹弹play 开放协议](https://www.dandanplay.com/)** & **Bilibili XML** | 开放规范 | 在线番剧搜索/弹幕下载接口兼容与本地弹幕格式支持 |
+
+- 本项目主程序及源代码依据 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 开源。
+- 使用前请阅读 **[免责声明与使用条款 (DISCLAIMER.md)](DISCLAIMER.md)**。
+- 静态单 EXE 发行版配套提供源码快照、SBOM、链接符号表与脱机重链接指引，详见 **[第三方组件与合规说明](docs/release/third-party.md)**。

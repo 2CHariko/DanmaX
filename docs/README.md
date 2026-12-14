@@ -134,7 +134,7 @@ docs/
 
 ## 3. 根仓库关联文档
 
-- [项目主页 (README.md)](../README.md)
+- [项目主页 (README.md)](../README.md) · [实机界面一览](../README.md#实机界面一览)
 - [代理开发约束 (AGENTS.md)](../AGENTS.md)
 - [参与贡献指南 (CONTRIBUTING.md)](../CONTRIBUTING.md)
 - [免责声明与使用条款 (DISCLAIMER.md)](../DISCLAIMER.md)
