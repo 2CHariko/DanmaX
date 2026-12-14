@@ -13,6 +13,8 @@ Item {
     property bool presented: false
     property real minimumInset: 16
     property bool titleCopied: false
+    implicitWidth: Math.round(660 * Ui.textScale)
+    implicitHeight: Math.round((manualSearch ? 340 : 520) * Ui.textScale)
     readonly property QtObject activeLibrary: manualSearch ? backend.library : backend.automatic.library
     readonly property real inset: Ui.scrollInset(verticalBar.implicitWidth, minimumInset)
     readonly property bool choosingXml: xmlPicker.busy
