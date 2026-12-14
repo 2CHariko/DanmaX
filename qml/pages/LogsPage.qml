@@ -53,6 +53,7 @@ ColumnLayout {
                     implicitWidth: 140
                     Accessible.name: I18n.logs.filterAccessible
                 }
+                Item { Layout.fillWidth: true; visible: page.width >= 600 }
             }
 
             RowLayout {

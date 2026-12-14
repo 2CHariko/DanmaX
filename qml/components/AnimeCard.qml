@@ -133,7 +133,7 @@ Item {
                 text: cardBadge
                 font.pixelSize: Math.max(9, Math.round(10 * Ui.textScale))
                 font.weight: Font.DemiBold
-                color: "#FFFFFF"
+                color: Ui.accentBadgeText
             }
         }
     }

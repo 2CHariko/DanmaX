@@ -7,7 +7,10 @@ import "../theme"
 SettingsRow {
     id: pane
     required property QtObject backend
-    title: "使用 " + backend.videoOpen.playerName + " 打开视频"
+    readonly property bool asciiPlayerName: /^[A-Za-z0-9]/.test(backend.videoOpen.playerName)
+    title: asciiPlayerName
+        ? ("使用 " + backend.videoOpen.playerName + " 打开视频")
+        : ("使用" + backend.videoOpen.playerName + "打开视频")
     description: backend.videoOpen.pending ? backend.videoOpen.status
         : backend.videoOpen.active ? backend.media.status
         : backend.videoOpen.status.length > 0 ? backend.videoOpen.status
@@ -15,6 +18,7 @@ SettingsRow {
     Button {
         objectName: "openVideoButton"
         text: "打开视频"
+        highlighted: true
         Accessible.name: "选择视频并使用 " + pane.backend.videoOpen.playerName + " 播放"
         onClicked: videoDialog.open()
     }

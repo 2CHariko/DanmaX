@@ -69,6 +69,9 @@ ColumnLayout {
                     objectName: "weekday" + (index + 1)
                     text: modelData
                     highlighted: active
+                    leftPadding: 12
+                    rightPadding: 12
+                    implicitWidth: Math.max(Math.round(56 * Ui.textScale), contentItem.implicitWidth + leftPadding + rightPadding)
                     Accessible.selected: active
                     onClicked: railRoot.weekdaySelected(index + 1)
                 }

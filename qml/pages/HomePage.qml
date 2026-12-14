@@ -22,6 +22,14 @@ PageFrame {
     title: I18n.home.title
     description: I18n.home.description
     headingVisible: !searchPane.showingResults
+    headerActions: [
+        Button {
+            objectName: "refreshCalendar"
+            text: I18n.home.refreshSchedule
+            enabled: !page.backend.metadata.loading
+            onClicked: page.backend.metadata.refreshCalendar(true)
+        }
+    ]
 
     property int activeWeekday: backend.metadata.todayWeekday
     readonly property bool coldLoading: (backend.metadata.loading && backend.metadata.weeklyCalendar.length === 0)
@@ -89,23 +97,16 @@ PageFrame {
         }
     }
 
-    RowLayout {
-        visible: !searchPane.showingResults
+    Label {
+        readonly property string statusText: page.backend.metadata.loading
+            ? (page.backend.metadata.weeklyCalendar.length > 0 ? I18n.home.updatingCache : I18n.home.loadingCalendar)
+            : page.backend.metadata.error
+        visible: !searchPane.showingResults && statusText.length > 0
         Layout.fillWidth: true
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: page.backend.metadata.loading ? (page.backend.metadata.weeklyCalendar.length > 0 ? I18n.home.updatingCache : I18n.home.loadingCalendar) : page.backend.metadata.error
-            visible: text.length > 0
-            color: Ui.secondaryText
-            Accessible.role: Accessible.AlertMessage
-        }
-        Button {
-            objectName: "refreshCalendar"
-            text: I18n.home.refreshSchedule
-            enabled: !page.backend.metadata.loading
-            onClicked: page.backend.metadata.refreshCalendar(true)
-        }
+        wrapMode: Text.WordWrap
+        text: statusText
+        color: page.backend.metadata.loading ? Ui.secondaryText : Ui.cautionText
+        Accessible.role: Accessible.AlertMessage
     }
 
     // 1. 顶部 Hero Banner 流媒体焦点推荐

@@ -227,8 +227,8 @@ Dialog {
 
                     // 左侧海报封面容器（固定经典比例、圆角微边、加载骨架占位）
                     Rectangle {
-                        Layout.preferredWidth: Math.round(130 * Ui.textScale)
-                        Layout.preferredHeight: Math.round(180 * Ui.textScale)
+                        Layout.preferredWidth: Math.round(116 * Ui.textScale)
+                        Layout.preferredHeight: Math.round(160 * Ui.textScale)
                         Layout.alignment: Qt.AlignTop
                         radius: Ui.cardRadius
                         color: Ui.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)

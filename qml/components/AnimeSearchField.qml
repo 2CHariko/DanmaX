@@ -13,6 +13,7 @@ SearchField {
     height: Math.max(28, contentItem.contentHeight + topPadding + bottomPadding)
     Binding { target: keyword.contentItem; property: "placeholderText"; value: I18n.home.searchPlaceholder }
     Binding { target: keyword.contentItem; property: "maximumLength"; value: 512 }
+    Binding { target: keyword.contentItem; property: "Accessible.name"; value: I18n.home.searchAccessible }
     Accessible.name: I18n.home.searchAccessible
 
     // The official SearchField editor is a template TextField with no placeholder visual.

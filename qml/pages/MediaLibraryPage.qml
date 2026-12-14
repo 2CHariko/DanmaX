@@ -26,12 +26,38 @@ PageFrame {
             color: Ui.cautionText
             wrapMode: Text.WordWrap
         }
-        Label {
+        Control {
             visible: page.session.recent.entries.length === 0
-            text: "尚无最近播放。打开一个本地视频即可开始。"
             Layout.fillWidth: true
-            color: Ui.secondaryText
-            wrapMode: Text.WordWrap
+            leftPadding: Ui.cardPaddingX
+            rightPadding: Ui.cardPaddingX
+            topPadding: 24
+            bottomPadding: 24
+            background: Rectangle {
+                radius: Ui.cardRadius
+                color: Ui.cardBackground
+                border.width: 1
+                border.color: Ui.cardBorder
+            }
+            contentItem: ColumnLayout {
+                spacing: 6
+                Label {
+                    text: "尚无最近播放"
+                    font.pixelSize: Ui.bodySize
+                    font.weight: Font.DemiBold
+                    color: Ui.textColor
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                }
+                Label {
+                    text: "点击上方按钮或直接将本地视频拖入窗口即可开始播放并自动匹配弹幕。"
+                    font.pixelSize: Ui.captionSize
+                    color: Ui.secondaryText
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
         }
         Repeater {
             model: page.session.recent

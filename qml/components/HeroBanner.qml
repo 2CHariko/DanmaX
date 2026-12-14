@@ -18,8 +18,8 @@ Control {
     readonly property color heroSurface: Ui.dark ? "#1F1F1F" : "#F3F3F3"
 
     Layout.fillWidth: true
-    Layout.preferredHeight: Math.round(280 * Ui.textScale)
-    Layout.minimumHeight: Math.round(240 * Ui.textScale)
+    Layout.preferredHeight: Math.round(248 * Ui.textScale)
+    Layout.minimumHeight: Math.round(220 * Ui.textScale)
 
     background: Rectangle {
         radius: Ui.cardRadius
@@ -61,7 +61,7 @@ Control {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.margins: Math.round(24 * Ui.textScale)
+            anchors.margins: Math.round(20 * Ui.textScale)
             width: Math.max(0, parent.width < 600 * Ui.textScale
                 ? parent.width - 2 * anchors.margins
                 : Math.min(540 * Ui.textScale, parent.width * 0.65))
@@ -83,7 +83,7 @@ Control {
                         text: I18n.home.airingToday
                         font.pixelSize: Ui.captionSize
                         font.weight: Font.DemiBold
-                        color: "#FFFFFF"
+                        color: Ui.accentBadgeText
                     }
                 }
 

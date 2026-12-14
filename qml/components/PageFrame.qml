@@ -9,6 +9,7 @@ ScrollView {
     property string title
     property string description
     property bool headingVisible: true
+    property alias headerActions: headerActionRow.data
     default property alias entries: contentArea.data
     readonly property alias verticalBar: verticalBar
     readonly property alias bodyItem: body
@@ -56,6 +57,16 @@ ScrollView {
         contentItem.contentY = Math.max(0, Math.min(point.y, contentItem.contentHeight - availableHeight))
         item.forceActiveFocus()
     }
+    Rectangle {
+        parent: page
+        z: 2
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 1
+        visible: Boolean(page.contentItem && page.contentItem.contentY > 1)
+        color: Ui.cardBorder
+    }
     ColumnLayout {
         id: body
         width: page.availableWidth
@@ -68,7 +79,16 @@ ScrollView {
                 Layout.fillWidth: true
                 visible: page.headingVisible
                 spacing: 8
-                Label { id: heading; objectName: "pageHeading"; text: page.title; font.pixelSize: Ui.titleSize; font.weight: Font.DemiBold; color: Ui.textColor; Accessible.role: Accessible.Heading }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Label { id: heading; objectName: "pageHeading"; Layout.fillWidth: true; text: page.title; font.pixelSize: Ui.titleSize; font.weight: Font.DemiBold; color: Ui.textColor; Accessible.role: Accessible.Heading }
+                    RowLayout {
+                        id: headerActionRow
+                        spacing: 8
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                }
                 Label { visible: text.length > 0; text: page.description; color: Ui.secondaryText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             }
         }

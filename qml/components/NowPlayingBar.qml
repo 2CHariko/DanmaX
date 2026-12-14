@@ -21,8 +21,18 @@ Control {
     property bool keyboardFocus: false
     property int hostGeneration: 0
     function focusTransport() { keyboardFocus = true; toggleButton.forceActiveFocus(Qt.TabFocusReason) }
-    function prepareHostChange() {
+    function closeMenus() {
         danmakuMenu.close(); playerMenu.close(); moreMenu.close()
+    }
+    function openAnchoredMenu(menu, anchor) {
+        closeMenus()
+        if (!anchor) { menu.popup(); return }
+        const w = menu.implicitWidth > 0 ? menu.implicitWidth : menu.width
+        const h = menu.implicitHeight > 0 ? menu.implicitHeight : menu.height
+        menu.popup(anchor, Math.min(0, anchor.width - w), -h - 4)
+    }
+    function prepareHostChange() {
+        closeMenus()
         progress.moved = false; hostGeneration++; keyboardFocus = false
     }
     function time(value) {
@@ -44,6 +54,8 @@ Control {
     palette.highlight: watchingTheme ? Ui.playbackAccent : Ui.colors.highlight
     palette.highlightedText: watchingTheme ? Ui.playbackHighlightText : Ui.colors.highlightedText
     palette.disabled.buttonText: watchingTheme ? Ui.playbackDisabled : Ui.colors.mid
+    palette.disabled.text: watchingTheme ? Ui.playbackDisabled : Ui.colors.mid
+    palette.disabled.windowText: watchingTheme ? Ui.playbackDisabled : Ui.colors.mid
     background: Rectangle { color: bar.watchingTheme ? Ui.playbackSurface : Ui.cardBackground; border.width: bar.watchingTheme ? 0 : 1; border.color: Ui.cardBorder }
     contentItem: ColumnLayout {
         spacing: 4
@@ -55,6 +67,7 @@ Control {
                 objectName: "nowPlayingSeek"
                 Layout.fillWidth: true
                 enabled: bar.player.canSeek
+                opacity: enabled ? 1.0 : 0.45
                 from: 0; to: Math.max(1, bar.player.duration)
                 Binding on value { value: bar.player.seekPreviewPosition; when: !progress.pressed }
                 Accessible.name: enabled ? "播放进度" : "播放进度，只读"
@@ -82,11 +95,18 @@ Control {
                 x: 0; anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, (parent.width - center.width) / 2 - 12)
                 visible: !transport.stacked && width >= 80 * Ui.textScale
+                spacing: 2
                 ItemDelegate {
                     objectName: "nowPlayingTitleLink"
                     width: parent.width
+                    leftPadding: 0
+                    rightPadding: 6
+                    topPadding: 2
+                    bottomPadding: 2
+                    implicitHeight: Math.max(Math.round(24 * Ui.textScale), contentItem.implicitHeight + topPadding + bottomPadding)
                     text: bar.player.title
                     display: AbstractButton.TextOnly
+                    Accessible.role: Accessible.Button
                     Accessible.name: "当前播放 " + text + "，转到播放页"
                     onClicked: bar.showPlaying()
                     ToolTip.visible: hovered
@@ -108,6 +128,7 @@ Control {
                 spacing: 4
                 ToolButton {
                     id: backwardButton
+                    anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(implicitWidth, forwardButton.implicitWidth)
                     objectName: "nowPlayingBackward"
                     text: "后退10秒"; icon.source: Ui.icon("chevron-left", bar.watchingTheme || Ui.dark)
@@ -118,6 +139,7 @@ Control {
                 }
                 ToolButton {
                     id: toggleButton
+                    anchors.verticalCenter: parent.verticalCenter
                     objectName: "nowPlayingToggle"
                     text: bar.player.completed ? "重新播放" : bar.player.playing ? "暂停" : "播放"
                     icon.source: Ui.icon(bar.player.playing ? "pause" : "play", bar.watchingTheme || Ui.dark)
@@ -132,6 +154,7 @@ Control {
                 }
                 ToolButton {
                     id: forwardButton
+                    anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(implicitWidth, backwardButton.implicitWidth)
                     objectName: "nowPlayingForward"
                     text: "前进30秒"; icon.source: Ui.icon("chevron-right", bar.watchingTheme || Ui.dark)
@@ -146,10 +169,10 @@ Control {
                 x: transport.stacked ? (parent.width - width) / 2 : parent.width - width
                 y: transport.stacked ? center.height + 8 : (parent.height - height) / 2
                 spacing: 4
-                ToolButton { objectName: "nowPlayingDanmaku"; text: "弹幕"; icon.source: Ui.icon("logs", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; enabled: bar.player.canSelectSource; onClicked: danmakuMenu.popup(); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
-                ToolButton { text: "播放器"; visible: !bar.player.standalone && !bar.compactActions; onClicked: playerMenu.popup() }
+                ToolButton { id: danmakuButton; objectName: "nowPlayingDanmaku"; text: "弹幕"; icon.source: Ui.icon("logs", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; enabled: bar.player.canSelectSource; onClicked: bar.openAnchoredMenu(danmakuMenu, danmakuButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
+                ToolButton { id: playerButton; text: "播放器"; visible: !bar.player.standalone && !bar.compactActions; onClicked: bar.openAnchoredMenu(playerMenu, playerButton) }
                 ToolButton { objectName: "nowPlayingFullscreen"; text: bar.presentation.fullscreen ? "退出全屏" : "全屏"; visible: bar.presentation.watching; icon.source: Ui.icon(bar.presentation.fullscreen ? "full-screen-exit" : "full-screen", bar.watchingTheme || Ui.dark); display: AbstractButton.IconOnly; onClicked: bar.presentation.toggleFullscreen("button"); Accessible.name: text; ToolTip.visible: hovered; ToolTip.text: text + " (F11)" }
-                ToolButton { objectName: "nowPlayingMore"; text: "更多"; icon.source: Ui.icon("chevron-down", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; onClicked: moreMenu.popup(); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
+                ToolButton { id: moreButton; objectName: "nowPlayingMore"; text: "更多"; icon.source: Ui.icon("chevron-down", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; onClicked: bar.openAnchoredMenu(moreMenu, moreButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
             }
         }
     }

@@ -20,7 +20,10 @@ ApplicationWindow {
     property int lastBrowsePage: 0
     readonly property QtObject presentation: backend.presentation
     readonly property bool watching: presentation.watching
-    onSelectedPageChanged: if (selectedPage !== 1) lastBrowsePage = selectedPage
+    onSelectedPageChanged: {
+        if (selectedPage !== 1) lastBrowsePage = selectedPage
+        nowPlayingBar.closeMenus()
+    }
     Binding { target: root.presentation; property: "watching"; value: root.backend.embeddedVideo && root.selectedPage === 1 }
     Binding { target: root.presentation; property: "playing"; value: root.backend.nowPlaying.playing }
     Binding { target: root.presentation; property: "blocked"; value: root.backend.nowPlaying.busy || root.backend.nowPlaying.completed || root.backend.nowPlaying.seekPending || root.backend.nowPlaying.error.length > 0 || root.backend.videoViewport.releaseStatus.length > 0 || nowPlayingBar.interacting }
@@ -236,6 +239,7 @@ ApplicationWindow {
                         objectName: "playerPage"
                         backend: root.backend
                         onOpenVideo: playbackVideoPicker.open()
+                        onOpenStandalone: { standaloneXmlPicker.context = root.backend.nowPlaying.contextId; standaloneXmlPicker.open() }
                     }
                     LogsPage {
                         backend: root.backend

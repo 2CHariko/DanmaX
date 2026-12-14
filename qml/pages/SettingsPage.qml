@@ -72,7 +72,6 @@ PageFrame {
         SettingsRow {
             title: I18n.settings.opacityTitle
             SpinBox { from: 5; to: 100; value: Math.round(page.values.opacity * 100); editable: true; Accessible.name: I18n.settings.opacityAccessible; onValueModified: page.put("opacity", value / 100) }
-            Label { text: I18n.common.percentSuffix }
         }
         SettingsRow {
             title: I18n.settings.chineseConversionTitle
@@ -108,7 +107,27 @@ PageFrame {
 
     SettingsSection {
         title: I18n.settings.syncSection; Layout.fillWidth: true
-        SettingsRow { title: I18n.settings.timeOffsetTitle; description: I18n.settings.timeOffsetDesc; SpinBox { from: -1200; to: 1200; value: Math.round(page.values.timeOffset * 10); editable: true; Accessible.name: I18n.settings.timeOffsetAccessible; onValueModified: page.put("timeOffset", value / 10) } }
+        SettingsRow {
+            title: I18n.settings.timeOffsetTitle
+            description: I18n.settings.timeOffsetDesc
+            SpinBox {
+                from: -1200
+                to: 1200
+                value: Math.round(page.values.timeOffset * 10)
+                editable: true
+                validator: DoubleValidator { bottom: -120.0; top: 120.0; decimals: 1; notation: DoubleValidator.StandardNotation }
+                textFromValue: function(value, locale) {
+                    const sec = value / 10
+                    return (sec > 0 ? "+" : "") + sec.toFixed(1)
+                }
+                valueFromText: function(text, locale) {
+                    const parsed = Number(text.trim().replace("+", ""))
+                    return Number.isFinite(parsed) ? Math.round(parsed * 10) : value
+                }
+                Accessible.name: I18n.settings.timeOffsetAccessible
+                onValueModified: page.put("timeOffset", value / 10)
+            }
+        }
         SettingsRow { title: I18n.settings.screenTitle; AppComboBox { model: page.backend.screens; currentIndex: Math.min(page.values.screenIndex, count - 1); implicitWidth: 240; Accessible.name: I18n.settings.screenAccessible; onActivated: page.put("screenIndex", currentIndex) } }
         SettingsRow { title: I18n.settings.onTopTitle; AppComboBox { objectName: "onTopChoice"; model: I18n.settings.onTopOptions; currentIndex: page.values.onTop; implicitWidth: 160; Accessible.name: I18n.settings.onTopAccessible; onActivated: page.put("onTop", currentIndex) } }
         SettingsRow { title: I18n.settings.foregroundOnlyTitle; description: I18n.settings.foregroundOnlyDesc; Switch { checked: page.values.foregroundOnly; Accessible.name: I18n.settings.foregroundOnlyAccessible; onToggled: page.put("foregroundOnly", checked) } }
@@ -293,11 +312,12 @@ PageFrame {
     Dialog {
         id: serverDialog
         objectName: "danmakuServerDialog"
-        parent: page
+        popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
+        parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
-        width: Math.min(page.width - 32, 540)
-        height: Math.min(implicitHeight, Math.max(0, page.height - 2 * Ui.scrollGap))
+        width: Overlay.overlay ? Math.min(Overlay.overlay.width - 32, 540) : 540
+        height: Overlay.overlay ? Math.min(implicitHeight, Math.max(0, Overlay.overlay.height - 2 * Ui.scrollGap)) : implicitHeight
         title: I18n.settings.serverDialogTitle
         leftPadding: Ui.scrollInset(serverVerticalBar.implicitWidth, padding)
         rightPadding: leftPadding
@@ -332,7 +352,7 @@ PageFrame {
         }
         contentItem: ColumnLayout {
             width: serverDialog.availableWidth
-            implicitWidth: Math.max(380, Math.min(page.width - 64, 508))
+            implicitWidth: Math.max(380, Math.min((Overlay.overlay ? Overlay.overlay.width : page.width) - 64, 508))
             spacing: 12
 
             Label {
@@ -576,13 +596,16 @@ PageFrame {
             title: I18n.metadataCache.coverTitle
             description: I18n.format(I18n.metadataCache.usage, (page.backend.metadata.coverCacheBytes / 1048576).toFixed(2), 512)
         }
-        ActionCard {
-            objectName: "clearMetadataCacheCard"
+        SettingsRow {
             title: I18n.metadataCache.clear
             description: page.backend.metadata.clearingCache ? I18n.metadataCache.clearing : page.backend.metadata.cacheError || (page.backend.metadata.cacheCleared ? I18n.metadataCache.cleared : I18n.metadataCache.description)
-            isExternal: false
-            enabled: !page.backend.metadata.clearingCache
-            onActionTriggered: page.backend.metadata.clearMetadataCache()
+            Button {
+                objectName: "clearMetadataCacheCard"
+                text: I18n.metadataCache.clearBtn
+                enabled: !page.backend.metadata.clearingCache
+                Accessible.name: I18n.metadataCache.clear
+                onClicked: page.backend.metadata.clearMetadataCache()
+            }
         }
     }
 

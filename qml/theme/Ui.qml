@@ -31,7 +31,7 @@ QtObject {
     readonly property color windowSurface: micaActive && !highContrast ? "transparent" : colors.window
     readonly property color contentAreaSurface: highContrast ? "transparent"
         : (micaActive ? (dark ? Qt.rgba(1, 1, 1, 0.035) : Qt.rgba(1, 1, 1, 0.75))
-                      : (dark ? Qt.rgba(1, 1, 1, 0.04) : colors.base))
+                      : (dark ? Qt.rgba(1, 1, 1, 0.04) : "#F3F3F3"))
     readonly property color contentSurface: contentAreaSurface
     readonly property bool dark: Application.styleHints.colorScheme === Qt.Dark
     readonly property int sectionGap: 24
@@ -88,10 +88,12 @@ QtObject {
     readonly property int minimalNavigationWidth: 640
     readonly property int settingsWidth: 1040
     readonly property int contentMaxWidth: 920
-    readonly property color cardBackground: highContrast ? colors.window : (dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(1, 1, 1, 0.70))
+    readonly property color cardBackground: highContrast ? colors.window
+        : (dark ? Qt.rgba(1, 1, 1, 0.05) : (micaActive ? Qt.rgba(1, 1, 1, 0.70) : "#FFFFFF"))
     readonly property color cardBackgroundHover: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0.95, 0.95, 0.95, 0.90))
-    readonly property color cardBorder: highContrast ? colors.windowText : (dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
+    readonly property color cardBorder: highContrast ? colors.windowText : (dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08))
     readonly property color accentColor: highContrast ? colors.highlight : (dark ? "#60CDFF" : "#005FB8")
+    readonly property color accentBadgeText: highContrast ? colors.highlightedText : (dark ? "#000000" : "#FFFFFF")
     readonly property color successText: highContrast ? colors.windowText : (dark ? "#6CCB5F" : "#107C10")
     readonly property color cautionText: highContrast ? colors.windowText : (dark ? "#EAA300" : "#BC4B09")
     readonly property int sectionHeaderSize: Math.round(15 * textScale)

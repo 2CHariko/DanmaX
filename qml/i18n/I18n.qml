@@ -47,6 +47,7 @@ QtObject {
         navCollapsed: "导航已收起",
         home: "首页",
         play: "播放",
+        media: "媒体库",
         logs: "日志",
         settings: "设置",
         about: "关于"
@@ -186,6 +187,7 @@ QtObject {
         coverTitle: "番剧封面",
         usage: "已使用 %1 MiB，上限 %2 MiB",
         clear: "清空元信息缓存",
+        clearBtn: "清空",
         clearing: "正在清空缓存…",
         cleared: "元信息缓存已清空。下次访问时重新获取。",
         description: "自动淘汰较久未使用的内容。清空后可重新获取番剧信息。"
@@ -216,7 +218,7 @@ QtObject {
         fontSizeAccessible: "弹幕字号",
         strokeWidthTitle: "描边宽度",
         strokeWidthAccessible: "描边宽度",
-        opacityTitle: "不透明度",
+        opacityTitle: "不透明度（%）",
         opacityAccessible: "弹幕不透明度百分比",
         chineseConversionTitle: "繁简转换",
         chineseConversionDesc: "自动将弹幕文本转换为指定形式，即时生效。",
@@ -241,9 +243,9 @@ QtObject {
 
         // 同步与窗口
         syncSection: "同步与窗口",
-        timeOffsetTitle: "时间偏移（0.1 秒）",
-        timeOffsetDesc: "相对当前视频调整弹幕时间：正值提前显示弹幕，负值延后。",
-        timeOffsetAccessible: "时间偏移十分之一秒",
+        timeOffsetTitle: "时间偏移（秒）",
+        timeOffsetDesc: "相对当前视频调整弹幕时间：正值提前显示弹幕，负值延后（步进 0.1 秒）。",
+        timeOffsetAccessible: "时间偏移（秒）",
         screenTitle: "显示器",
         screenAccessible: "弹幕显示器",
         onTopTitle: "窗口置顶",
@@ -277,7 +279,7 @@ QtObject {
         addServerBtn: "添加服务地址",
         saveBtn: "保存",
         cancelBtn: "取消",
-        onlineBottomHint: "缓存长期保留，可在播放页离线选择或删除，在首页重新下载；本版本不提供在线账号登录。",
+        onlineBottomHint: "缓存长期保留，可在底栏“弹幕 → 选择缓存弹幕”中离线载入或删除；本版本不提供在线账号登录。",
         serverEmptyPlaceholderTitle: "未配置任何在线弹幕服务器",
         serverEmptyPlaceholderDesc: "点击下方按钮添加第三方服务地址",
 

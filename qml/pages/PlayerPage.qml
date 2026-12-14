@@ -10,6 +10,7 @@ Item {
     readonly property QtObject player: backend.nowPlaying
     readonly property real contentInset: Ui.pageMargin(Window.window ? Window.window.width : width)
     signal openVideo()
+    signal openStandalone()
     function focusHeading() { if (backend.embeddedVideo) viewport.forceActiveFocus(); else information.focusHeading() }
     ColumnLayout {
         anchors.fill: parent
@@ -105,28 +106,33 @@ PageFrame {
             horizontalAlignment: Text.AlignHCenter
         }
         Label { Layout.fillWidth: true; text: page.player.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: Ui.secondaryText }
-        Label { Layout.fillWidth: true; text: page.player.error; textFormat: Text.PlainText; visible: text.length > 0; color: Ui.cautionText; wrapMode: Text.WordWrap; Accessible.role: Accessible.AlertMessage }
+        Label { Layout.fillWidth: true; text: page.player.error; textFormat: Text.PlainText; visible: text.length > 0; color: Ui.cautionText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; Accessible.role: Accessible.AlertMessage }
         BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: page.player.busy; running: visible }
         RowLayout {
             visible: page.player.openingStandalone
-            Layout.fillWidth: true
-            Label { text: "正在准备独立弹幕…"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 8
+            Label { text: "正在准备独立弹幕…"; wrapMode: Text.WordWrap }
             Button { objectName: "cancelStandaloneOpen"; text: "取消"; onClicked: page.player.cancelStandaloneOpen() }
         }
-        Flow {
+        RowLayout {
             visible: !page.player.active
-            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 4
             spacing: 8
-            Button { text: "打开视频"; objectName: "openVideoButton"; onClicked: page.openVideo() }
+            Button { text: "打开视频"; objectName: "openVideoButton"; highlighted: true; onClicked: page.openVideo() }
+            Button { text: "独立播放弹幕 XML"; objectName: "openStandaloneButton"; onClicked: page.openStandalone() }
         }
         RowLayout {
             visible: page.player.video && page.backend.media.restoreFailed
-            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 8
             Button { text: "重试恢复"; onClicked: page.backend.media.retryRestore() }
             Button { text: "按当前位置继续"; onClicked: page.backend.media.continueAtCurrentPosition() }
         }
         RowLayout {
             visible: page.backend.videoOpen.pending || page.backend.videoOpen.needsPlayer
+            Layout.alignment: Qt.AlignHCenter
             Button { text: "取消打开"; objectName: "cancelVideoOpenButton"; onClicked: page.backend.videoOpen.cancel() }
         }
     }
