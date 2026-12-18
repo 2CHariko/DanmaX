@@ -22,13 +22,13 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     : QObject(parent), settings_(dataDirectory),
       logs_(dataDirectory),
       coordinator_(this),
-      danmaku_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, this),
+      danmaku_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this),
       metadata_(cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, this),
       videoOpen_(this, std::move(videoHooks)),
       players_(dataDirectory, this),
       monitor_(this, QDir(cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory).filePath("players/vlc")),
       seek_(&monitor_, this),
-      media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, this, &videoOpen_, &players_, &monitor_),
+      media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this, seek_, &videoOpen_, &players_, &monitor_),
       nowPlaying_(media_, danmaku_, coordinator_, monitor_, seek_, videoOpen_, this),
       foregroundQuery_(foregroundQuery ? std::move(foregroundQuery) : ForegroundQuery(MediaMonitor::targetForeground)),
       mainForegroundQuery_(mainForegroundQuery ? std::move(mainForegroundQuery) : MainForegroundQuery([](QWindow* window) {
@@ -39,6 +39,11 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         emit stateChanged();
     });
     LogModel::install(&logs_);
+    const auto navigate = [this] { emit requestNavigateToPage(1, -1); };
+    connect(&danmaku_, &DanmakuSession::playerPageRequested, this, navigate);
+    connect(&media_, &MediaSession::playerPageRequested, this, navigate);
+    connect(&media_, &MediaSession::showPanelRequested, this, &AppController::showMainWindow);
+    connect(&media_, &MediaSession::endRequested, &nowPlaying_, &NowPlayingModel::endPlayback);
     connect(this, &AppController::stateChanged, &nowPlaying_, &NowPlayingModel::refresh);
     connect(this, &AppController::metricsChanged, &nowPlaying_, &NowPlayingModel::refresh);
     connect(&nowPlaying_, &NowPlayingModel::standaloneRequested, this, [this](const QString& path) {
@@ -57,7 +62,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&windowLayers_, &WindowLayerController::operationFailed, this,
             [this](const QString& message) { logs_.append("WARNING", message); });
     file_ = settings_.values()["lastFile"].toString();
-    danmaku_.file_ = file_;
+    danmaku_.rememberFile(file_);
     connect(&videoOpen_, &VideoOpenService::playerPathSelected, this, [this](const QString& path) {
         if (!players_.setExecutable(path)) {
             videoOpen_.configureProfile(players_.current()); videoOpen_.cancel(); fail(players_.error());
@@ -91,14 +96,12 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&monitor_, &MediaMonitor::ownedPlayerExited, this, [this](const QString& id) {
         if (media_.boundSession() != id) return;
         if (!media_.active()) {
-            media_.status_ = QStringLiteral("播放器已退出，观看进度已保留"); emit media_.stateChanged(); return;
+            media_.playerExited(false); return;
         }
         if (coordinator_.owner() != PlaybackCoordinator::Media) return;
         const bool opening = videoOpen_.pending();
         nowPlaying_.endPlayback();
-        media_.status_ = QStringLiteral("播放器已退出，观看进度已保留");
-        if (opening) media_.error_ = QStringLiteral("播放器在视频就绪前退出，请重新打开视频");
-        emit media_.stateChanged();
+        media_.playerExited(opening);
     });
     connect(this, &AppController::stateChanged, &danmaku_, &DanmakuSession::changed);
     connect(this, &AppController::metricsChanged, &danmaku_, &DanmakuSession::changed);
@@ -153,7 +156,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         if (targetSessionConnected_ && MediaMonitor::monotonicSeconds() - connectionObservedAt_ > danmaku::TimelinePolicy::maxSampleAge) {
             targetSessionConnected_ = false;
             disconnectedContentCleared_ = false;
-            auto missing = media_.latest_;
+            auto missing = media_.latestSample();
             missing.found = false; missing.observedAt = MediaMonitor::monotonicSeconds(); missing.generation = mediaGeneration_;
             if (coordinator_.owner() == PlaybackCoordinator::Media) media_.observe(missing);
             updatePresentationVisibility(true, false);
@@ -276,14 +279,14 @@ void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar
     configure();
 }
 void AppController::fail(const QString& message, bool danmaku) {
-    if (danmaku) { danmaku_.error_ = message; danmaku_.status_ = message; }
+    if (danmaku) { danmaku_.setLoadStatus(message, message); }
     error_ = message;
     logs_.append("ERROR", message);
     emit stateChanged();
 }
 void AppController::clearError() {
     error_.clear();
-    danmaku_.error_.clear();
+    danmaku_.clearError();
     emit stateChanged();
 }
 void AppController::configure() {
@@ -430,7 +433,7 @@ void AppController::loadFile(const QString& input) {
     progress_ = 0;
     error_.clear();
     status_ = QStringLiteral("读取并索引 XML…");
-    danmaku_.error_.clear(); danmaku_.status_ = status_;
+    danmaku_.setLoadStatus(status_);
     emit stateChanged();
     loader_.prepareXml(path, [this, path](XmlResult result) {
         loading_ = false;
@@ -448,7 +451,7 @@ void AppController::loadFile(const QString& input) {
         }
         commitDanmakuItems(std::move(result.items), path);
         file_ = path;
-        danmaku_.file_ = path;
+        danmaku_.rememberFile(path);
         settings_.setValue("lastFile", path);
         status_ = QStringLiteral("已载入 %1 条弹幕").arg(danmaku_.total());
         if (result.skipped > 0)
@@ -459,7 +462,7 @@ void AppController::loadFile(const QString& input) {
         if (result.defaultedColors > 0)
             status_ += QStringLiteral("，%1 条缺失颜色使用白色").arg(result.defaultedColors);
         logs_.append("INFO", status_);
-        danmaku_.status_ = status_;
+        danmaku_.setLoadStatus(status_);
         emit stateChanged();
         emit loadCompleted(true);
     }, [this](int progress) {
@@ -479,13 +482,13 @@ void AppController::discardLoad() {
     progress_ = 0;
 }
 void AppController::start(bool manual) {
-    if (!presentingMedia_) danmaku_.manual_ = manual;
+    if (!presentingMedia_) danmaku_.setManual(manual);
     if (!presentingMedia_) {
-        if ((!manual && renderTestSession_.isEmpty()) || loading_ || danmaku_.items_.empty()) { fail(QStringLiteral("请通过打开视频开始播放")); return; }
+        if ((!manual && renderTestSession_.isEmpty()) || loading_ || danmaku_.dataset().empty()) { fail(QStringLiteral("请通过打开视频开始播放")); return; }
         if (coordinator_.owner() == PlaybackCoordinator::Media) handoff(PlaybackCoordinator::Danmaku);
         else coordinator_.acquire(PlaybackCoordinator::Danmaku);
-        manual_ = danmaku_.manual_ = manual;
-        if (engine_.items().empty()) commitItems(danmaku_.items_, danmaku_.title_);
+        manual_ = manual;
+        if (engine_.items().empty()) commitItems(danmaku_.dataset(), danmaku_.sourceTitle());
     }
     if (running_) return;
     if (rendererSettingsPending_) applyRendererSettings();
@@ -540,16 +543,15 @@ void AppController::unload() {
 void AppController::unloadDanmaku() {
     automaticSource_ = false;
     discardLoad();
-    danmaku_.items_.clear(); danmaku_.title_.clear(); danmaku_.status_ = QStringLiteral("请选择弹幕来源");
-    danmaku_.metadata_.clear();
-    danmaku_.error_.clear();
+    danmaku_.stage({}, {});
+    danmaku_.setLoadStatus(QStringLiteral("请选择弹幕来源"));
     if (coordinator_.owner() != PlaybackCoordinator::Media) resetPlayback(true);
     emit danmaku_.changed();
 }
 void AppController::setManualMode(bool manual) {
-    if (coordinator_.owner() == PlaybackCoordinator::Media) { danmaku_.manual_ = manual; emit danmaku_.changed(); return; }
+    if (coordinator_.owner() == PlaybackCoordinator::Media) { danmaku_.setManual(manual); emit danmaku_.changed(); return; }
     if (running_ || manual_ == manual) return;
-    danmaku_.manual_ = manual;
+    danmaku_.setManual(manual);
     if (manual) { videoOpen_.cancel(); automaticSource_ = false; }
     manual_ = manual;
     emit stateChanged();
@@ -568,11 +570,9 @@ void AppController::commitItems(danmaku::Dataset items, const QString& title) {
     emit stateChanged();
 }
 void AppController::commitDanmakuItems(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& metadata) {
-    danmaku_.metadata_ = metadata;
-    danmaku_.items_ = danmaku::Dataset::prepare(std::move(items)); danmaku_.title_ = title;
-    danmaku_.error_.clear();
-    danmaku_.status_ = QStringLiteral("已载入 %1 条弹幕，可开始播放").arg(danmaku_.items_.size());
-    if (coordinator_.owner() != PlaybackCoordinator::Media) commitItems(danmaku_.items_, title);
+    danmaku_.stage(danmaku::Dataset::prepare(std::move(items)), title, metadata);
+    danmaku_.setLoadStatus(QStringLiteral("已载入 %1 条弹幕，可开始播放").arg(danmaku_.total()));
+    if (coordinator_.owner() != PlaybackCoordinator::Media) commitItems(danmaku_.dataset(), title);
     emit danmaku_.changed();
 }
 QString AppController::boundSession() const {
@@ -749,8 +749,7 @@ void AppController::onSample(const MediaSample& s) {
         std::isfinite(s.observedAt) && s.observedAt > connectionObservedAt_ &&
         danmaku::TimelinePolicy::fresh(connectionAge)) {
         if (s.connection == MediaSample::Connection::Exited && coordinator_.owner() == PlaybackCoordinator::Media) {
-            nowPlaying_.endPlayback(); media_.status_ = QStringLiteral("播放器已退出，观看进度已保留");
-            emit media_.stateChanged(); return;
+            nowPlaying_.endPlayback(); media_.playerExited(false); return;
         }
         connectionObservedAt_ = s.observedAt;
         const bool connected = s.usableTimeline();
@@ -939,8 +938,7 @@ void AppController::beginDemo(int count) {
                          QStringLiteral("弹幕测试 %1 · Fluent / Qt Quick").arg(i).toUtf8().toStdString(),
                          0xffffff});
     rawItems_ = danmaku::Dataset::prepare(std::move(items));
-    danmaku_.items_ = rawItems_;
-    danmaku_.title_ = QStringLiteral("弹幕预览");
+    danmaku_.stage(rawItems_, QStringLiteral("弹幕预览"));
     engine_.loadDataset(rawItems_);
     applyChineseConversion();
     loadedDuration_ = duration_ = 30;
@@ -1034,7 +1032,7 @@ void AppController::showMainWindow() {
 }
 void AppController::showMatchingWindow(QObject* object, int width, int height) {
     auto* window = qobject_cast<QWindow*>(object);
-    if (!window || closingApplication_ || embeddedVideo() || !media_.active() || !media_.automatic_.playbackRecovery()->active()) return;
+    if (!window || closingApplication_ || embeddedVideo() || !media_.active() || !media_.recovery()->active()) return;
     const auto task = media_.taskId();
     const auto session = media_.boundSession();
     const bool activate = MediaMonitor::playerWindowForeground(session);
@@ -1075,4 +1073,10 @@ void AppController::loadCachedDanmaku(const QString& key) {
 void AppController::showAutomaticDanmakuChoice() { media_.showAutomaticDanmakuChoice(); }
 void AppController::copyRecoveryTitle() {
     if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(qobject_cast<AutomaticDanmaku*>(media_.automatic())->playbackRecovery()->title());
+}
+
+void AppController::commitStandalone(danmaku::Dataset data, const QString& title, const QString& file) {
+    file_ = file;
+    commitItems(std::move(data), title);
+    if (!file.isEmpty()) settings_.setValue("lastFile", file);
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "application/SessionPorts.h"
 #include "application/diagnostics/PerformanceMonitor.h"
 #include "infrastructure/AnimeMetadataService.h"
 #include "core/DanmakuEngine.h"
@@ -31,7 +32,7 @@
 #include <functional>
 #include <memory>
 struct XmlResult;
-class AppController final : public QObject {
+class AppController final : public QObject, private StandalonePlayback, private MediaPlaybackHost {
     Q_OBJECT
     Q_PROPERTY(QObject* settings READ settings CONSTANT)
     Q_PROPERTY(QObject* logs READ logs CONSTANT)
@@ -209,8 +210,8 @@ class AppController final : public QObject {
     void onSample(const MediaSample& sample);
 
   private:
-    friend class DanmakuSession;
-    friend class MediaSession;
+    quint64 mediaGeneration() const override { return mediaGeneration_; }
+    void commitStandalone(danmaku::Dataset data, const QString& title, const QString& file) override;
     void handoff(PlaybackCoordinator::Owner owner);
     void bindMedia(const QString& id);
     void presentMedia(std::vector<danmaku::Item> items, const QString& title, MediaSample sample);

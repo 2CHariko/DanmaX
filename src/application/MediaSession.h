@@ -5,7 +5,9 @@
 #include <QTimer>
 #include "application/sources/SourcePreparationService.h"
 #include <optional>
-class AppController;
+class MediaPlaybackHost;
+class PlaybackCoordinator;
+class SeekController;
 class ExternalPlayerStore;
 
 class MediaSession final : public QObject {
@@ -33,7 +35,7 @@ class MediaSession final : public QObject {
   public:
     enum Intent { Normal, Continue, FromStart };
     Q_ENUM(Intent)
-    MediaSession(const QString& data, const QString& cache, AppController* app, VideoOpenService* service,
+    MediaSession(const QString& data, const QString& cache, MediaPlaybackHost& runtime, PlaybackCoordinator& coordinator, QObject* parent, SeekController& seek, VideoOpenService* service,
                  ExternalPlayerStore* players, MediaMonitor* monitor);
     ~MediaSession() override;
     QObject* recent() { return &recent_; }
@@ -80,13 +82,17 @@ class MediaSession final : public QObject {
     void deactivate();
     void flush();
     void configure(const QStringList& servers);
+    MediaSample latestSample() const { return latest_; }
+    void playerExited(bool opening);
   signals:
+    void showPanelRequested();
+    void endRequested();
+    void playerPageRequested();
     void stateChanged();
     void requestOnlineDanmakuSearch();
     void seekRequested(MediaSample expected, double seconds, quint64 request);
     void sourceCommitted();
   private:
-    friend class AppController;
     void beginTask(const QString& path);
     bool requireSource();
     void confirmed();
@@ -98,7 +104,9 @@ class MediaSession final : public QObject {
     void showSourceFailure(const QString& error);
     void accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& source);
     void cancelLoader();
-    AppController* app_;
+    MediaPlaybackHost& runtime_;
+    PlaybackCoordinator& coordinator_;
+    SeekController& seek_;
     VideoOpenService* service_;
     ExternalPlayerStore* players_;
     MediaMonitor* monitor_;

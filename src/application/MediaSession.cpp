@@ -1,6 +1,7 @@
 #include "core/TimelinePolicy.h"
 #include "application/MediaSession.h"
-#include "application/AppController.h"
+#include "application/SessionPorts.h"
+#include "application/SeekController.h"
 #include "infrastructure/ExternalPlayerStore.h"
 #include "infrastructure/XmlLoader.h"
 #include <QClipboard>
@@ -15,17 +16,17 @@ QString associationDirectory(const QString& root) {
     const auto directory = QDir(root).filePath("media"); QDir().mkpath(directory); return directory;
 }
 }
-MediaSession::MediaSession(const QString& data, const QString& cache, AppController* app, VideoOpenService* service,
+MediaSession::MediaSession(const QString& data, const QString& cache, MediaPlaybackHost& runtime, PlaybackCoordinator& coordinator, QObject* parent, SeekController& seek, VideoOpenService* service,
                            ExternalPlayerStore* players, MediaMonitor* monitor)
-    : QObject(app), app_(app), service_(service), players_(players), monitor_(monitor), recent_(data, this),
+    : QObject(parent), runtime_(runtime), coordinator_(coordinator), seek_(seek), service_(service), players_(players), monitor_(monitor), recent_(data, this),
       automatic_(associationDirectory(data), cache, this), library_(cache, this) {
     cacheRoot_ = cache;
     saveTimer_.setInterval(5000); connect(&saveTimer_, &QTimer::timeout, this, &MediaSession::flush);
     connect(service_, &VideoOpenService::validated, this, &MediaSession::beginTask);
-    connect(this, &MediaSession::seekRequested, &app_->seek_, &SeekController::requestSeek);
+    connect(this, &MediaSession::seekRequested, &seek_, &SeekController::requestSeek);
     connect(service_, &VideoOpenService::opening, this, [this](const QString& id) {
         starting_ = false;
-        bound_ = id; app_->bindMedia(id); status_ = QStringLiteral("正在确认播放器中的目标视频…"); emit stateChanged();
+        bound_ = id; runtime_.bindMedia(id); status_ = QStringLiteral("正在确认播放器中的目标视频…"); emit stateChanged();
     });
     connect(service_, &VideoOpenService::confirmed, this, &MediaSession::confirmed);
     connect(service_, &VideoOpenService::failed, this, [this](const QString& error) { error_ = error; status_ = QStringLiteral("打开失败，可重新打开视频"); emit stateChanged(); });
@@ -33,7 +34,7 @@ MediaSession::MediaSession(const QString& data, const QString& cache, AppControl
         if (active_ && !confirmed_ && !starting_) { deactivate(); status_ = QStringLiteral("已取消打开视频"); emit stateChanged(); }
     });
     connect(service_, &VideoOpenService::changed, this, &MediaSession::stateChanged);
-    connect(&app_->seek_, &SeekController::finished, this, [this](quint64 request, bool success, const QString& error) {
+    connect(&seek_, &SeekController::finished, this, [this](quint64 request, bool success, const QString& error) {
         if (!active_ || !restoring_ || request != seekRequest_ || seekTask_ != task_) return;
         if (!success) { restoreError(error); return; }
         prepared();
@@ -42,7 +43,7 @@ MediaSession::MediaSession(const QString& data, const QString& cache, AppControl
     connect(monitor_, &MediaMonitor::playbackControlFinished, automatic_.playbackRecovery(), &PlaybackRecovery::controlFinished);
     connect(automatic_.playbackRecovery(), &PlaybackRecovery::changed, this, &MediaSession::stateChanged);
     connect(automatic_.playbackRecovery(), &PlaybackRecovery::showRequested, this, [this] {
-        if (monitor_->embedded(bound_)) app_->showMainWindow();
+        if (monitor_->embedded(bound_)) emit showPanelRequested();
     });
     connect(&automatic_, &AutomaticDanmaku::changed, this, &MediaSession::stateChanged);
     connect(&automatic_, &AutomaticDanmaku::sourceReady, this, [this] {
@@ -75,7 +76,7 @@ QString MediaSession::status() const {
     const auto warning = automatic_.playbackRecovery()->controlWarning();
     return warning.isEmpty() ? status_ : status_ + QStringLiteral(" · ") + warning;
 }
-bool MediaSession::connected() const { return active_ && app_->targetSessionConnected(); }
+bool MediaSession::connected() const { return active_ && runtime_.targetSessionConnected(); }
 void MediaSession::configure(const QStringList& servers) {
     if (servers_ == servers) return;
     servers_ = servers;
@@ -86,14 +87,14 @@ void MediaSession::configure(const QStringList& servers) {
     }
 }
 void MediaSession::openVideo(const QString& file, int intent) {
-    if (app_->closingApplication_) return;
+    if (runtime_.closingApplication()) return;
     if (intent < Normal || intent > FromStart) return;
     intent_ = intent; opening_ = true;
     service_->configureProfile(players_->current()); service_->open({QUrl::fromLocalFile(RecentVideoStore::normalizedPath(file))});
     opening_ = false;
 }
 void MediaSession::beginTask(const QString& path) {
-    app_->handoff(PlaybackCoordinator::Media);
+    runtime_.handoff(PlaybackCoordinator::Media);
     ++task_; active_ = starting_ = true; confirmed_ = ready_ = writing_ = manualSource_ = automaticStartPending_ = restoringOnlineSource_ = false;
     restoring_ = restoreFailed_ = false; latest_ = {}; confirmedSample_ = {}; lastObservedAt_ = 0; bound_.clear(); video_ = path;
     total_ = 0; sourceTitle_.clear(); error_.clear(); source_ = recent_.lookup(path).value("source").toMap();
@@ -104,7 +105,7 @@ void MediaSession::beginTask(const QString& path) {
     if (restorePosition_ < 5 || restorePosition_ >= record.value("duration").toDouble() - 10) restorePosition_ = 0;
     if (intent_ == FromStart) restorePosition_ = 0;
     status_ = QStringLiteral("正在打开视频…"); saveTimer_.start();
-    emit stateChanged(); emit app_->requestNavigateToPage(1, -1);
+    emit stateChanged(); emit playerPageRequested();
 }
 void MediaSession::confirmed() {
     if (!active_) return;
@@ -117,16 +118,16 @@ bool MediaSession::sameContent(const MediaSample& sample) const {
     return sample.sameConnection(confirmedSample_) && !sample.contentDiffers(confirmedSample_);
 }
 void MediaSession::adoptContent(const MediaSample& sample) {
-    flush(); ++task_; ++seekRequest_; app_->seek_.cancelAll();
+    flush(); ++task_; ++seekRequest_; seek_.cancelAll();
     cancelLoader(); automatic_.reset(); library_.cancel(); automaticStartPending_ = false;
     restoring_ = restoreFailed_ = false;
     source_.clear(); contentMetadata_.clear(); total_ = 0; sourceTitle_.clear(); error_.clear();
-    app_->clearMediaItems();
+    runtime_.clearMediaItems();
     latest_ = confirmedSample_ = sample;
     const QUrl uri(sample.mediaUri);
     video_ = uri.isLocalFile() ? RecentVideoStore::normalizedPath(uri.toLocalFile()) : QString();
     ready_ = true; writing_ = !video_.isEmpty(); manualSource_ = video_.isEmpty();
-    app_->coordinator_.acquire(PlaybackCoordinator::Media);
+    coordinator_.acquire(PlaybackCoordinator::Media);
     if (writing_) {
         recent_.opened(video_);
         automatic_.setFileTitle(QFileInfo(video_).fileName());
@@ -185,12 +186,12 @@ void MediaSession::showSourceFailure(const QString& error) {
     emit stateChanged();
 }
 void MediaSession::observe(const MediaSample& sample) {
-    if (!active_ || sample.id != bound_ || sample.generation != app_->mediaGeneration_) return;
+    if (!active_ || sample.id != bound_ || sample.generation != runtime_.mediaGeneration()) return;
     const auto age = MediaMonitor::monotonicSeconds() - sample.observedAt;
     if (!danmaku::TimelinePolicy::fresh(age) || sample.observedAt <= lastObservedAt_) return;
     lastObservedAt_ = sample.observedAt;
     if (!confirmed_) { service_->observe(sample); return; }
-    if (!sample.sameConnection(confirmedSample_)) { app_->nowPlaying_.endPlayback(); return; }
+    if (!sample.sameConnection(confirmedSample_)) { emit endRequested(); return; }
     if (sample.playback == MediaSample::Playback::Stopped || sample.playback == MediaSample::Playback::Closed) {
         const bool showingMatch = automatic_.playbackRecovery()->active();
         automatic_.playbackRecovery()->invalidate();
@@ -223,7 +224,7 @@ void MediaSession::flush() {
     if (writing_ && confirmed_ && latest_.found) recent_.checkpoint(video_, latest_.position, latest_.duration, source_, contentMetadata_);
 }
 void MediaSession::deactivate() {
-    flush(); ++task_; saveTimer_.stop(); ++seekRequest_; app_->seek_.cancelAll();
+    flush(); ++task_; saveTimer_.stop(); ++seekRequest_; seek_.cancelAll();
     monitor_->closeOwnedPlayer(bound_);
     cancelLoader(); automatic_.reset(); library_.cancel(); automaticStartPending_ = false;
     active_ = confirmed_ = ready_ = writing_ = restoring_ = restoreFailed_ = false;
@@ -260,8 +261,8 @@ void MediaSession::accept(std::vector<danmaku::Item> items, const QString& title
         status_ = QStringLiteral("弹幕已准备，等待播放器恢复同步"); emit stateChanged(); return;
     }
     total_ = static_cast<int>(items.size()); sourceTitle_ = title; source_ = source;
-    app_->presentMedia(std::move(items), title, latest_);
-    latest_.generation = app_->mediaGeneration_;
+    runtime_.presentMedia(std::move(items), title, latest_);
+    latest_.generation = runtime_.mediaGeneration();
     status_ = QStringLiteral("弹幕已载入，正在跟随视频"); error_.clear(); flush();
     const auto task = task_, sourceGeneration = loadGeneration_;
     emit stateChanged(); emit sourceCommitted();
@@ -272,7 +273,7 @@ void MediaSession::unload() {
     cancelLoader(); automatic_.suspend(false); library_.cancel(); manualSource_ = true; automaticStartPending_ = false;
     automatic_.playbackRecovery()->finish(true);
     total_ = 0; sourceTitle_.clear(); source_ = {{"kind", "disabled"}};
-    app_->clearMediaItems(); status_ = QStringLiteral("弹幕已卸载，播放器连接保留"); flush(); emit stateChanged();
+    runtime_.clearMediaItems(); status_ = QStringLiteral("弹幕已卸载，播放器连接保留"); flush(); emit stateChanged();
 }
 void MediaSession::retryMatching() {
     if (!active_ || !ready_) return;
@@ -297,7 +298,7 @@ void MediaSession::showAutomaticDanmakuChoice() { automatic_.openRecovery(); }
 bool MediaSession::requireSource() {
     if (canSelectSource()) return true;
     error_ = active_ ? QStringLiteral("请等待当前视频就绪后选择弹幕") : QStringLiteral("请先打开视频，或从更多菜单独立播放弹幕，再选择来源");
-    emit stateChanged(); emit app_->requestNavigateToPage(1, -1); return false;
+    emit stateChanged(); emit playerPageRequested(); return false;
 }
 void MediaSession::loadCached(const QString& key) { if (!key.isEmpty() && requireSource()) library_.loadCached(key); }
 void MediaSession::searchDanmaku() {
@@ -308,9 +309,15 @@ void MediaSession::searchDanmaku() {
 void MediaSession::searchForAnime(const QString& title, const QString& episodeTitle, double episodeNumber) {
     if (!requireSource()) return;
     if (automatic_.playbackRecovery()->active()) cancelMatching();
-    app_->showMainWindow(); emit requestOnlineDanmakuSearch();
+    emit showPanelRequested(); emit requestOnlineDanmakuSearch();
     if (title.trimmed().isEmpty()) return;
     if (episodeNumber > 0 || !episodeTitle.trimmed().isEmpty()) library_.searchAnimeForEpisode(title.trimmed(), episodeTitle, episodeNumber);
     else library_.searchAnime(title.trimmed());
 }
 void MediaSession::copyRecoveryTitle() { if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(automatic_.playbackRecovery()->title()); }
+
+void MediaSession::playerExited(bool opening) {
+    status_ = QStringLiteral("播放器已退出，观看进度已保留");
+    if (opening) error_ = QStringLiteral("播放器在视频就绪前退出，请重新打开视频");
+    emit stateChanged();
+}

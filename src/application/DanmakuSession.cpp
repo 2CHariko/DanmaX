@@ -1,12 +1,13 @@
 #include "application/DanmakuSession.h"
-#include "application/AppController.h"
+#include "application/SessionPorts.h"
+#include "application/SeekController.h"
 #include "infrastructure/XmlLoader.h"
 #include <QFileInfo>
 #include <QUrl>
 #include <algorithm>
 #include <memory>
-DanmakuSession::DanmakuSession(const QString& data, const QString& cache, AppController* app)
-    : QObject(app), app_(app), library_(cache, this) {
+DanmakuSession::DanmakuSession(const QString& data, const QString& cache, StandalonePlayback& runtime, PlaybackCoordinator& coordinator, QObject* parent)
+    : QObject(parent), runtime_(runtime), coordinator_(coordinator), library_(cache, this) {
     Q_UNUSED(data);
     connect(this, &DanmakuSession::stateChanged, this, &DanmakuSession::changed);
     connect(&library_, &DanmakuLibrary::operationStarted, this, [this] {
@@ -26,27 +27,27 @@ DanmakuSession::DanmakuSession(const QString& data, const QString& cache, AppCon
     });
 }
 DanmakuSession::~DanmakuSession() { disconnect(&library_, nullptr, this, nullptr); cancelXml(); library_.cancel(); }
-bool DanmakuSession::active() const { return productActive_ && app_->coordinator_.owner() == PlaybackCoordinator::Danmaku; }
-bool DanmakuSession::loading() const { return preparing_ || app_->loading_; }
-int DanmakuSession::loadProgress() const { return app_->progress_; }
-QString DanmakuSession::status() const { return running() ? app_->status_ : status_; }
-bool DanmakuSession::running() const { return app_->coordinator_.owner() == PlaybackCoordinator::Danmaku && app_->running_; }
-bool DanmakuSession::playing() const { return running() && app_->playing_; }
-bool DanmakuSession::completed() const { return running() && app_->completed(); }
-double DanmakuSession::position() const { return running() ? app_->position_ : 0; }
-double DanmakuSession::duration() const { return running() ? app_->duration_ : items_.empty() ? 0 : items_.back().time + 15; }
-QString DanmakuSession::mediaTitle() const { return running() ? app_->mediaTitle_ : QString(); }
-bool DanmakuSession::connected() const { return app_->coordinator_.owner() != PlaybackCoordinator::Media && app_->targetSessionConnected_; }
-void DanmakuSession::start(bool manual) { app_->start(manual); }
-void DanmakuSession::stop() { if (app_->coordinator_.owner() == PlaybackCoordinator::Danmaku) app_->stop(); }
+bool DanmakuSession::active() const { return productActive_ && coordinator_.owner() == PlaybackCoordinator::Danmaku; }
+bool DanmakuSession::loading() const { return preparing_ || runtime_.loading(); }
+int DanmakuSession::loadProgress() const { return runtime_.loadProgress(); }
+QString DanmakuSession::status() const { return running() ? runtime_.status() : status_; }
+bool DanmakuSession::running() const { return coordinator_.owner() == PlaybackCoordinator::Danmaku && runtime_.running(); }
+bool DanmakuSession::playing() const { return running() && runtime_.playing(); }
+bool DanmakuSession::completed() const { return running() && runtime_.completed(); }
+double DanmakuSession::position() const { return running() ? runtime_.position() : 0; }
+double DanmakuSession::duration() const { return running() ? runtime_.duration() : items_.empty() ? 0 : items_.back().time + 15; }
+QString DanmakuSession::mediaTitle() const { return running() ? runtime_.mediaTitle() : QString(); }
+bool DanmakuSession::connected() const { return coordinator_.owner() != PlaybackCoordinator::Media && runtime_.targetSessionConnected(); }
+void DanmakuSession::start(bool manual) { runtime_.start(manual); }
+void DanmakuSession::stop() { if (coordinator_.owner() == PlaybackCoordinator::Danmaku) runtime_.stop(); }
 void DanmakuSession::unload() {
-    if (!active()) { app_->unloadDanmaku(); return; }
-    cancelPreparation(); ++task_; app_->resetPlayback(true);
+    if (!active()) { runtime_.unloadDanmaku(); return; }
+    cancelPreparation(); ++task_; runtime_.resetPlayback(true);
     items_.clear(); metadata_.clear(); title_.clear(); file_.clear(); error_.clear();
     status_ = QStringLiteral("弹幕已卸载，请选择新的来源"); emit stateChanged();
 }
-void DanmakuSession::togglePause() { if (running()) app_->togglePause(); }
-void DanmakuSession::seek(double position) { if (running()) app_->seek(position); }
+void DanmakuSession::togglePause() { if (running()) runtime_.togglePause(); }
+void DanmakuSession::seek(double position) { if (running()) runtime_.seek(position); }
 void DanmakuSession::configure(const QStringList& servers) { library_.setServers(servers); }
 void DanmakuSession::cancelXml() {
     ++request_; loader_.cancel(); preparing_ = false;
@@ -63,10 +64,10 @@ void DanmakuSession::prepareXml(const QString& input, bool opening) {
     const QUrl url(input); const auto path = url.isLocalFile() ? url.toLocalFile() : input;
     if (path.isEmpty()) return;
     cancelXml(); library_.cancel(); error_.clear(); preparing_ = true;
-    const auto request = request_, task = task_, owner = app_->coordinator_.generation();
+    const auto request = request_, task = task_, owner = coordinator_.generation();
     emit stateChanged();
     loader_.prepareXml(path, [this, path, opening, request, task, owner](XmlResult result) {
-        if (request != request_ || task != task_ || owner != app_->coordinator_.generation()) return;
+        if (request != request_ || task != task_ || owner != coordinator_.generation()) return;
         preparing_ = false;
         if (result.cancelled) { emit stateChanged(); return; }
         if (!result.error.isEmpty() || result.items.empty()) {
@@ -81,17 +82,15 @@ void DanmakuSession::accept(std::vector<danmaku::Item> items, const QString& tit
     const bool replacing = !opening && active() && running();
     const bool paused = replacing && !playing();
     const double at = replacing ? position() : 0;
-    if (opening) app_->handoff(PlaybackCoordinator::Danmaku);
+    if (opening) runtime_.handoff(PlaybackCoordinator::Danmaku);
     else cancelPreparation();
     productActive_ = manual_ = true; ++task_;
     items_ = danmaku::Dataset::prepare(std::move(items)); metadata_ = metadata; title_ = title; file_ = file; error_.clear();
-    app_->file_ = file;
-    app_->commitItems(items_, title_); app_->start(true);
-    if (paused) app_->togglePause();
-    if (at > 0) app_->seek(std::min(at, duration()));
-    if (!file.isEmpty()) app_->settings_.setValue("lastFile", file);
+    runtime_.commitStandalone(items_, title_, file); runtime_.start(true);
+    if (paused) runtime_.togglePause();
+    if (at > 0) runtime_.seek(std::min(at, duration()));
     status_ = QStringLiteral("独立弹幕已载入");
-    emit stateChanged(); emit sourceCommitted(); emit app_->requestNavigateToPage(1, -1);
+    emit stateChanged(); emit sourceCommitted(); emit playerPageRequested();
 }
 void DanmakuSession::loadCached(const QString& key) { if (active() && !key.isEmpty()) library_.loadCached(key); }
 void DanmakuSession::searchDanmaku() { if (active()) emit requestOnlineDanmakuSearch(); }

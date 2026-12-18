@@ -4,7 +4,8 @@
 #include <QObject>
 #include <QVariantMap>
 #include "application/sources/SourcePreparationService.h"
-class AppController;
+class StandalonePlayback;
+class PlaybackCoordinator;
 
 // Standalone product task and retained C++ renderer/clock fixture state.
 class DanmakuSession final : public QObject {
@@ -29,7 +30,7 @@ class DanmakuSession final : public QObject {
     Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY changed)
     Q_PROPERTY(bool targetSessionConnected READ connected NOTIFY changed)
   public:
-    DanmakuSession(const QString& data, const QString& cache, AppController* app);
+    DanmakuSession(const QString& data, const QString& cache, StandalonePlayback& runtime, PlaybackCoordinator& coordinator, QObject* parent);
     ~DanmakuSession() override;
     QObject* library() { return &library_; }
     bool active() const;
@@ -64,15 +65,26 @@ class DanmakuSession final : public QObject {
     void unload();
     void togglePause();
     void seek(double position);
+    const danmaku::Dataset& dataset() const { return items_; }
+    void rememberFile(const QString& path) { file_ = path; }
+    void setManual(bool manual) { manual_ = manual; }
+    void setLoadStatus(const QString& status, const QString& error = {}) { status_ = status; error_ = error; }
+    void clearError() { error_.clear(); }
+    void stage(danmaku::Dataset items, QString title, QVariantMap metadata = {}) {
+        items_ = std::move(items);
+        title_ = std::move(title);
+        metadata_ = std::move(metadata);
+    }
   signals:
+    void playerPageRequested();
     void changed();
     void stateChanged();
     void sourceCommitted();
     void sourceFailed(QString error);
     void requestOnlineDanmakuSearch();
   private:
-    friend class AppController;
-    AppController* app_;
+    StandalonePlayback& runtime_;
+    PlaybackCoordinator& coordinator_;
     void prepareXml(const QString& file, bool opening);
     void cancelXml();
     void accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& metadata, const QString& file, bool opening);
