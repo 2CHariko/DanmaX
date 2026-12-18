@@ -43,6 +43,7 @@ class DanmakuSession final : public QObject {
     void configure(const QStringList& servers);
     void deactivate();
     void cancelPreparation();
+    QVariantMap metadata() const { return metadata_; }
     QString sourceTitle() const { return title_; }
     QString filePath() const { return file_; }
     int total() const { return static_cast<int>(items_.size()); }
@@ -71,7 +72,6 @@ class DanmakuSession final : public QObject {
     void requestOnlineDanmakuSearch();
   private:
     friend class AppController;
-    friend class NowPlayingModel;
     AppController* app_;
     void prepareXml(const QString& file, bool opening);
     void cancelXml();

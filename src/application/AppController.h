@@ -211,7 +211,6 @@ class AppController final : public QObject {
   private:
     friend class DanmakuSession;
     friend class MediaSession;
-    friend class NowPlayingModel;
     void handoff(PlaybackCoordinator::Owner owner);
     void bindMedia(const QString& id);
     void presentMedia(std::vector<danmaku::Item> items, const QString& title, MediaSample sample);

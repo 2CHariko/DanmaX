@@ -2,7 +2,12 @@
 #include "infrastructure/MediaPlaybackBackend.h"
 #include <QTimer>
 #include <QVariantMap>
-class AppController;
+class MediaSession;
+class DanmakuSession;
+class PlaybackCoordinator;
+class MediaMonitor;
+class SeekController;
+class VideoOpenService;
 
 // The UI's single playback surface. The workflow owners retain their own IO,
 // matching and cancellation; this facade never owns a second playback clock.
@@ -34,7 +39,8 @@ class NowPlayingModel final : public QObject {
     Q_PROPERTY(double position READ position NOTIFY changed)
     Q_PROPERTY(double duration READ duration NOTIFY changed)
   public:
-    explicit NowPlayingModel(AppController* app);
+    NowPlayingModel(MediaSession& media, DanmakuSession& standalone, PlaybackCoordinator& coordinator,
+                    MediaMonitor& monitor, SeekController& seek, VideoOpenService& open, QObject* parent);
     bool video() const;
     bool completed() const;
     bool standalone() const;
@@ -69,9 +75,12 @@ class NowPlayingModel final : public QObject {
     Q_INVOKABLE void replaceDanmaku(const QString& path);
     Q_INVOKABLE void unloadDanmaku();
     Q_INVOKABLE void searchDanmaku();
+    void refresh();
     void observe(const MediaSample& sample);
   signals:
     void changed();
+    void endRequested();
+    void standaloneRequested(QString path);
     void playbackRequested(MediaSample expected, bool play, quint64 request);
     void seekRequested(MediaSample expected, double seconds, quint64 request);
   private:
@@ -79,10 +88,13 @@ class NowPlayingModel final : public QObject {
     bool fresh() const;
     bool same(const MediaSample& sample) const;
     QVariantMap metadata() const;
-    void refresh();
     void request(bool play, double seconds = -1);
     void finish(bool success, const QString& error);
-    AppController* app_;
+    MediaSession& media_;
+    DanmakuSession& danmaku_;
+    PlaybackCoordinator& coordinator_;
+    MediaMonitor& monitor_;
+    VideoOpenService& videoOpen_;
     MediaSample sample_, expected_;
     QTimer deadline_;
     QString error_;

@@ -29,7 +29,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
       monitor_(this, QDir(cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory).filePath("players/vlc")),
       seek_(&monitor_, this),
       media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, this, &videoOpen_, &players_, &monitor_),
-      nowPlaying_(this),
+      nowPlaying_(media_, danmaku_, coordinator_, monitor_, seek_, videoOpen_, this),
       foregroundQuery_(foregroundQuery ? std::move(foregroundQuery) : ForegroundQuery(MediaMonitor::targetForeground)),
       mainForegroundQuery_(mainForegroundQuery ? std::move(mainForegroundQuery) : MainForegroundQuery([](QWindow* window) {
           return window && window->handle() && MediaMonitor::windowOrOwnerForeground(window->winId());
@@ -39,6 +39,20 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         emit stateChanged();
     });
     LogModel::install(&logs_);
+    connect(this, &AppController::stateChanged, &nowPlaying_, &NowPlayingModel::refresh);
+    connect(this, &AppController::metricsChanged, &nowPlaying_, &NowPlayingModel::refresh);
+    connect(&nowPlaying_, &NowPlayingModel::standaloneRequested, this, [this](const QString& path) {
+        if (!closingApplication_) danmaku_.openFile(path);
+    });
+    connect(&nowPlaying_, &NowPlayingModel::endRequested, this, [this] {
+        handoff(PlaybackCoordinator::None);
+        videoOpen_.cancel();
+        configure();
+        mediaGeneration_ = monitor_.select(boundSession(), true);
+        targetSessionConnected_ = false;
+        connectionObservedAt_ = 0;
+        emit stateChanged();
+    });
     connect(&windowLayers_, &WindowLayerController::invalidated, this, [this] { updatePresentationVisibility(true); });
     connect(&windowLayers_, &WindowLayerController::operationFailed, this,
             [this](const QString& message) { logs_.append("WARNING", message); });

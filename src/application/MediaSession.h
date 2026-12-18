@@ -55,6 +55,12 @@ class MediaSession final : public QObject {
     double position() const { return latest_.position; }
     double duration() const { return latest_.duration; }
     bool connected() const;
+    bool confirmedMedia() const { return confirmed_; }
+    bool sameContent(const MediaSample& sample) const;
+    bool restoringRequest(quint64 id) const { return restoring_ && id == seekRequest_; }
+    QVariantMap contentMetadata() const { return contentMetadata_; }
+    QVariantMap source() const { return source_; }
+    PlaybackRecovery* recovery() { return automatic_.playbackRecovery(); }
     bool manualMode() const { return false; }
     QString boundSession() const { return bound_; }
     Q_INVOKABLE void openVideo(const QString& file, int intent = Normal);
@@ -81,7 +87,6 @@ class MediaSession final : public QObject {
     void sourceCommitted();
   private:
     friend class AppController;
-    friend class NowPlayingModel;
     void beginTask(const QString& path);
     bool requireSource();
     void confirmed();
@@ -93,7 +98,6 @@ class MediaSession final : public QObject {
     void showSourceFailure(const QString& error);
     void accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& source);
     void cancelLoader();
-    bool sameContent(const MediaSample& sample) const;
     AppController* app_;
     VideoOpenService* service_;
     ExternalPlayerStore* players_;
