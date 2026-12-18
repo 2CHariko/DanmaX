@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import "../theme"
+import "../i18n"
 
 Dialog {
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
@@ -10,7 +11,7 @@ Dialog {
     required property QtObject player
     property QtObject media: null
     property double task: -1
-    title: "选择缓存弹幕"
+    title: I18n.matching.cachedDialogTitle
     parent: Overlay.overlay
     x: parent ? Math.max(8, (parent.width - width) / 2) : 0
     y: parent ? Math.max(8, (parent.height - height) / 2) : 0
@@ -35,7 +36,7 @@ Dialog {
         alignment: Qt.AlignRight
         Button {
             objectName: "closeCachedDanmaku"
-            text: "关闭"
+            text: I18n.common.close
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
     }
@@ -58,7 +59,7 @@ Dialog {
             scrollTarget: scroll.contentItem
             wheelRegion: scroll.parent
             wheelBottom: dialog.footer.y
-            Accessible.name: "缓存弹幕选择内容滚动条"
+            Accessible.name: I18n.matching.cachedDialogScrollAccessible
         }
         CachedDanmakuPane {
             width: scroll.availableWidth

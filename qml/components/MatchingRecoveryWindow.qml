@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import "../theme"
+import "../i18n"
 
 ApplicationWindow {
     id: dialog
@@ -15,7 +16,7 @@ ApplicationWindow {
     transientParent: null
     // A Windows tool window can take focus on demand without activating on show.
     flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
-    title: "手动匹配弹幕"
+    title: I18n.matching.recoveryTitle
     color: Ui.colors.window
     minimumWidth: Math.min(300, Math.max(1, screen ? screen.width - 32 : 300))
     minimumHeight: Math.min(260, Math.max(1, screen ? screen.height - 48 : 260))
@@ -69,7 +70,7 @@ ApplicationWindow {
         Button {
             id: cancelButton
             objectName: "cancelMatchingRecovery"
-            text: "取消本次匹配"
+            text: I18n.matching.cancelBtn
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         onRejected: dialog.cancelMatching()

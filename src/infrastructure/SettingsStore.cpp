@@ -23,12 +23,12 @@ struct Setting {
 };
 const QList<Setting>& schema() {
     static const QList<Setting> fields{
-        {"Home", "homeShowChineseAnime", false, "首页显示国漫：true=显示，false=隐藏已识别的国漫，默认：false。仅影响首页推荐、追番周历与高分榜，不影响搜索与本地缓存；地区未知或冲突时保留。"},
+        {"Home", "homeShowChineseAnime", false, "首页显示国漫：true=显示，false=隐藏已识别的国漫，默认：false。仅影响首页推荐、追番周历与热门高分，不影响搜索与最近缓存；地区未知或冲突时保留。"},
         {"Online", "danmakuServers", QStringList{"https://danmaku-api.152468.xyz"},
-         "有序兼容服务地址列表，使用 JSON 数组字符串；空数组禁用在线服务。\n默认：https://danmaku-api.152468.xyz。失败或无结果时顺序回退，共享弹弹play ID。\n支持 http/https 和路径前缀，不包含 /api/v2、查询参数或账号密码。旧 danmakuServer 不读取。"},
+         "有序兼容服务地址列表，使用 JSON 数组字符串；空数组禁用在线服务。\n默认：https://danmaku-api.152468.xyz。失败或无结果时顺序回退，各服务须共享弹弹play 番剧与剧集 ID。\n支持 http/https 和路径前缀，不包含 /api/v2、查询参数或账号密码。旧 danmakuServer 不读取。"},
         {"Appearance", "theme", "system",
          "应用主题：system=跟随系统，light=浅色，dark=深色。默认：system。\nWindows 高对比度启用时优先跟随系统，不强制浅色或深色。"},
-        {"Appearance", "micaEnabled", true, "控制窗口 Mica 材质：true=开启，false=纯色。默认：true。系统限制或不支持时自动回退；不影响弹幕覆盖层。"},
+        {"Appearance", "micaEnabled", true, "主控制面板 Mica 材质：true=开启，false=纯色。默认：true。系统限制或不支持时自动回退；不影响弹幕覆盖层。"},
         {"Appearance", "fontFamily", "Microsoft YaHei",
          "弹幕字体名称，默认：Microsoft YaHei（微软雅黑）。不能为空，最多 4096 字符。\n使用系统已安装字体；缺失字形由 Qt 和系统字体回退处理，不随程序分发字体。"},
         {"Appearance", "fontSize", 24,
@@ -36,9 +36,9 @@ const QList<Setting>& schema() {
         {"Appearance", "strokeWidth", 1,
          "弹幕文字描边宽度，单位：逻辑像素；整数 0～6，默认：1，0 表示不描边。"},
         {"Appearance", "opacity", 0.85,
-         "弹幕不透明度，范围：0.05～1.0，默认：0.85（85%）。\n数值越小越透明；只影响弹幕，不改变控制面板的不透明度。"},
+         "弹幕不透明度，范围：0.05～1.0，默认：0.85（85%）。\n数值越小越透明；只影响弹幕覆盖层，不改变主控制面板的不透明度。"},
         {"Danmaku", "speed", 180,
-         "滚动弹幕速度，单位：逻辑像素/秒；整数 30～1500，默认：180。\n暂停时位置冻结；修改速度不会重新加载 XML 或清空全部在屏弹幕。"},
+         "滚动弹幕速度，单位：逻辑像素/秒；整数 30～1500，默认：180。\n暂停时位置冻结；修改速度不会重新载入 XML 或清空全部在屏弹幕。"},
         {"Danmaku", "fixedSeconds", 5.0,
          "顶部、底部固定弹幕的显示时长，单位：秒；范围：1～30，默认：5。\n暂停时间不计入寿命；缩短时长可能让已达到新时限的固定弹幕立即退场。"},
         {"Danmaku", "maxActive", 500,
@@ -50,7 +50,7 @@ const QList<Setting>& schema() {
         {"Danmaku", "overlap", false,
          "轨道已满时是否允许重叠：true=允许，false=禁止，默认：false。\n无论是否开启都优先使用安全轨道；禁止重叠且无可用位置时丢弃新弹幕。"},
         {"Danmaku", "chineseConversion", "off",
-         "弹幕简繁转换：off=保持原样，simplified=转为简体中文，traditional=转为繁体中文。默认：off。\n修改后即时对当前与后续弹幕生效。"},
+         "弹幕繁简转换：off=保留原样，simplified=转为简体，traditional=转为繁体。默认：off。\n修改后即时对当前与后续弹幕生效。"},
         {"Rendering", "textureBudgetAuto", true,
          "文字图片预算模式：true=按当前活动弹幕需求自动调整，false=手动固定预算。默认：true。\n自动从最多 64 MiB 起步，预留 25% 余量并分档增长，持续低需求 10 秒后收缩；不查询系统可用显存。"},
         {"Rendering", "textureBudgetMiB", 512,
@@ -60,7 +60,7 @@ const QList<Setting>& schema() {
         {"Window", "screenIndex", 0,
          "弹幕显示器索引，整数 0～32，默认：0（系统枚举的第一台）。\n按播放时的显示器列表选择；显示器断开或索引越界时使用可用显示器。"},
         {"Window", "onTop", 1,
-         "覆盖窗置顶，整数 0 或 1，默认：1。\n0=不置顶；1=置顶，使用窗口事件恢复与 100 毫秒周期检查。旧值 2/3 自动迁移为 1。\n不保证覆盖独占全屏、受保护视频或其他置顶窗口。"},
+         "弹幕覆盖层置顶，整数 0 或 1，默认：1。\n0=不置顶；1=置顶，使用窗口事件恢复与 100 毫秒周期检查。旧值 2/3 自动迁移为 1。\n不保证覆盖独占全屏、受保护视频或其他置顶窗口。"},
         {"Window", "foregroundOnly", false,
          "仅当前视频播放器在前台时显示：true=开启，false=关闭，默认：false。\n按本次受控实例的进程身份识别前台，不把其他同名播放器当成目标。"},
         {"Diagnostics", "debug", false,
@@ -72,7 +72,7 @@ const QList<Setting>& schema() {
         {"Logging", "logToFile", true,
          "是否写入 app.log：true=写入，false=只保留界面日志，默认：true。\n单文件上限 2 MiB，保留一份 app.log.1 轮转备份。"},
         {"Playback", "lastFile", "",
-         "最近加载的 XML 路径，默认：空字符串；由加载文件操作自动保存。\n启动时只恢复路径显示，不自动加载或播放；文件移动后请重新选择。\n手动填写建议使用正斜杠，如 D:/弹幕/example.xml，含逗号或分号的路径必须保留双引号。"}};
+         "最近载入的 XML 路径，默认：空字符串；由载入文件操作自动保存。\n启动时只恢复路径显示，不自动载入或播放；文件移动后请重新选择。\n手动填写建议使用正斜杠，如 D:/弹幕/example.xml，含逗号或分号的路径必须保留双引号。"}};
     return fields;
 }
 QVariant checked(const QString& key, const QVariant& value, const QVariant& fallback) {

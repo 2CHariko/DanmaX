@@ -40,7 +40,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     LogModel::install(&logs_);
     connect(&windowLayers_, &WindowLayerController::invalidated, this, [this] { updatePresentationVisibility(true); });
     connect(&windowLayers_, &WindowLayerController::operationFailed, this,
-            [this](const QString& message) { logs_.append("WARN", message); });
+            [this](const QString& message) { logs_.append("WARNING", message); });
     file_ = settings_.values()["lastFile"].toString();
     danmaku_.file_ = file_;
     connect(&videoOpen_, &VideoOpenService::playerPathSelected, this, [this](const QString& path) {
@@ -76,7 +76,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&monitor_, &MediaMonitor::ownedPlayerExited, this, [this](const QString& id) {
         if (media_.boundSession() != id) return;
         if (!media_.active()) {
-            media_.status_ = QStringLiteral("本次播放器已退出，观看进度已保留"); emit media_.stateChanged(); return;
+            media_.status_ = QStringLiteral("播放器已退出，观看进度已保留"); emit media_.stateChanged(); return;
         }
         if (coordinator_.owner() != PlaybackCoordinator::Media) return;
         const bool opening = videoOpen_.pending();
@@ -151,7 +151,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     metricsTimer_.start();
     videoOpen_.configureProfile(players_.current());
     configure();
-    logs_.append("INFO", QStringLiteral("C++ / Qt FluentWinUI3 已启动"));
+    logs_.append("INFO", QStringLiteral("DanmaX 已启动"));
 }
 AppController::~AppController() {
     seek_.cancelAll();
@@ -456,10 +456,10 @@ void AppController::loadFile(const QString& input) {
                 file_ = path;
                 danmaku_.file_ = path;
                 settings_.setValue("lastFile", path);
-                status_ = QStringLiteral("已载入 %1 条，过滤 %2 条").arg(danmaku_.total()).arg(result.skipped);
+                status_ = QStringLiteral("已载入 %1 条弹幕").arg(danmaku_.total());
                 if (result.skipped > 0)
-                    status_ += QStringLiteral("（无效 %1，不支持的模式 %2）")
-                                   .arg(result.invalidRecords).arg(result.unsupportedModes);
+                    status_ += QStringLiteral("，过滤 %1 条（无效 %2，不支持的模式 %3）")
+                                   .arg(result.skipped).arg(result.invalidRecords).arg(result.unsupportedModes);
                 if (result.sanitizedCharacters > 0)
                     status_ += QStringLiteral("，修复 %1 个非法控制字符").arg(result.sanitizedCharacters);
                 if (result.defaultedColors > 0)

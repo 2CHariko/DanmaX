@@ -2602,7 +2602,7 @@ ApplicationWindow {
             texts.append(tip->property("text").toString());
         }
         QVERIFY(texts.contains(QStringLiteral("暂停")));
-        QVERIFY(texts.contains(QStringLiteral("停止并退出")));
+        QVERIFY(texts.contains(QStringLiteral("结束独立弹幕播放")));
         QVERIFY(texts.contains(QStringLiteral("播放进度")));
         QVERIFY(texts.contains(QStringLiteral("一键清屏")));
         const auto originalScheme = qGuiApp->styleHints()->colorScheme();
@@ -2626,7 +2626,7 @@ ApplicationWindow {
                 QCOMPARE(content->property("wrapMode").toInt(), 0); // Text.NoWrap
                 QVERIFY(content->width() >= content->implicitWidth() - 0.5);
                 QVERIFY(!content->property("truncated").toBool());
-                if (tip->property("text").toString() == QStringLiteral("停止并退出")) {
+                if (tip->property("text").toString() == QStringLiteral("结束独立弹幕播放")) {
                     QTest::qWait(30);
                     QVERIFY(content->window()->grabWindow().save(evidence +
                         (theme == Qt::ColorScheme::Light ? "/tip-light.png" : "/tip-dark.png")));

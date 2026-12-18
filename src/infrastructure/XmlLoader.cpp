@@ -105,7 +105,7 @@ XmlResult readDanmakuXml(const QString& path, std::stop_token stop,
         }
         xml.readNext();
         if (xml.isDTD()) {
-            result.error = QStringLiteral("不支持包含 DTD 的 XML");
+            result.error = QStringLiteral("不支持包含外部文档定义（DTD）的 XML 文件，请使用标准 Bilibili 弹幕 XML");
             result.items.clear();
             return result;
         }

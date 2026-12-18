@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import "../theme"
+import "../i18n"
 
 RowLayout {
     id: captionButtons
@@ -29,14 +30,14 @@ RowLayout {
     CaptionButton {
         id: minBtn
         objectName: "captionMinimize"
-        text: "最小化"
+        text: I18n.window.minimize
         icon.source: Ui.icon("subtract", captionButtons.watchingTheme || Ui.dark)
         onClicked: if (captionButtons.win) captionButtons.win.showMinimized()
     }
     CaptionButton {
         id: maxBtn
         objectName: "captionMaximize"
-        text: captionButtons.isMaximized ? "向下还原" : "最大化"
+        text: captionButtons.isMaximized ? I18n.window.restore : I18n.window.maximize
         icon.source: Ui.icon(captionButtons.isMaximized ? "square-multiple" : "square", captionButtons.watchingTheme || Ui.dark)
         onClicked: {
             if (captionButtons.win) {
@@ -48,7 +49,7 @@ RowLayout {
     CaptionButton {
         id: closeBtn
         objectName: "captionClose"
-        text: "关闭"
+        text: I18n.window.close
         icon.source: Ui.icon("dismiss", captionButtons.watchingTheme || Ui.dark)
         icon.color: hovered || down ? Ui.captionCloseText : captionButtons.watchingTheme ? Ui.playbackText : Ui.textColor
         background: Rectangle {

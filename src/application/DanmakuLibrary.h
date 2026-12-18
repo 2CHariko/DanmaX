@@ -25,6 +25,7 @@ class DanmakuLibrary final : public QObject {
     Q_PROPERTY(bool scanning READ scanning NOTIFY cacheChanged)
     Q_PROPERTY(int progress READ progress NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(bool statusHint READ statusHint NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString searchKeyword READ searchKeyword NOTIFY searchKeywordChanged)
     Q_PROPERTY(QString requestedEpisode READ requestedEpisode NOTIFY changed)
@@ -45,6 +46,7 @@ class DanmakuLibrary final : public QObject {
     bool scanning() const { return scanning_; }
     int progress() const { return progress_; }
     QString status() const { return status_; }
+    bool statusHint() const { return statusHint_; }
     QString error() const { return error_; }
     QString searchKeyword() const { return searchKeyword_; }
     QString requestedEpisode() const;
@@ -105,7 +107,7 @@ class DanmakuLibrary final : public QObject {
     QPointer<QNetworkReply> reply_;
     QTimer deadline_;
     int timeoutMs_, progress_{-1};
-    bool busy_{}, scanning_{};
+    bool busy_{}, scanning_{}, statusHint_{};
     quint64 generation_{}, scanGeneration_{};
     QThreadPool worker_, scanner_;
     std::stop_source workerStop_, scannerStop_;

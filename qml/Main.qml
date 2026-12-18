@@ -147,9 +147,9 @@ ApplicationWindow {
                     objectName: "watchingBack"
                     visible: root.watching
                     anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                    text: "返回"; icon.source: Ui.icon("chevron-left", true)
+                    text: I18n.window.back; icon.source: Ui.icon("chevron-left", true)
                     palette.buttonText: Ui.playbackText; palette.button: Ui.playbackSurface
-                    Accessible.name: "返回浏览页面"
+                    Accessible.name: I18n.window.backAccessible
                     onClicked: root.navigate(root.lastBrowsePage)
                 }
                 Layout.fillWidth: true
@@ -358,23 +358,23 @@ ApplicationWindow {
         id: standaloneXmlPicker
         objectName: "standaloneXmlPicker"
         property double context: -1
-        title: "独立播放弹幕 XML"
+        title: I18n.nowPlaying.openStandalone
         fileMode: FileDialog.OpenFile
-        nameFilters: ["弹幕 XML (*.xml)"]
+        nameFilters: [I18n.common.xmlFileFilter]
         onAccepted: if (context === root.backend.nowPlaying.contextId) root.backend.nowPlaying.openStandalone(selectedFile)
     }
     FileDialog {
         id: playbackVideoPicker
-        title: "打开视频"
-        nameFilters: ["视频 (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.m4v *.ts *.m2ts)"]
+        title: I18n.videoOpen.chooseVideoTitle
+        nameFilters: [I18n.common.videoFileFilter]
         onAccepted: root.backend.media.openVideo(selectedFile)
     }
     FileDialog {
         id: playbackXmlPicker
         property double task: -1
         property QtObject workflow: null
-        title: root.backend.nowPlaying.count > 0 ? "更换弹幕 XML" : "加载弹幕 XML"
-        nameFilters: ["弹幕 XML (*.xml)"]
+        title: root.backend.nowPlaying.count > 0 ? I18n.nowPlaying.replaceXml : I18n.nowPlaying.loadXml
+        nameFilters: [I18n.common.xmlFileFilter]
         onAccepted: {
             if (workflow && workflow === root.backend.nowPlaying.sourceSession && task === workflow.taskId && workflow.canSelectSource)
                 root.backend.nowPlaying.replaceDanmaku(selectedFile)
@@ -384,7 +384,7 @@ ApplicationWindow {
     FileDialog {
         id: missingPlayerDialog
         objectName: "missingPlayerDialog"
-        title: "选择 " + root.backend.videoOpen.playerName + "，随后继续打开视频"
+        title: I18n.joinName(I18n.videoOpen.choosePlayerPrefix, root.backend.videoOpen.playerName, I18n.videoOpen.choosePlayerSuffix)
         fileMode: FileDialog.OpenFile
         nameFilters: [root.backend.videoOpen.executableFilter]
         onAccepted: root.backend.videoOpen.choosePlayer(selectedFile)

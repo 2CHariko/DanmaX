@@ -20,13 +20,13 @@ public:
         return false;
 #endif
     }
-    QString synchronizationLabel() const override { return available() ? QStringLiteral("应用内播放 · libVLC") : QStringLiteral("此构建未包含内置播放器"); }
+    QString synchronizationLabel() const override { return available() ? QStringLiteral("应用内直接播放") : QStringLiteral("此构建未包含内置播放器"); }
     QString validate(const QString& path) const override { return path.isEmpty() ? QString() : QStringLiteral("内置播放器不接受外部程序路径"); }
     QString preflight(const ExternalPlayerProfile&) const override {
 #ifdef DANMAKU_ENABLE_LIBVLC
         return LibVlcBackend::preflight();
 #else
-        return QStringLiteral("此构建未包含内置播放器，请使用内置开发预设构建");
+        return QStringLiteral("此构建未包含内置播放器，请选择 PotPlayer 或 VLC 等外部播放器");
 #endif
     }
     QStringList arguments(const ExternalPlayerProfile&, const QString&) const override { return {}; }
@@ -54,7 +54,7 @@ class VlcAdapter final : public IExternalPlayerAdapter {
     QString id() const override { return "vlc"; }
     QString displayName() const override { return "VLC"; }
     bool managedPlayback() const override { return true; }
-    QString synchronizationLabel() const override { return QStringLiteral("本地 HTTP 同步"); }
+    QString synchronizationLabel() const override { return QStringLiteral("本地接口同步"); }
     QString executableFilter() const override { return QStringLiteral("VLC (vlc.exe)"); }
     bool canDiscover() const override { return true; }
     QStringList discoverCandidates() const override { return VlcLauncher::discoverCandidates(); }

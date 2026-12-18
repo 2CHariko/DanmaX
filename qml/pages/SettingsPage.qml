@@ -331,7 +331,7 @@ PageFrame {
             Button {
                 id: saveServerBtn
                 objectName: "saveServersBtn"
-                text: I18n.settings.saveBtn
+                text: I18n.common.save
                 enabled: serverEditor.isDirty
                 highlighted: serverEditor.isDirty
                 onClicked: {
@@ -343,7 +343,7 @@ PageFrame {
             Button {
                 id: cancelServerBtn
                 objectName: "cancelServersBtn"
-                text: I18n.settings.cancelBtn
+                text: I18n.common.cancel
                 onClicked: {
                     serverEditor.reload()
                     serverDialog.close()
@@ -634,11 +634,27 @@ PageFrame {
 
     Dialog {
         id: resetDialog
+        objectName: "resetSettingsDialog"
         title: I18n.settings.resetDialogTitle
         modal: true
         anchors.centerIn: Overlay.overlay
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        Label { text: I18n.settings.resetDialogContent }
+        closePolicy: Popup.CloseOnEscape
+        standardButtons: Dialog.NoButton
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            Button {
+                objectName: "confirmResetSettings"
+                text: I18n.settings.resetBtn
+                highlighted: true
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                objectName: "cancelResetSettings"
+                text: I18n.common.cancel
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        Label { text: I18n.settings.resetDialogContent; wrapMode: Text.WordWrap }
         onAccepted: page.backend.settings.reset()
     }
 }

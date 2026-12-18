@@ -500,6 +500,7 @@ private slots:
         QCOMPARE(server.searchRequests, 2); QVERIFY(service.searchStale()); QVERIFY(!service.searchError().isEmpty());
         service.setBaseUrl("http://127.0.0.1:1"); service.searchBangumi("empty"); QTRY_VERIFY(!service.searching());
         QVERIFY(!service.searchStale()); QVERIFY(!service.searchError().isEmpty());
+        QVERIFY(!service.searchError().contains(QStringLiteral("HTTP 0")));
     }
     void clearCancelsLateWritesAndPreservesOtherCaches() {
         MockBangumiServer server; QTemporaryDir dir;

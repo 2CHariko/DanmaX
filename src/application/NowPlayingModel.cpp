@@ -110,11 +110,11 @@ QString NowPlayingModel::status() const {
 }
 QString NowPlayingModel::error() const { return !error_.isEmpty() ? error_ : standalone() ? app_->danmaku_.error_ : app_->media_.error_; }
 QString NowPlayingModel::controlHint() const {
-    if (standalone()) return QStringLiteral("播放／暂停控制独立弹幕时间轴");
+    if (standalone()) return QStringLiteral("播放/暂停控制独立弹幕时间轴");
     if (!active()) return QStringLiteral("请打开视频或独立播放弹幕");
     if (busy()) return QStringLiteral("正在处理播放任务");
-    if (!fresh()) return QStringLiteral("等待本次播放器连接");
-    return QStringLiteral("播放／暂停控制当前视频；弹幕开关只改变显示");
+    if (!fresh()) return QStringLiteral("等待播放器建立连接");
+    return QStringLiteral("播放/暂停控制当前视频；弹幕开关仅控制显示或隐藏");
 }
 int NowPlayingModel::count() const { return standalone() ? app_->danmaku_.total() : video() ? app_->media_.total_ : 0; }
 double NowPlayingModel::position() const { return standalone() ? app_->danmaku_.position() : video() ? app_->media_.position() : 0; }

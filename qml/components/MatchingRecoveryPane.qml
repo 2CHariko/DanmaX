@@ -3,6 +3,7 @@ import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import DanmaX.Native
 import "../theme"
+import "../i18n"
 
 Item {
     id: pane
@@ -63,7 +64,7 @@ Item {
             viewport: scroll
             scrollTarget: scroll.contentItem
             wheelRegion: pane
-            Accessible.name: "手动匹配内容滚动条"
+            Accessible.name: I18n.matching.scrollBarAccessible
         }
         ColumnLayout {
             id: contentColumn
@@ -168,7 +169,7 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            text: "当前播放文件名／媒体标题"
+                            text: I18n.matching.mediaInfoLabel
                             font.pixelSize: Ui.captionSize
                             font.weight: Font.DemiBold
                             color: Ui.secondaryText
@@ -177,7 +178,7 @@ Item {
 
                         Button {
                             objectName: "copyRecoveryFileName"
-                            text: pane.titleCopied ? "已复制" : "复制完整文件名"
+                            text: pane.titleCopied ? I18n.matching.copiedBtn : I18n.matching.copyFileNameBtn
                             onClicked: {
                                 pane.backend.copyRecoveryTitle()
                                 pane.titleCopied = true
@@ -193,7 +194,7 @@ Item {
                         readOnly: true
                         selectByMouse: true
                         wrapMode: TextEdit.WrapAnywhere
-                        Accessible.name: "当前播放文件名，可选择并复制"
+                        Accessible.name: I18n.matching.fileNameAccessible
                     }
                 }
             }
@@ -229,7 +230,7 @@ Item {
                         }
 
                         Label {
-                            text: "在线匹配弹幕"
+                            text: I18n.matching.onlineCardTitle
                             font.pixelSize: Ui.sectionHeaderSize
                             font.weight: Font.DemiBold
                             color: Ui.textColor
@@ -239,8 +240,8 @@ Item {
                             Layout.fillWidth: true
                             Layout.leftMargin: 4
                             text: pane.manualSearch
-                                ? "搜索并确认动画与剧集后载入"
-                                : "输入番名搜索并选集载入"
+                                ? I18n.matching.onlineManualDesc
+                                : I18n.matching.onlineRecoveryDesc
                             font.pixelSize: Ui.captionSize
                             color: Ui.secondaryText
                             elide: Text.ElideRight
@@ -253,7 +254,7 @@ Item {
                         enabled: !pane.backend.loading
                         Layout.fillWidth: true
                         library: pane.activeLibrary
-                        loadActionText: "确认并载入弹幕"
+                        loadActionText: I18n.matching.confirmLoadBtn
                         onCancelled: pane.cancelMatching()
                         onOpenSettings: {
                             pane.cancelMatching()
@@ -267,12 +268,12 @@ Item {
             SettingsRow {
                 visible: pane.allowLocalXml
                 iconSource: Ui.icon("open")
-                title: "使用本地 XML 弹幕"
-                description: "已有本地下载好的弹幕文件时，可直接导入并载入"
+                title: I18n.matching.localXmlTitle
+                description: I18n.matching.localXmlDesc
 
                 Button {
                     objectName: "chooseRecoveryXml"
-                    text: "选择本地 XML"
+                    text: I18n.matching.chooseLocalXmlBtn
                     enabled: pane.presented && pane.backend.canSelectSource && !xmlPicker.busy
                     onClicked: {
                         pane.xmlPickerError = ""
@@ -285,14 +286,16 @@ Item {
                 visible: pane.allowLocalXml && pane.xmlPickerError.length > 0
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
+                color: Ui.cautionText
                 text: pane.xmlPickerError
+                Accessible.role: Accessible.AlertMessage
             }
 
             // 5. 底部规则脚注
             Label {
                 visible: !pane.manualSearch
                 Layout.fillWidth: true
-                text: "提示：仅当本次操作自动暂停了播放器，完成或取消时才恢复播放；取消后下一集仍会自动识别。"
+                text: I18n.matching.footerHint
                 font.pixelSize: Ui.captionSize
                 color: Ui.secondaryText
                 wrapMode: Text.WordWrap

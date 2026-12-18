@@ -35,7 +35,7 @@ std::wstring wide(const std::string& text) {
     if (text.empty()) return {};
     const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
                                          static_cast<int>(text.size()), nullptr, 0);
-    if (!length) throw std::runtime_error("Invalid UTF-8 path.");
+    if (!length) throw std::runtime_error("路径包含无效的 UTF-8 字符。");
     std::wstring result(length, L'\0');
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
                         result.data(), length);
@@ -47,7 +47,7 @@ std::span<const unsigned char> resource(int id) {
     const auto found = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
     const auto loaded = found ? LoadResource(module, found) : nullptr;
     const auto bytes = loaded ? static_cast<const unsigned char*>(LockResource(loaded)) : nullptr;
-    if (!bytes) throw std::runtime_error("Embedded portable payload is missing.");
+    if (!bytes) throw std::runtime_error("便携包内置运行资源缺失，请重新下载完整版本。");
     return {bytes, SizeofResource(module, found)};
 }
 
@@ -59,28 +59,28 @@ public:
     Sha256() {
         DWORD size = 0, returned = 0;
         if (BCryptOpenAlgorithmProvider(&algorithm_, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
-            throw std::runtime_error("Cannot initialize SHA-256.");
+            throw std::runtime_error("无法初始化系统 SHA-256 校验组件。");
         if (BCryptGetProperty(algorithm_, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&size),
                               sizeof(size), &returned, 0) < 0) {
             BCryptCloseAlgorithmProvider(algorithm_, 0);
-            throw std::runtime_error("Cannot initialize SHA-256 storage.");
+            throw std::runtime_error("无法初始化系统 SHA-256 校验缓冲区。");
         }
         object_.resize(size);
         if (BCryptCreateHash(algorithm_, &hash_, object_.data(), size, nullptr, 0, 0) < 0) {
             BCryptCloseAlgorithmProvider(algorithm_, 0);
-            throw std::runtime_error("Cannot initialize SHA-256 hash.");
+            throw std::runtime_error("无法创建系统 SHA-256 校验句柄。");
         }
     }
     ~Sha256() { BCryptDestroyHash(hash_); BCryptCloseAlgorithmProvider(algorithm_, 0); }
     void append(std::span<const unsigned char> bytes) {
         if (bytes.size() > std::numeric_limits<ULONG>::max() ||
             BCryptHashData(hash_, const_cast<PUCHAR>(bytes.data()), static_cast<ULONG>(bytes.size()), 0) < 0)
-            throw std::runtime_error("SHA-256 update failed.");
+            throw std::runtime_error("文件 SHA-256 校验计算失败。");
     }
     std::string finish() {
         std::array<unsigned char, 32> digest{};
         if (BCryptFinishHash(hash_, digest.data(), static_cast<ULONG>(digest.size()), 0) < 0)
-            throw std::runtime_error("SHA-256 finalization failed.");
+            throw std::runtime_error("文件 SHA-256 校验完成失败。");
         constexpr char digits[] = "0123456789abcdef";
         std::string result;
         for (const auto byte : digest) { result += digits[byte >> 4]; result += digits[byte & 15]; }
@@ -96,14 +96,14 @@ std::string hashBytes(std::span<const unsigned char> bytes) {
 
 std::string hashFile(const fs::path& path) {
     std::ifstream input(path, std::ios::binary);
-    if (!input) throw std::runtime_error("Cannot read a portable runtime file.");
+    if (!input) throw std::runtime_error("无法读取便携版运行文件，请检查目录权限。");
     Sha256 hash;
     std::array<unsigned char, 64 * 1024> buffer{};
     while (input) {
         input.read(reinterpret_cast<char*>(buffer.data()), buffer.size());
         hash.append({buffer.data(), static_cast<size_t>(input.gcount())});
     }
-    if (!input.eof()) throw std::runtime_error("Cannot read a portable runtime file completely.");
+    if (!input.eof()) throw std::runtime_error("未能完整读取便携版运行文件。");
     return hash.finish();
 }
 
@@ -113,11 +113,11 @@ using Manifest = std::map<std::string, FileInfo>;
 fs::path relativePath(const std::string& text) {
     const fs::path path(wide(text));
     if (path.empty() || path.is_absolute() || path.has_root_path() || text.find(':') != std::string::npos)
-        throw std::runtime_error("Unsafe portable payload path.");
+        throw std::runtime_error("便携包内置文件路径不安全，已终止启动。");
     for (const auto& component : path) {
         const auto part = component.wstring();
         if (part.empty() || part == L"." || part == L".." || part.back() == L'.' || part.back() == L' ')
-            throw std::runtime_error("Unsafe portable payload path component.");
+            throw std::runtime_error("便携包内置路径包含非法目录名，已终止启动。");
     }
     return path;
 }
@@ -130,14 +130,14 @@ Manifest readManifest() {
     while (std::getline(input, line)) {
         const auto first = line.find('\t'), second = line.find('\t', first + 1);
         if (first != 64 || second == std::string::npos)
-            throw std::runtime_error("Invalid portable file manifest.");
+            throw std::runtime_error("便携包文件清单格式无效，请重新下载。");
         const auto name = line.substr(second + 1);
         relativePath(name);
         if (!result.emplace(name, FileInfo{line.substr(0, first),
                                           std::stoull(line.substr(first + 1, second - first - 1))}).second)
-            throw std::runtime_error("Duplicate portable payload path.");
+            throw std::runtime_error("便携包文件清单存在重复条目，请重新下载。");
     }
-    if (!result.contains("DanmaX.exe")) throw std::runtime_error("Application missing from payload.");
+    if (!result.contains("DanmaX.exe")) throw std::runtime_error("便携包缺少主程序 DanmaX.exe，请重新下载。");
     return result;
 }
 
@@ -149,10 +149,10 @@ void ensureDirectory(const fs::path& path) {
         const DWORD attributes = GetFileAttributesW(current.c_str());
         if (attributes != INVALID_FILE_ATTRIBUTES &&
             ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) || !(attributes & FILE_ATTRIBUTE_DIRECTORY)))
-            throw std::runtime_error("Portable directory contains a junction, symlink or regular file.");
+            throw std::runtime_error("便携目录包含符号链接、目录联接或同名文件，请将程序移动到普通可写文件夹中运行。");
         if (attributes == INVALID_FILE_ATTRIBUTES && !CreateDirectoryW(current.c_str(), nullptr) &&
             GetLastError() != ERROR_ALREADY_EXISTS)
-            throw std::runtime_error("Portable directory is not writable. Move the EXE to a writable folder.");
+            throw std::runtime_error("当前目录不可写，请将 DanmaX 便携版移动到具备写入权限的文件夹。");
     }
 }
 
@@ -217,17 +217,17 @@ INT_PTR DIAMONDAPI notification(FDINOTIFICATIONTYPE type, PFDINOTIFICATION note)
         if (type == fdintCOPY_FILE) {
             const auto found = context.manifest.find(note->psz1);
             if (found == context.manifest.end() || static_cast<std::uintmax_t>(note->cb) != found->second.size)
-                throw std::runtime_error("Cabinet does not match its file manifest.");
+                throw std::runtime_error("便携压缩包内容与文件清单不匹配，请重新下载。");
             const auto path = context.directory / relativePath(note->psz1);
             ensureDirectory(path.parent_path());
             auto file = std::make_unique<CabinetFile>();
             file->output = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                                        FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (file->output == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot extract portable file.");
+            if (file->output == INVALID_HANDLE_VALUE) throw std::runtime_error("无法写入解压后的便携版文件，请检查磁盘空间与权限。");
             return reinterpret_cast<INT_PTR>(file.release());
         }
         if (type == fdintCLOSE_FILE_INFO) { closeFile(note->hf); return TRUE; }
-        if (type == fdintNEXT_CABINET) throw std::runtime_error("Multiple cabinets are not supported.");
+        if (type == fdintNEXT_CABINET) throw std::runtime_error("不支持多分卷便携压缩包。");
         return 0;
     } catch (const std::exception& error) { context.error = error.what(); return -1; }
 }
@@ -238,13 +238,13 @@ void extract(const fs::path& directory, const Manifest& manifest) {
     ERF error{};
     const auto decoder = FDICreate(allocate, release, openCabinet, readCabinet, writeFile,
                                    closeFile, seekCabinet, cpuUNKNOWN, &error);
-    if (!decoder) throw std::runtime_error("Cannot initialize Windows cabinet decompressor.");
+    if (!decoder) throw std::runtime_error("无法初始化 Windows 压缩包解压组件。");
     Extraction context{directory, manifest, {}};
     char name[] = "payload.cab", path[] = "";
     const bool success = FDICopy(decoder, name, path, 0, notification, nullptr, &context) != FALSE;
     FDIDestroy(decoder);
-    if (!success) throw std::runtime_error(context.error.empty() ? "Portable cabinet extraction failed." : context.error);
-    if (!validRuntime(directory, manifest)) throw std::runtime_error("Extracted runtime failed SHA-256 verification.");
+    if (!success) throw std::runtime_error(context.error.empty() ? "便携版运行文件解压失败，请检查磁盘空间后重试。" : context.error);
+    if (!validRuntime(directory, manifest)) throw std::runtime_error("解压后的运行文件完整性校验失败，请重新下载便携包。");
 }
 
 std::wstring quote(const std::wstring& argument) {
@@ -263,7 +263,7 @@ std::wstring quote(const std::wstring& argument) {
 int launch() {
     std::vector<wchar_t> executable(32768);
     const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
-    if (!length || length >= executable.size()) throw std::runtime_error("Cannot locate portable EXE.");
+    if (!length || length >= executable.size()) throw std::runtime_error("无法定位当前便携版程序路径。");
     const fs::path parent = fs::path(std::wstring(executable.data(), length)).parent_path();
     const fs::path data = parent / L"data", runtimeBase = data / L"runtime";
     ensureDirectory(runtimeBase);
@@ -275,10 +275,10 @@ int launch() {
     const auto parentText = parent.wstring();
     const auto mutexKey = hashBytes({reinterpret_cast<const unsigned char*>(parentText.data()), parentText.size() * sizeof(wchar_t)});
     Handle mutex(CreateMutexW(nullptr, FALSE, (L"Local\\DanmaXPortable-" + wide(mutexKey)).c_str()));
-    if (!mutex.value) throw std::runtime_error("Cannot create portable extraction lock.");
+    if (!mutex.value) throw std::runtime_error("无法创建便携版初始化互斥锁。");
     const auto wait = WaitForSingleObject(mutex.value, 60000);
     if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
-        throw std::runtime_error("Another copy is preparing this portable runtime. Try again shortly.");
+        throw std::runtime_error("另一个 DanmaX 实例正在准备便携运行环境，请稍后再试。");
     try {
         if (!validRuntime(runtime, manifest)) {
             const auto suffix = std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
@@ -303,7 +303,7 @@ int launch() {
     SetEnvironmentVariableW(L"QML_DISK_CACHE_PATH", (data / L"cache" / L"qml").c_str());
     int count = 0;
     auto** arguments = CommandLineToArgvW(GetCommandLineW(), &count);
-    if (!arguments) throw std::runtime_error("Cannot read portable launch arguments.");
+    if (!arguments) throw std::runtime_error("无法读取启动命令行参数。");
     std::wstring command = quote((runtime / L"DanmaX.exe").wstring()) + L" --data-dir " + quote(data.wstring())
                         + L" --cache-dir " + quote((data / L"cache" / L"qml").wstring());
     for (int index = 1; index < count; ++index) command += L" " + quote(arguments[index]);
@@ -321,7 +321,7 @@ int launch() {
     PROCESS_INFORMATION process{};
     if (!CreateProcessW((runtime / L"DanmaX.exe").c_str(), command.data(), nullptr, nullptr,
                          redirected ? TRUE : FALSE, 0, nullptr, nullptr, &startup, &process))
-        throw std::runtime_error("Cannot start application. The official VC++ x64 runtime is still required.");
+        throw std::runtime_error("无法启动 DanmaX，请确认已安装微软官方 Visual C++ x64 运行库。");
     Handle child(process.hProcess), thread(process.hThread);
     WaitForSingleObject(child.value, INFINITE);
     DWORD code = 1;
@@ -343,7 +343,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             LocalFree(arguments);
         }
         std::fprintf(stderr, "%s\n", error.what());
-        if (!smoke) MessageBoxW(nullptr, message.c_str(), L"DanmaX Portable", MB_OK | MB_ICONERROR);
+        if (!smoke) MessageBoxW(nullptr, message.c_str(), L"DanmaX 便携版", MB_OK | MB_ICONERROR);
         return 1;
     }
 }

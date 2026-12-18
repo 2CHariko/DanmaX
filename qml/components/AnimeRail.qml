@@ -7,6 +7,7 @@ import "../i18n"
 ColumnLayout {
     id: railRoot
     property string title: ""
+    property string emptyText: I18n.home.emptyCalendar
     required property QtObject coverCache
     property var model: []
     property var weekdayTabs: []
@@ -38,6 +39,8 @@ ColumnLayout {
                 flat: true
                 icon.source: Ui.icon("chevron-left")
                 Accessible.name: I18n.home.railScrollLeft
+                ToolTip.visible: hovered
+                ToolTip.text: Accessible.name
                 enabled: !cardList.atXBeginning
                 onClicked: cardList.positionViewAtIndex(Math.max(0, cardList.indexAt(cardList.contentX, 1) - 3), ListView.Beginning)
             }
@@ -45,6 +48,8 @@ ColumnLayout {
                 flat: true
                 icon.source: Ui.icon("chevron-right")
                 Accessible.name: I18n.home.railScrollRight
+                ToolTip.visible: hovered
+                ToolTip.text: Accessible.name
                 enabled: !cardList.atXEnd
                 onClicked: cardList.contentX = Math.min(Math.max(0, cardList.contentWidth - cardList.width), cardList.contentX + cardList.width * 0.8)
             }
@@ -140,7 +145,7 @@ ColumnLayout {
         Label {
             anchors.centerIn: parent
             visible: Boolean(!railRoot.model || railRoot.model.length === 0)
-            text: I18n.home.emptyCalendar
+            text: railRoot.emptyText
             color: Ui.secondaryText
             font.pixelSize: Ui.bodySize
         }

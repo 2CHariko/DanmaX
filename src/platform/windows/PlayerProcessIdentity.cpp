@@ -38,8 +38,8 @@ QVariantList discoverVlc() {
         CloseHandle(handle);
         if (id.isEmpty() || !VlcLauncher::validate(executable).isEmpty()) continue;
         result.append(QVariantMap{{"id", id}, {"title", "VLC"}, {"pid", quint32(entry.th32ProcessID)},
-            {"label", QStringLiteral("VLC · PID %1 · 未建立同步连接").arg(entry.th32ProcessID)},
-            {"connectable", false}, {"reason", QStringLiteral("请将 VLC 设为默认外部播放器，再通过 DanmaX 打开视频建立同步连接。")}});
+            {"label", QStringLiteral("VLC · 未建立同步连接")},
+            {"connectable", false}, {"reason", QStringLiteral("请将 VLC 设为默认播放器，再通过 DanmaX 打开视频以建立同步连接。")}});
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
     return result;
@@ -73,7 +73,7 @@ bool matchesWindow(quintptr window, const QString& session) {
 }
 QString closeNormally(const QString& session, const QString& executable) {
     const auto pid = processId(session);
-    if (!pid || executable.isEmpty()) return QStringLiteral("VLC 关闭身份无效");
+    if (!pid || executable.isEmpty()) return QStringLiteral("无法确认当前 VLC 播放器实例，请手动关闭");
     const auto handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
     if (!handle) {
         if (GetLastError() == ERROR_INVALID_PARAMETER) return {};
@@ -106,8 +106,8 @@ QString closeNormally(const QString& session, const QString& executable) {
         }, reinterpret_cast<LPARAM>(&context));
         if (WaitForSingleObject(handle, 50) == WAIT_OBJECT_0) return {};
     }
-    return !context.posted.empty() ? QStringLiteral("VLC 尚未退出，请在播放器中完成关闭；未强制终止进程")
-        : QStringLiteral("未找到可正常关闭的 VLC 主窗口，播放器仍可能运行");
+    return !context.posted.empty() ? QStringLiteral("VLC 尚未关闭，请在播放器窗口中手动退出")
+        : QStringLiteral("未找到可关闭的 VLC 主窗口，播放器可能仍在运行");
 }
 Listener listener(quint16 port, const QString& session) {
     DWORD size = 0;

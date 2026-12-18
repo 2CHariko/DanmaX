@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import "../theme"
+import "../i18n"
 
 Dialog {
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
@@ -27,7 +28,7 @@ Dialog {
     height: parent ? Math.min(parent.height - 24, Math.round((manualSearch ? 420 : 600) * Ui.textScale)) : (manualSearch ? 420 : 600)
     modal: true
     focus: true
-    title: manualSearch ? "搜索弹幕" : "手动匹配弹幕"
+    title: manualSearch ? I18n.matching.manualSearchTitle : I18n.matching.recoveryTitle
     closePolicy: recoveryPane.choosingXml ? Popup.NoAutoClose : Popup.CloseOnEscape
     leftPadding: 0
     rightPadding: 0
@@ -38,7 +39,7 @@ Dialog {
         alignment: Qt.AlignRight
         Button {
             objectName: "cancelMatchingRecovery"
-            text: "取消本次匹配"
+            text: I18n.matching.cancelBtn
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
     }

@@ -64,7 +64,7 @@ void VideoOpenService::discoverPlayer() {
 void VideoOpenService::open(const QVariantList& files) {
     if (!adapter()) { emit failed(QStringLiteral("播放器配置不可用，请检查设置中的配置错误")); return; }
     const auto path = videoPath(files);
-    if (path.isEmpty()) { emit failed(QStringLiteral("请一次拖入一个支持的本地视频文件")); return; }
+    if (path.isEmpty()) { emit failed(QStringLiteral("请一次选择一个支持的本地视频文件")); return; }
     waitingFile_.clear(); needsPlayer_ = false;
     if (adapter()->requiresExecutable() && playerPath_.isEmpty()) {
         const auto discovered = hooks_.discover ? hooks_.discover() : adapter()->discover();
@@ -78,7 +78,7 @@ void VideoOpenService::open(const QVariantList& files) {
     auto error = adapter()->validate(playerPath_);
     if (error.isEmpty()) error = preflight();
     if (!error.isEmpty()) { emit failed(error); return; }
-    if (!adapter()->managedPlayback()) { emit failed(QStringLiteral("此播放器未提供受控播放后端")); return; }
+    if (!adapter()->managedPlayback()) { emit failed(QStringLiteral("当前所选播放器不支持同步控制")); return; }
     emit validated(path);
     cancel(); video_ = path; pending_ = true; transactionSession_.clear();
     openedAt_ = MediaMonitor::monotonicSeconds(); deadline_.start();
@@ -112,7 +112,7 @@ bool VideoOpenService::matchesTarget(const MediaSample& sample) const {
 void VideoOpenService::cancel() {
     const bool wasOpen = pending_ || active_ || needsPlayer_;
     deadline_.stop(); pending_ = active_ = needsPlayer_ = false; waitingFile_.clear(); video_.clear();
-    if (wasOpen) { emit managedOpenCancelled(); status_ = QStringLiteral("已取消视频弹幕工作流"); emit changed(); emit cancelled(); }
+    if (wasOpen) { emit managedOpenCancelled(); status_ = QStringLiteral("已取消打开视频"); emit changed(); emit cancelled(); }
 }
 void VideoOpenService::backendPrepared(const QString& sessionId) {
     if (!pending_ || !adapter()->managedPlayback() || sessionId.isEmpty()) return;

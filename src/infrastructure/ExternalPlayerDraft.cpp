@@ -62,7 +62,7 @@ void ExternalPlayerDraft::updatePath(const QString& path) {
 void ExternalPlayerDraft::chooseExecutable(const QString& input) {
     const auto url = QUrl(input); const auto path = url.isLocalFile() ? url.toLocalFile() : input;
     ExternalPlayerRegistry registry; const auto* adapter = registry.find(editing().value("adapter").toString());
-    if (!adapter) { fail(QStringLiteral("播放器适配器不存在"), editingId_); return; }
+    if (!adapter) { fail(QStringLiteral("未找到对应的播放器预设"), editingId_); return; }
     const auto error = adapter->validate(path);
     if (!error.isEmpty()) { fail(error, editingId_); return; }
     updatePath(QFileInfo(path).canonicalFilePath());

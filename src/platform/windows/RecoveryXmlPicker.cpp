@@ -128,9 +128,11 @@ void RecoveryXmlPicker::open(QWindow* owner) {
         // Deliver before notifying QML that another request may start.
         if (valid && request->result == S_OK && !request->path.empty())
             emit accepted(QString::fromStdWString(request->path));
-        else if (valid && request->result != cancelled)
-            emit failed(tr("无法打开或读取 Windows 文件选择器（0x%1）。")
-                            .arg(static_cast<quint32>(request->result), 8, 16, QLatin1Char('0')));
+        else if (valid && request->result != cancelled) {
+            qWarning().noquote() << QStringLiteral("Windows 文件选择器失败（HRESULT 0x%1）")
+                                        .arg(static_cast<quint32>(request->result), 8, 16, QLatin1Char('0'));
+            emit failed(QStringLiteral("无法打开 Windows 文件选择器，请重试"));
+        }
         emit busyChanged();
     });
     emit busyChanged();
@@ -141,7 +143,7 @@ void RecoveryXmlPicker::cancel() {
     if (!request_ || request_->invalid.exchange(true)) return;
     QTimer::singleShot(2000, this, [this, request = std::weak_ptr<Request>(request_)] {
         if (const auto pending = request.lock(); pending && pending == request_) {
-            const auto message = tr("Windows 文件选择器尚未关闭，请手动关闭。");
+            const auto message = QStringLiteral("Windows 文件选择器尚未关闭，请手动关闭后重试");
             qWarning().noquote() << message;
             emit failed(message);
         }

@@ -139,7 +139,7 @@ ColumnLayout {
                 icon.width: Math.round(14 * Ui.textScale)
                 icon.height: Math.round(14 * Ui.textScale)
                 display: AbstractButton.IconOnly
-                text: "清空关键词"
+                text: I18n.online.clearKeyword
                 ToolTip.visible: hovered
                 ToolTip.text: text
                 Accessible.name: text
@@ -317,7 +317,7 @@ ColumnLayout {
 
     // 5. 提示与状态信息
     Control {
-        visible: pane.library.status.length > 0 && !pane.library.busy && pane.library.status !== "请输入动画名称" && pane.library.status !== "请选择动画" && pane.library.status !== "请选择剧集"
+        visible: pane.library.status.length > 0 && !pane.library.busy && !pane.library.statusHint
         Layout.fillWidth: true
         leftPadding: 12
         rightPadding: 12

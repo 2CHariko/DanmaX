@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import "../theme"
+import "../i18n"
 
 Dialog {
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
@@ -10,7 +11,7 @@ Dialog {
     required property QtObject backend
     property double task: -1
     signal openSettings()
-    title: "为独立弹幕选择来源"
+    title: I18n.matching.standaloneSearchTitle
     parent: Overlay.overlay
     x: parent ? Math.max(8, (parent.width - width) / 2) : 0
     y: parent ? Math.max(8, (parent.height - height) / 2) : 0
@@ -28,7 +29,7 @@ Dialog {
     onOpened: if (!searchPane.focusSearch()) cancelButton.forceActiveFocus()
     footer: DialogButtonBox {
         alignment: Qt.AlignRight
-        Button { id: cancelButton; objectName: "cancelStandaloneSearch"; text: "取消"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        Button { id: cancelButton; objectName: "cancelStandaloneSearch"; text: I18n.common.cancel; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
     }
     Connections {
         target: dialog.backend
@@ -53,13 +54,13 @@ Dialog {
             scrollTarget: scroll.contentItem
             wheelRegion: scroll.parent
             wheelBottom: dialog.footer.y
-            Accessible.name: "独立弹幕搜索内容滚动条"
+            Accessible.name: I18n.matching.standaloneSearchScrollAccessible
         }
         OnlineDanmakuPane {
             id: searchPane
             width: scroll.availableWidth
             library: dialog.backend.library
-            loadActionText: "载入独立弹幕"
+            loadActionText: I18n.matching.loadStandaloneBtn
             onCancelled: dialog.cancel()
             onOpenSettings: { dialog.cancel(); dialog.openSettings() }
         }

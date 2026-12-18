@@ -334,7 +334,7 @@ Dialog {
                             // 平台/载体
                             Label {
                                 visible: Boolean(dialogRoot.detail && dialogRoot.detail.platform)
-                                text: "·  " + ((dialogRoot.detail && dialogRoot.detail.platform) || "")
+                                text: "· " + ((dialogRoot.detail && dialogRoot.detail.platform) || "")
                                 font.pixelSize: Ui.captionSize
                                 color: Ui.secondaryText
                             }
@@ -418,6 +418,8 @@ Dialog {
                             icon.height: 16
                             display: AbstractButton.IconOnly
                             Accessible.name: I18n.home.previousEpisodeRange
+                            ToolTip.visible: hovered
+                            ToolTip.text: Accessible.name
                             enabled: dialogRoot.episodePage > 0
                             implicitWidth: implicitHeight
                             implicitHeight: episodeRangeCombo.implicitHeight
@@ -448,6 +450,8 @@ Dialog {
                             icon.height: 16
                             display: AbstractButton.IconOnly
                             Accessible.name: I18n.home.nextEpisodeRange
+                            ToolTip.visible: hovered
+                            ToolTip.text: Accessible.name
                             enabled: dialogRoot.episodePage + 1 < dialogRoot.episodePageCount
                             implicitWidth: implicitHeight
                             implicitHeight: episodeRangeCombo.implicitHeight
@@ -507,7 +511,7 @@ Dialog {
                                         res += "  " + titleStr
                                     }
                                     if (modelData.airDate && modelData.airDate.length > 0) {
-                                        res += " (" + modelData.airDate + ")"
+                                        res += "（" + modelData.airDate + "）"
                                     }
                                     return res
                                 }

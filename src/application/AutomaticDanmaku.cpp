@@ -59,7 +59,7 @@ void AutomaticDanmaku::configure(bool enabled, const QStringList& servers) {
     suspended_ = wasSuspended;
     state(Waiting, enabled ? QStringLiteral("等待指定播放器提供标题") : QStringLiteral("自动匹配未开启"));
     if (wasEnabled && !enabled) suspended_ = false;
-    if (suspended_) state(Waiting, QStringLiteral("自动匹配已暂停；手动操作优先，可点击继续自动匹配"));
+    if (suspended_) state(Waiting, QStringLiteral("自动匹配已暂停；手动操作优先，可在底栏「弹幕 → 重新匹配弹幕」恢复"));
     if (recovery_.active()) state(Choice, recovery_.reason());
 }
 void AutomaticDanmaku::reset(bool invalidateRecovery) {
@@ -74,7 +74,7 @@ void AutomaticDanmaku::suspend(bool resume) {
     QScopedValueRollback guard(changing_, true);
     if (resume) recovery_.finish(true);
     settle_.stop(); library_.cancel(); ready_.reset(); deferred_.reset(); suspended_ = true;
-    state(Waiting, QStringLiteral("自动匹配已暂停；手动操作优先，可点击继续自动匹配"));
+    state(Waiting, QStringLiteral("自动匹配已暂停；手动操作优先，可在底栏「弹幕 → 重新匹配弹幕」恢复"));
 }
 void AutomaticDanmaku::retry() {
     if (!enabled_) return;
@@ -91,15 +91,15 @@ void AutomaticDanmaku::forgetAssociation() {
     const auto rawError = associations_.forgetRaw(matchingTitle());
     if (!error.isEmpty() || !rawError.isEmpty()) { state(Failed, error.isEmpty() ? rawError : error); return; }
     if (suspended_ || !fresh()) {
-        state(Waiting, suspended_ ? QStringLiteral("已忘记关联；自动匹配仍暂停，可点击继续自动匹配")
-                                 : QStringLiteral("已忘记关联，等待指定播放器更新"));
+        state(Waiting, suspended_ ? QStringLiteral("已清除匹配关联；自动匹配仍处于暂停状态，可在底栏「弹幕 → 重新匹配弹幕」恢复")
+                                 : QStringLiteral("已清除匹配关联，等待播放器更新"));
         return;
     }
     QScopedValueRollback guard(changing_, true);
     settle_.stop(); library_.cancel(); ready_.reset();
     deferred_.reset();
     emit contentInvalidated();
-    state(Choice, QStringLiteral("已忘记本番关联，请搜索并选择正确的动画和剧集"));
+    state(Choice, QStringLiteral("已清除当前番剧关联，请搜索并选择正确的番剧与剧集"));
 }
 void AutomaticDanmaku::showRecovery(const MediaSample& sample, const QString& reason) {
     latest_ = sample;

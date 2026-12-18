@@ -52,7 +52,7 @@ Window {
             }
             HudText {
                 objectName: "overlayDebugMetrics"
-                text: overlay.backend.position.toFixed(1) + " s"
+                text: I18n.format(I18n.overlay.positionFormat, overlay.backend.position.toFixed(1))
                 + "\n" + I18n.format(I18n.overlay.activeDanmakuFormat, overlay.backend.metrics.active || 0, overlay.backend.metrics.dropped || 0)
                 + "\n" + I18n.format(I18n.overlay.frequencyFormat, Number(overlay.backend.metrics.presentedPerSecond || 0).toFixed(1), Number(overlay.backend.metrics.updatesPerSecond || 0).toFixed(1))
                 + "\n" + I18n.format(I18n.overlay.intervalFormat, Number(overlay.backend.metrics.p95Ms || 0).toFixed(1))

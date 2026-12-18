@@ -451,13 +451,17 @@ class OnlineDanmakuTests final : public QObject {
     void alternateEpisodeFormatAndCacheWriteFailure() {
         QTemporaryDir root; FakeServer server, unused;
         DanmakuLibrary library(root.path()); library.setServers({server.base(), unused.base()});
+        QVERIFY(library.statusHint());
         library.searchAnime("测试"); QTRY_VERIFY(!library.busy());
+        QVERIFY(library.statusHint());
         server.response = [](QByteArray target) {
             if (target.contains("/bangumi/")) return Response{200, R"({"episodes":[{"episodeId":"42001","episodeTitle":"第1话"}]})"};
             return Response{200, commentBody()};
         };
         library.selectAnime("42"); QTRY_VERIFY(!library.busy()); QCOMPARE(library.episodes().size(), 1);
+        QVERIFY(library.statusHint());
         library.selectEpisode("42001");
+        QVERIFY(!library.statusHint());
         writeBytes(root.filePath("danmaku"), "directory is blocked by a file");
         QSignalSpy ready(&library, &DanmakuLibrary::sourceReady);
         library.downloadEpisode(true); QTRY_COMPARE(ready.count(), 1);

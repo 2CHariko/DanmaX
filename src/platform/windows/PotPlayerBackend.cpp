@@ -2,6 +2,7 @@
 #include "platform/windows/PotPlayerLauncher.h"
 #include "platform/windows/MediaMonitor.h"
 #include "infrastructure/ExternalPlayer.h"
+#include <QDebug>
 #include <QFileInfo>
 #include <QUrl>
 #include <windows.h>
@@ -83,7 +84,8 @@ struct PotPlayerBackend::Impl {
         }
         if (!instance->closeWarned && MediaMonitor::monotonicSeconds() - instance->closeAt > 5) {
             instance->closeWarned = true;
-            emit owner->closeFailed(QStringLiteral("PotPlayer（PID %1）尚未退出，请在播放器中完成关闭；未强制终止进程").arg(instance->pid));
+            qWarning().noquote() << QStringLiteral("PotPlayer（PID %1）尚未退出，已跳过强制终止").arg(instance->pid);
+            emit owner->closeFailed(QStringLiteral("PotPlayer 尚未关闭，请在播放器窗口中手动退出"));
         }
     }
     MediaSample read(const std::shared_ptr<Instance>& instance, const QString& id, quint64 revision) {
@@ -163,16 +165,17 @@ struct PotPlayerBackend::Impl {
                     const auto result = instance->message(SetPosition, LPARAM(std::llround(command->seconds * 1000)), 500, &error);
                     outcome = result ? SeekDispatch::Outcome::Submitted : instance->validWindow()
                         ? SeekDispatch::Outcome::Unknown : SeekDispatch::Outcome::Rejected;
-                    seekError = result ? QString() : QStringLiteral("PotPlayer 定位消息未得到确认（%1），正在核对播放位置").arg(error);
+                    if (!result) qWarning().noquote() << QStringLiteral("PotPlayer 定位消息未确认（Win32 错误 %1）").arg(error);
+                    seekError = result ? QString() : QStringLiteral("PotPlayer 暂未响应定位请求，正在核对播放位置");
                     instance->positions.clear();
                 } else if (okay) {
                     okay = instance->message(command->seek ? SetPosition : SetStatus,
                         command->seek ? LPARAM(std::llround(command->seconds * 1000)) : command->play ? 2 : 1).has_value();
                     instance->positions.clear();
                 }
-                const auto error = okay ? QString() : QStringLiteral("PotPlayer 媒体或连接已改变，或消息请求超时");
+                const auto error = okay ? QString() : QStringLiteral("PotPlayer 播放内容已变更或连接超时，请重试");
                 if (command->seek) owner->reportSeek(command->request, outcome,
-                    okay ? seekError : QStringLiteral("PotPlayer 定位校验未通过，未发送消息"), sample, issuedAt, MediaMonitor::monotonicSeconds());
+                    okay ? seekError : QStringLiteral("PotPlayer 播放状态已变更，未执行定位"), sample, issuedAt, MediaMonitor::monotonicSeconds());
                 else emit owner->playbackControlFinished(command->request, okay, error);
             }
             std::unique_lock lock(mutex);
@@ -204,8 +207,8 @@ struct PotPlayerBackend::Impl {
             if (accepted) commands.push_back(command);
         }
         if (accepted) wake.notify_all();
-        else if (command.seek) owner->reportSeek(command.request, SeekDispatch::Outcome::Rejected, QStringLiteral("播放器连接已改变或控制队列已满"));
-        else emit owner->playbackControlFinished(command.request, false, QStringLiteral("播放器连接已改变或控制队列已满"));
+        else if (command.seek) owner->reportSeek(command.request, SeekDispatch::Outcome::Rejected, QStringLiteral("播放器连接已变更或操作过于频繁，请稍后重试"));
+        else emit owner->playbackControlFinished(command.request, false, QStringLiteral("播放器连接已变更或操作过于频繁，请稍后重试"));
     }
 };
 PotPlayerBackend::PotPlayerBackend(QObject* parent) : MediaPlaybackBackend(parent), impl_(std::make_unique<Impl>(this)) {}

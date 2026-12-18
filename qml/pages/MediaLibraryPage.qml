@@ -4,13 +4,14 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import "../components"
 import "../theme"
+import "../i18n"
 
 PageFrame {
     id: page
     required property QtObject backend
     readonly property QtObject session: backend.media
-    title: "媒体库"
-    description: "打开视频，自动准备弹幕；从最近播放继续观看。"
+    title: I18n.media.title
+    description: I18n.media.description
     onVisibleChanged: if (visible) session.recent.refresh()
     function formatTime(seconds) {
         const value = Math.max(0, Math.floor(seconds || 0))
@@ -18,7 +19,7 @@ PageFrame {
     }
     VideoOpenPane { backend: page.backend }
     SettingsSection {
-        title: "最近播放"
+        title: I18n.media.recentSection
         Label {
             Layout.fillWidth: true
             text: page.session.recent.error
@@ -42,7 +43,7 @@ PageFrame {
             contentItem: ColumnLayout {
                 spacing: 6
                 Label {
-                    text: "尚无最近播放"
+                    text: I18n.media.recentEmptyTitle
                     font.pixelSize: Ui.bodySize
                     font.weight: Font.DemiBold
                     color: Ui.textColor
@@ -50,7 +51,7 @@ PageFrame {
                     Layout.fillWidth: true
                 }
                 Label {
-                    text: "点击上方按钮或直接将本地视频拖入窗口即可开始播放并自动匹配弹幕。"
+                    text: I18n.media.recentEmptyDesc
                     font.pixelSize: Ui.captionSize
                     color: Ui.secondaryText
                     horizontalAlignment: Text.AlignHCenter
@@ -66,23 +67,23 @@ PageFrame {
                 readonly property var modelData: entry
                 Layout.fillWidth: true
                 title: modelData.title
-                description: (modelData.missing ? "文件不存在 · " : "") + page.formatTime(modelData.position)
+                description: (modelData.missing ? I18n.media.missingFilePrefix : "") + page.formatTime(modelData.position)
                     + " / " + page.formatTime(modelData.duration) + "\n" + modelData.path
                 Button {
                     objectName: "playRecentVideo"
-                    text: modelData.canResume ? "继续观看" : modelData.position > 0 ? "从头播放" : "播放"
+                    text: modelData.canResume ? I18n.media.resumeBtn : modelData.position > 0 ? I18n.media.replayBtn : I18n.media.playBtn
                     Accessible.name: text + " " + modelData.title
                     onClicked: page.session.openVideo(modelData.path, modelData.canResume ? 1 : 2)
                 }
                 Button {
-                    text: "从头播放"
+                    text: I18n.media.replayBtn
                     visible: modelData.canResume
-                    Accessible.name: "从头播放 " + modelData.title
+                    Accessible.name: I18n.media.replayBtn + " " + modelData.title
                     onClicked: page.session.openVideo(modelData.path, 2)
                 }
                 Button {
-                    text: "移除"
-                    Accessible.name: "从最近播放移除 " + modelData.title
+                    text: I18n.media.removeBtn
+                    Accessible.name: I18n.format(I18n.media.removeAccessibleFormat, modelData.title)
                     onClicked: page.session.recent.remove(modelData.path)
                 }
             }

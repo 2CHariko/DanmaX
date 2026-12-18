@@ -3,6 +3,7 @@ import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import "../theme"
+import "../i18n"
 
 SettingsSection {
     id: pane
@@ -10,7 +11,7 @@ SettingsSection {
     readonly property QtObject store: backend.players
     property QtObject editor: null
     property var pendingPathInput: null
-    title: "播放器"
+    title: I18n.externalPlayer.sectionTitle
     Component.onCompleted: editor = store.createEditor(pane)
     onVisibleChanged: if (!visible && manager.visible) manager.close()
     function manage() { editor.begin(); manager.open() }
@@ -45,14 +46,16 @@ SettingsSection {
         }
     }
     SettingsRow {
-        title: "播放器配置"
+        title: I18n.externalPlayer.rowTitle
         description: pane.store.error.length > 0 ? pane.store.error
-            : "预设 " + pane.store.profiles.length + " 个 · 默认 " + pane.store.selected.name
-              + (pane.store.selected.synchronize ? " · 打开后同步弹幕" : " · 仅打开视频")
+            : I18n.format(I18n.externalPlayer.summaryFormat,
+                pane.store.profiles.length,
+                pane.store.selected.name,
+                pane.store.selected.synchronize ? I18n.externalPlayer.syncModeLabel : I18n.externalPlayer.openOnlyLabel)
         Button {
             id: manageButton
             objectName: "manageExternalPlayers"
-            text: "管理播放器"
+            text: I18n.externalPlayer.manageBtn
             Accessible.name: text
             onClicked: pane.manage()
         }
@@ -66,7 +69,7 @@ SettingsSection {
         modal: true
         width: Math.min(680, Math.max(0, parent.width - 32))
         height: Math.min(implicitHeight, Math.max(0, parent.height - 32))
-        title: "管理播放器"
+        title: I18n.externalPlayer.dialogTitle
         leftPadding: Ui.scrollInset(playerBar.implicitWidth, padding)
         rightPadding: leftPadding
         closePolicy: Popup.CloseOnEscape
@@ -81,7 +84,7 @@ SettingsSection {
             alignment: Qt.AlignRight
             Button {
                 objectName: "saveExternalPlayers"
-                text: "保存"
+                text: I18n.common.save
                 enabled: pane.editor !== null
                 highlighted: enabled
                 onClicked: {
@@ -92,7 +95,7 @@ SettingsSection {
             }
             Button {
                 objectName: "cancelExternalPlayers"
-                text: "取消"
+                text: I18n.common.cancel
                 onClicked: manager.close()
             }
         }
@@ -101,7 +104,7 @@ SettingsSection {
             implicitWidth: 600
             spacing: 12
             Label {
-                text: "选择默认播放器；外部播放器需指定程序路径。修改在保存后影响下一次打开。"
+                text: I18n.externalPlayer.dialogDesc
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Ui.secondaryText
@@ -149,7 +152,7 @@ SettingsSection {
                     wheelBottom: wheelTop + playerScroll.height
                     parent: manager.contentItem.parent
                     y: manager.contentItem.y + playerScroll.y
-                    Accessible.name: "播放器列表滚动条"
+                    Accessible.name: I18n.externalPlayer.scrollBarAccessible
                 }
                 ColumnLayout {
                     id: playerCards
@@ -179,23 +182,25 @@ SettingsSection {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Label {
-                                        text: card.profile.name + " · x64"
+                                        text: card.profile.requiresExecutable ? (card.profile.name + I18n.externalPlayer.x64Suffix) : card.profile.name
                                         Layout.fillWidth: true
                                         textFormat: Text.PlainText
                                         font.weight: Font.DemiBold
                                     }
                                     RadioButton {
                                         objectName: "defaultPlayer-" + card.profile.id
-                                        text: "默认"
+                                        text: I18n.externalPlayer.defaultRadio
                                         enabled: card.profile.available
                                         ButtonGroup.group: defaultGroup
                                         checked: pane.editor.defaultId === card.profile.id
-                                        Accessible.name: "将 " + card.profile.name + " 设为默认播放器"
+                                        Accessible.name: I18n.joinName(I18n.externalPlayer.setDefaultPrefix, card.profile.name, I18n.externalPlayer.setDefaultSuffix)
                                         onClicked: pane.editor.setDefault(card.profile.id)
                                     }
                                 }
                                 Label {
-                                    text: "使用预设启动规则 · " + card.profile.synchronizationLabel
+                                    text: card.profile.requiresExecutable
+                                        ? (I18n.externalPlayer.presetRulePrefix + card.profile.synchronizationLabel)
+                                        : card.profile.synchronizationLabel
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     color: Ui.secondaryText
@@ -207,7 +212,7 @@ SettingsSection {
                                     objectName: "externalPlayerExecutable-" + card.profile.id
                                     Layout.fillWidth: true
                                     text: card.profile.executable
-                                    placeholderText: "输入路径、自动发现或选择程序"
+                                    placeholderText: I18n.externalPlayer.pathPlaceholder
                                     maximumLength: 32768
                                     function submit() {
                                         if (pane.pendingPathInput !== executableInput) return
@@ -219,7 +224,7 @@ SettingsSection {
                                     }
                                     onTextEdited: pane.pendingPathInput = executableInput
                                     onEditingFinished: submit()
-                                    Accessible.name: card.profile.name + " 程序路径"
+                                    Accessible.name: I18n.joinName("", card.profile.name, I18n.externalPlayer.pathAccessibleSuffix)
                                 }
                                 Label {
                                     id: pathStatus
@@ -240,7 +245,7 @@ SettingsSection {
                                     spacing: 8
                                     Button {
                                         objectName: "choosePlayerButton-" + card.profile.id
-                                        text: "选择程序"
+                                        text: I18n.externalPlayer.chooseProgramBtn
                                         onClicked: {
                                             pane.editor.edit(card.profile.id)
                                             programDialog.profileId = card.profile.id
@@ -249,7 +254,7 @@ SettingsSection {
                                     }
                                     Button {
                                         objectName: "discoverPlayerButton-" + card.profile.id
-                                        text: "自动发现"
+                                        text: I18n.externalPlayer.discoverBtn
                                         visible: card.profile.canDiscover
                                         onClicked: { pane.editor.edit(card.profile.id); pane.editor.discover() }
                                     }
@@ -262,11 +267,11 @@ SettingsSection {
                                         objectName: "externalPlayerCandidates-" + card.profile.id
                                         Layout.fillWidth: true
                                         model: pane.editor.editingId === card.profile.id ? pane.editor.candidates : []
-                                        Accessible.name: "发现的播放器安装路径"
+                                        Accessible.name: I18n.externalPlayer.candidatesAccessible
                                     }
                                     Button {
                                         objectName: "useDiscoveredPlayer-" + card.profile.id
-                                        text: "使用此路径"
+                                        text: I18n.externalPlayer.useCandidateBtn
                                         onClicked: pane.editor.chooseCandidate(candidatesBox.currentIndex)
                                     }
                                 }
@@ -281,9 +286,9 @@ SettingsSection {
     FileDialog {
         id: programDialog
         property string profileId: ""
-        title: "选择播放器程序"
+        title: I18n.externalPlayer.chooseDialogTitle
         fileMode: FileDialog.OpenFile
-        nameFilters: pane.editor ? [pane.editor.executableFilter] : ["播放器 (*.exe)"]
+        nameFilters: pane.editor ? [pane.editor.executableFilter] : [I18n.externalPlayer.exeFilterFallback]
         onAccepted: if (manager.visible && pane.editor.editingId === profileId) pane.editor.chooseExecutable(selectedFile)
     }
 }

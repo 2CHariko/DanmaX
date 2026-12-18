@@ -4,6 +4,7 @@
 #include <cmath>
 #include "infrastructure/ChineseConverter.h"
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -24,6 +25,29 @@ QString identifier(const QJsonValue& value) {
     }
     const auto id = value.toInteger(-1);
     return id > 0 ? QString::number(id) : QString();
+}
+QString friendlyNetworkError(const QNetworkReply* reply) {
+    if (!reply) return QStringLiteral("网络请求失败，请检查网络连接后重试");
+    qWarning().noquote() << QStringLiteral("在线弹幕网络请求失败（%1）：%2").arg(int(reply->error())).arg(reply->errorString());
+    switch (reply->error()) {
+    case QNetworkReply::TimeoutError:
+    case QNetworkReply::OperationCanceledError:
+        return QStringLiteral("网络请求超时，请重试");
+    case QNetworkReply::ConnectionRefusedError:
+        return QStringLiteral("服务器拒绝连接，请稍后重试或切换其他服务器");
+    case QNetworkReply::RemoteHostClosedError:
+        return QStringLiteral("服务器意外断开连接，请稍后重试");
+    case QNetworkReply::HostNotFoundError:
+        return QStringLiteral("无法解析服务器地址，请检查网络或服务器配置");
+    case QNetworkReply::SslHandshakeFailedError:
+        return QStringLiteral("安全连接（TLS）握手失败，请检查服务器证书或系统时间");
+    case QNetworkReply::TemporaryNetworkFailureError:
+    case QNetworkReply::NetworkSessionFailedError:
+    case QNetworkReply::UnknownNetworkError:
+        return QStringLiteral("网络连接中断或不可用，请检查网络后重试");
+    default:
+        return QStringLiteral("网络请求失败，请检查网络连接或切换其他服务器");
+    }
 }
 } // namespace
 
@@ -65,19 +89,19 @@ void DanmakuLibrary::invalidate() {
 void DanmakuLibrary::cancel() {
     const bool wasBusy = busy_;
     invalidate();
-    if (wasBusy) status_ = QStringLiteral("已取消");
+    if (wasBusy) { status_ = QStringLiteral("已取消"); statusHint_ = false; }
     emit changed();
 }
 void DanmakuLibrary::begin(const QString& status, bool sourceLoad, Operation operation) {
     emit operationStarted();
     invalidate();
     operation_ = operation;
-    busy_ = true; status_ = status; error_.clear();
+    busy_ = true; status_ = status; statusHint_ = false; error_.clear();
     if (sourceLoad) emit sourceLoadStarted();
     emit changed();
 }
 void DanmakuLibrary::fail(const QString& error) {
-    busy_ = false; progress_ = -1; error_ = error; status_ = QStringLiteral("操作失败");
+    busy_ = false; progress_ = -1; error_ = error; status_ = QStringLiteral("操作失败"); statusHint_ = false;
     emit operationFailed(error);
     emit changed();
 }
@@ -92,7 +116,8 @@ void DanmakuLibrary::setServers(const QStringList& addresses) {
     if (servers_ == servers) return;
     invalidate(); servers_ = servers; server_.clear();
     animeId_.clear(); episodeId_.clear(); animes_.clear(); episodes_.clear(); error_.clear();
-    status_ = servers_.isEmpty() ? QStringLiteral("请先在设置中填写兼容服务地址") : QStringLiteral("请输入动画名称");
+    statusHint_ = !servers_.isEmpty();
+    status_ = servers_.isEmpty() ? QStringLiteral("请先在设置中配置在线弹幕服务器") : QStringLiteral("请输入番剧名称");
     emit changed(); emit cacheChanged();
 }
 void DanmakuLibrary::startAttempts(std::function<void()> attempt) {
@@ -105,11 +130,12 @@ void DanmakuLibrary::nextAttempt(const QString& reason) {
     if (!reason.isEmpty()) attemptErrors_.append(server_ + QStringLiteral("：") + reason);
     if (++attemptIndex_ >= servers_.size()) {
         attempt_ = {};
-        fail(attemptErrors_.isEmpty() ? QStringLiteral("请先在设置中填写兼容服务地址")
+        fail(attemptErrors_.isEmpty() ? QStringLiteral("请先在设置中配置在线弹幕服务器")
                                      : attemptErrors_.join('\n'));
         return;
     }
     server_ = servers_[attemptIndex_]; progress_ = -1;
+    statusHint_ = false;
     status_ = operationStatus_ + QStringLiteral("（%1/%2）\n%3").arg(attemptIndex_ + 1).arg(servers_.size()).arg(server_);
     const auto generation = generation_;
     emit changed();
@@ -120,7 +146,7 @@ void DanmakuLibrary::nextAttempt(const QString& reason) {
 }
 void DanmakuLibrary::request(const QString& path, const QString& query,
                             std::function<void(QByteArray)> completed) {
-    if (server_.isEmpty()) { fail(QStringLiteral("请先在设置中填写兼容服务地址")); return; }
+    if (server_.isEmpty()) { fail(QStringLiteral("请先在设置中配置在线弹幕服务器")); return; }
     QUrl url(server_ + path);
     url.setQuery(query);
     QNetworkRequest request(url);
@@ -157,8 +183,8 @@ void DanmakuLibrary::request(const QString& path, const QString& query,
             else if (status == 401 || status == 403)
                 error = QStringLiteral("服务需要认证；当前版本未提供账号登录，请选择允许匿名访问的兼容服务");
             else if (status != 200 && status != 0) error = QStringLiteral("服务返回 HTTP %1，请重试").arg(status);
-            else if (reply->error() != QNetworkReply::NoError) error = QStringLiteral("网络请求失败：") + reply->errorString();
-            else if (status != 200) error = QStringLiteral("服务未返回有效 HTTP 响应");
+            else if (reply->error() != QNetworkReply::NoError) error = friendlyNetworkError(reply);
+            else if (status != 200) error = QStringLiteral("服务未返回有效响应，请重试");
             reply->deleteLater();
             if (!error.isEmpty()) { nextAttempt(error); return; }
             completed(std::move(*bytes));
@@ -189,10 +215,10 @@ void DanmakuLibrary::searchAnime(const QString& keyword) {
         emit searchKeywordChanged();
     }
     requestedEpisodeTitle_.clear(); requestedEpisodeNumber_ = 0;
-    begin(QStringLiteral("正在搜索动画…"), false, Operation::Search);
+    begin(QStringLiteral("正在搜索番剧…"), false, Operation::Search);
     animeId_.clear(); episodeId_.clear(); animes_.clear(); episodes_.clear(); emit changed(); emit cacheChanged();
     const auto trimmed = keyword.trimmed();
-    if (trimmed.isEmpty()) { fail(QStringLiteral("请输入动画名称")); return; }
+    if (trimmed.isEmpty()) { fail(QStringLiteral("请输入番剧名称")); return; }
     if (trimmed.size() > 512) { fail(QStringLiteral("搜索关键词过长")); return; }
 
     // 弹弹play 兼容服务的番剧库以简体中文为主；将关键词自动归一化为简体，可确保繁体搜索词精准命中
@@ -228,7 +254,7 @@ void DanmakuLibrary::searchAnime(const QString& keyword) {
             if (output.list.isEmpty()) { nextAttempt(QStringLiteral("没有可用结果")); return; }
             attempt_ = {};
             animes_ = std::move(output.list); busy_ = false;
-            status_ = QStringLiteral("请选择动画"); progress_ = -1;
+            status_ = QStringLiteral("请选择番剧"); statusHint_ = true; progress_ = -1;
             emit changed();
             if (!requestedEpisode().isEmpty()) {
                 QString match;
@@ -287,7 +313,7 @@ void DanmakuLibrary::matchRequestedEpisode() {
         if (matches) { match = item.value("id").toString(); ++count; }
     }
     if (count == 1) { selectEpisode(match); downloadEpisode(); }
-    else { status_ = QStringLiteral("未能唯一匹配所选集数，请手动选择剧集"); emit changed(); }
+    else { status_ = QStringLiteral("未能唯一匹配所选集数，请手动选择剧集"); statusHint_ = false; emit changed(); }
 }
 void DanmakuLibrary::selectAnime(const QString& id) {
     selectAnimeChecked(id, false);
@@ -328,7 +354,7 @@ void DanmakuLibrary::selectAnimeChecked(const QString& id, bool verifyTitle) {
             if (output.list.isEmpty()) { nextAttempt(QStringLiteral("没有可用结果")); return; }
             attempt_ = {};
             episodes_ = std::move(output.list); busy_ = false;
-            status_ = QStringLiteral("请选择剧集"); progress_ = -1;
+            status_ = QStringLiteral("请选择剧集"); statusHint_ = true; progress_ = -1;
             emit changed();
             if (verifyTitle) {
                 const auto query = canonicalAnimeTitle(searchKeyword_);
@@ -347,7 +373,7 @@ void DanmakuLibrary::selectAnimeChecked(const QString& id, bool verifyTitle) {
                         if (romanized(alias) == romanized(searchKeyword_)) verified = true;
                     }
                 }
-                if (!verified) { status_ = QStringLiteral("搜索结果的别名未能核实，请手动确认番剧和剧集"); emit changed(); return; }
+                if (!verified) { status_ = QStringLiteral("搜索结果的别名未能核实，请手动确认番剧和剧集"); statusHint_ = false; emit changed(); return; }
             }
             matchRequestedEpisode();
         });
@@ -363,7 +389,7 @@ void DanmakuLibrary::clearSelection() {
 void DanmakuLibrary::selectEpisode(const QString& id) {
     for (const auto& entry : episodes_) {
         if (entry.toMap().value("id").toString() != id) continue;
-        cancel(); episodeId_ = id; error_.clear(); status_ = QStringLiteral("可下载所选剧集的弹幕");
+        cancel(); episodeId_ = id; error_.clear(); status_ = QStringLiteral("可载入所选剧集的弹幕"); statusHint_ = false;
         requestedEpisodeTitle_.clear(); requestedEpisodeNumber_ = 0;
         emit changed(); emit cacheChanged(); return;
     }
@@ -391,7 +417,7 @@ bool DanmakuLibrary::selectedCached() const {
     return false;
 }
 void DanmakuLibrary::downloadEpisode(bool refresh) {
-    if (animeId_.isEmpty() || episodeId_.isEmpty() || servers_.isEmpty()) { fail(QStringLiteral("请先选择动画和剧集")); return; }
+    if (animeId_.isEmpty() || episodeId_.isEmpty() || servers_.isEmpty()) { fail(QStringLiteral("请先选择番剧与剧集")); return; }
     begin(refresh ? QStringLiteral("正在重新下载…") : QStringLiteral("正在检查缓存…"), true);
     const auto fetch = [this] { startAttempts([this] { fetchEpisode(episodeMetadata()); }); };
     if (refresh) { fetch(); return; }
@@ -431,9 +457,13 @@ void DanmakuLibrary::fetchEpisode(QVariantMap metadata) {
 void DanmakuLibrary::acceptResult(std::shared_ptr<OnlineDanmakuResult> result) {
     if (!result || result->cancelled) return;
     if (!result->error.isEmpty() || result->items.empty()) { fail(result->error.isEmpty() ? QStringLiteral("没有可播放的弹幕") : result->error); return; }
-    busy_ = false; progress_ = -1;
-    status_ = QStringLiteral("已载入 %1 条，无效 %2 条，不支持模式 %3 条，去重 %4 条")
-        .arg(result->items.size()).arg(result->invalid).arg(result->unsupported).arg(result->duplicates);
+    busy_ = false; progress_ = -1; statusHint_ = false;
+    QStringList details;
+    if (result->invalid > 0) details.append(QStringLiteral("无效 %1 条").arg(result->invalid));
+    if (result->unsupported > 0) details.append(QStringLiteral("不支持的模式 %1 条").arg(result->unsupported));
+    if (result->duplicates > 0) details.append(QStringLiteral("去重 %1 条").arg(result->duplicates));
+    status_ = QStringLiteral("已载入 %1 条弹幕").arg(result->items.size());
+    if (!details.isEmpty()) status_ += QStringLiteral("（%1）").arg(details.join(QStringLiteral("，")));
     if (!result->warning.isEmpty()) { status_ += QStringLiteral("；已载入但缓存失败"); error_ = result->warning; }
     server_ = result->metadata.value("server").toString();
     ready_ = std::move(result);
@@ -454,7 +484,7 @@ void DanmakuLibrary::removeCached(const QString& key) {
         return output;
     }, [this](Work output) {
         if (!output.error.isEmpty()) fail(output.error);
-        else { busy_ = false; status_ = QStringLiteral("缓存已删除；已载入的弹幕不受影响"); emit changed(); }
+        else { busy_ = false; status_ = QStringLiteral("缓存已删除；已载入的弹幕不受影响"); statusHint_ = false; emit changed(); }
         refreshCache();
     });
 }

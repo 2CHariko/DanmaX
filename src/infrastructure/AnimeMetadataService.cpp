@@ -163,8 +163,11 @@ void AnimeMetadataService::network(const std::shared_ptr<Job>& job) {
         if (!ok || body.size() > maxResponse) {
             failedAt_[job->key] = cache_.now();
             auto result = job->cached; result.refreshing = false;
-            result.error = result.available ? QStringLiteral("更新失败，继续显示本地缓存（HTTP %1）").arg(status)
-                : QStringLiteral("请求失败或超时（HTTP %1），请重试").arg(status);
+            result.error = status > 0
+                ? (result.available ? QStringLiteral("更新失败，继续显示本地缓存（HTTP %1）").arg(status)
+                                    : QStringLiteral("请求失败（HTTP %1），请重试").arg(status))
+                : (result.available ? QStringLiteral("网络连接失败或超时，继续显示本地缓存")
+                                    : QStringLiteral("网络连接失败或超时，请检查网络后重试"));
             publish(job, result, true); return;
         }
         parseNetwork(job, body);

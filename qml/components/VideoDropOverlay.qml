@@ -4,6 +4,7 @@ import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QtQuick.Effects
 import "../theme"
+import "../i18n"
 
 Item {
     id: feedback
@@ -95,7 +96,7 @@ Item {
         }
         Label {
             Layout.fillWidth: true
-            text: "松开以播放视频"
+            text: I18n.videoOpen.dropTitle
             font.pixelSize: Ui.titleSize
             color: Ui.textColor
             horizontalAlignment: Text.AlignHCenter
@@ -115,8 +116,10 @@ Item {
         }
         Label {
             Layout.fillWidth: true
-            text: "使用 " + feedback.backend.videoOpen.playerName
-                + (feedback.backend.videoOpen.synchronizes ? " 打开并自动匹配弹幕" : " 打开视频（仅打开）")
+            text: I18n.joinName(
+                I18n.videoOpen.dropSyncPrefix,
+                feedback.backend.videoOpen.playerName,
+                feedback.backend.videoOpen.synchronizes ? I18n.videoOpen.dropSyncSuffix : I18n.videoOpen.dropOpenOnlySuffix)
             font.pixelSize: Ui.bodySize
             color: Ui.secondaryText
             horizontalAlignment: Text.AlignHCenter

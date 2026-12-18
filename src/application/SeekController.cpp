@@ -40,7 +40,7 @@ void SeekController::start(Request request) {
     const auto now = MediaMonitor::monotonicSeconds();
     const auto age = now - request.expected.observedAt;
     if (!request.expected.usableTimeline() || !std::isfinite(age) || age < 0 || age > 2.5) {
-        emit finished(request.id, false, QStringLiteral("尚无新鲜播放位置，未提交定位")); return;
+        emit finished(request.id, false, QStringLiteral("播放器尚未同步最新播放进度，暂未执行定位")); return;
     }
     request.started = now; request.expires = now + waitMs_ / 1000.0;
     current_ = std::move(request); timer_.start();

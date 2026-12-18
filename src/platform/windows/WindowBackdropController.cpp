@@ -66,7 +66,7 @@ bool WindowBackdropController::eventFilter(QObject* watched, QEvent* event) {
             nativeId_ = 0;
             if (powerNotification_) UnregisterPowerSettingNotification(powerNotification_);
             powerNotification_ = nullptr;
-            publish(false, QStringLiteral("窗口表面正在重建"));
+            publish(false, QStringLiteral("正在重新应用窗口材质"));
         }
     }
     return false;
@@ -120,7 +120,7 @@ void WindowBackdropController::refresh() {
     QString reason = fallback(settings_->values().value("micaEnabled").toBool(), native, supported,
         qGuiApp->styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast,
         transparent, saving);
-    if (compatibilityOpaque_) reason = QStringLiteral("内置播放兼容模式：原生视频使用不透明主窗");
+    if (compatibilityOpaque_) reason = QStringLiteral("内置播放模式下已临时切换为纯色背景");
     if (!native || !supported) { publish(false, reason); return; }
     const auto hwnd = reinterpret_cast<HWND>(window_->winId());
     nativeId_ = window_->winId();
@@ -153,7 +153,8 @@ void WindowBackdropController::refresh() {
         DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type));
         const MARGINS reset{};
         DwmExtendFrameIntoClientArea(hwnd, &reset);
-        reason = QStringLiteral("系统材质不可用（0x%1）").arg(static_cast<quint32>(result), 8, 16, QLatin1Char('0'));
+        if (logs_) logs_->append("WARNING", QStringLiteral("系统 Mica 材质应用失败（HRESULT 0x%1）").arg(static_cast<quint32>(result), 8, 16, QLatin1Char('0')));
+        reason = QStringLiteral("当前系统环境不支持 Mica 材质，已自动切换为纯色");
     }
     if (reason.isEmpty()) {
         const HDC dc = GetDC(hwnd);

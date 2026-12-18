@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import "../theme"
+import "../i18n"
 
 Control {
     id: bar
@@ -61,7 +62,7 @@ Control {
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
-            Label { text: bar.time(progress.pressed ? progress.draftValue : bar.player.seekPreviewPosition); color: bar.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText; Accessible.name: "播放位置 " + text }
+            Label { text: bar.time(progress.pressed ? progress.draftValue : bar.player.seekPreviewPosition); color: bar.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText; Accessible.name: I18n.format(I18n.nowPlaying.positionAccessibleFormat, text) }
             Slider {
                 id: progress
                 objectName: "nowPlayingSeek"
@@ -70,7 +71,7 @@ Control {
                 opacity: enabled ? 1.0 : 0.45
                 from: 0; to: Math.max(1, bar.player.duration)
                 Binding on value { value: bar.player.seekPreviewPosition; when: !progress.pressed }
-                Accessible.name: enabled ? "播放进度" : "播放进度，只读"
+                Accessible.name: enabled ? I18n.nowPlaying.seekAccessible : I18n.nowPlaying.seekReadOnlyAccessible
                 property bool moved: false
                 property real draftValue: value
                 property int draftGeneration: -1
@@ -81,9 +82,9 @@ Control {
                 }
                 onEnabledChanged: if (!enabled) moved = false
                 ToolTip.visible: hovered && !enabled
-                ToolTip.text: "当前播放方式暂不支持拖动定位"
+                ToolTip.text: I18n.nowPlaying.seekUnsupportedTooltip
             }
-            Label { text: bar.time(bar.player.duration); color: bar.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText; Accessible.name: "总时长 " + text }
+            Label { text: bar.time(bar.player.duration); color: bar.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText; Accessible.name: I18n.format(I18n.nowPlaying.durationAccessibleFormat, text) }
         }
         Item {
             id: transport
@@ -107,7 +108,7 @@ Control {
                     text: bar.player.title
                     display: AbstractButton.TextOnly
                     Accessible.role: Accessible.Button
-                    Accessible.name: "当前播放 " + text + "，转到播放页"
+                    Accessible.name: I18n.format(I18n.nowPlaying.titleAccessibleFormat, text)
                     onClicked: bar.showPlaying()
                     ToolTip.visible: hovered
                     ToolTip.text: bar.player.title
@@ -131,7 +132,7 @@ Control {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(implicitWidth, forwardButton.implicitWidth)
                     objectName: "nowPlayingBackward"
-                    text: "后退10秒"; icon.source: Ui.icon("chevron-left", bar.watchingTheme || Ui.dark)
+                    text: I18n.nowPlaying.seekBack; icon.source: Ui.icon("chevron-left", bar.watchingTheme || Ui.dark)
                     enabled: bar.player.canSeek; onClicked: bar.player.seekRelative(-10)
                     ToolTip.visible: hovered; ToolTip.text: text
                     display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
@@ -141,7 +142,7 @@ Control {
                     id: toggleButton
                     anchors.verticalCenter: parent.verticalCenter
                     objectName: "nowPlayingToggle"
-                    text: bar.player.completed ? "重新播放" : bar.player.playing ? "暂停" : "播放"
+                    text: bar.player.completed ? I18n.nowPlaying.replay : bar.player.playing ? I18n.nowPlaying.pause : I18n.nowPlaying.play
                     icon.source: Ui.icon(bar.player.playing ? "pause" : "play", bar.watchingTheme || Ui.dark)
                     icon.width: 28 * Ui.textScale; icon.height: 28 * Ui.textScale
                     width: 56 * Ui.textScale; height: Math.max(48 * Ui.textScale, implicitHeight)
@@ -157,7 +158,7 @@ Control {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(implicitWidth, backwardButton.implicitWidth)
                     objectName: "nowPlayingForward"
-                    text: "前进30秒"; icon.source: Ui.icon("chevron-right", bar.watchingTheme || Ui.dark)
+                    text: I18n.nowPlaying.seekForward; icon.source: Ui.icon("chevron-right", bar.watchingTheme || Ui.dark)
                     enabled: bar.player.canSeek; onClicked: bar.player.seekRelative(30)
                     ToolTip.visible: hovered; ToolTip.text: text
                     display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
@@ -169,10 +170,10 @@ Control {
                 x: transport.stacked ? (parent.width - width) / 2 : parent.width - width
                 y: transport.stacked ? center.height + 8 : (parent.height - height) / 2
                 spacing: 4
-                ToolButton { id: danmakuButton; objectName: "nowPlayingDanmaku"; text: "弹幕"; icon.source: Ui.icon("logs", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; enabled: bar.player.canSelectSource; onClicked: bar.openAnchoredMenu(danmakuMenu, danmakuButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
-                ToolButton { id: playerButton; text: "播放器"; visible: !bar.player.standalone && !bar.compactActions; onClicked: bar.openAnchoredMenu(playerMenu, playerButton) }
-                ToolButton { objectName: "nowPlayingFullscreen"; text: bar.presentation.fullscreen ? "退出全屏" : "全屏"; visible: bar.presentation.watching; icon.source: Ui.icon(bar.presentation.fullscreen ? "full-screen-exit" : "full-screen", bar.watchingTheme || Ui.dark); display: AbstractButton.IconOnly; onClicked: bar.presentation.toggleFullscreen("button"); Accessible.name: text; ToolTip.visible: hovered; ToolTip.text: text + " (F11)" }
-                ToolButton { id: moreButton; objectName: "nowPlayingMore"; text: "更多"; icon.source: Ui.icon("chevron-down", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; onClicked: bar.openAnchoredMenu(moreMenu, moreButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
+                ToolButton { id: danmakuButton; objectName: "nowPlayingDanmaku"; text: I18n.nowPlaying.danmakuMenuBtn; icon.source: Ui.icon("logs", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; enabled: bar.player.canSelectSource; onClicked: bar.openAnchoredMenu(danmakuMenu, danmakuButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
+                ToolButton { id: playerButton; text: I18n.nowPlaying.playerMenuBtn; visible: !bar.player.standalone && !bar.compactActions; onClicked: bar.openAnchoredMenu(playerMenu, playerButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
+                ToolButton { objectName: "nowPlayingFullscreen"; text: bar.presentation.fullscreen ? I18n.nowPlaying.exitFullscreen : I18n.nowPlaying.fullscreen; visible: bar.presentation.watching; icon.source: Ui.icon(bar.presentation.fullscreen ? "full-screen-exit" : "full-screen", bar.watchingTheme || Ui.dark); display: AbstractButton.IconOnly; onClicked: bar.presentation.toggleFullscreen("button"); Accessible.name: text; ToolTip.visible: hovered; ToolTip.text: I18n.format(I18n.nowPlaying.fullscreenTooltipFormat, text) }
+                ToolButton { id: moreButton; objectName: "nowPlayingMore"; text: I18n.nowPlaying.moreMenuBtn; icon.source: Ui.icon("chevron-down", bar.watchingTheme || Ui.dark); display: bar.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon; onClicked: bar.openAnchoredMenu(moreMenu, moreButton); ToolTip.visible: hovered; ToolTip.text: text; Accessible.name: text }
             }
         }
     }
@@ -183,14 +184,14 @@ Control {
         objectName: "nowPlayingDanmakuMenu"
         focus: true
         onOpened: currentIndex = 1
-        MenuItem { text: "当前来源 · " + (bar.player.source.length ? bar.player.source : "未选择弹幕"); enabled: false }
-        MenuItem { objectName: "nowPlayingVisibility"; text: "显示弹幕"; checkable: true; checked: bar.backend.danmakuVisible; onTriggered: bar.backend.danmakuVisible = checked }
-        MenuItem { objectName: "loadCurrentXml"; text: bar.player.count > 0 ? "更换弹幕 XML" : "加载弹幕 XML"; enabled: bar.player.canSelectSource; onTriggered: bar.replaceXml() }
-        MenuItem { text: "搜索弹幕"; onTriggered: bar.player.searchDanmaku() }
-        MenuItem { objectName: "selectCachedDanmaku"; text: "选择缓存弹幕"; onTriggered: bar.showSources() }
-        MenuItem { text: "重新匹配弹幕"; visible: bar.player.video; height: visible ? implicitHeight : 0; onTriggered: bar.backend.media.retryMatching() }
+        MenuItem { text: I18n.format(I18n.nowPlaying.currentSourceFormat, bar.player.source.length ? bar.player.source : I18n.nowPlaying.noSource); enabled: false }
+        MenuItem { objectName: "nowPlayingVisibility"; text: I18n.nowPlaying.showDanmaku; checkable: true; checked: bar.backend.danmakuVisible; onTriggered: bar.backend.danmakuVisible = checked }
+        MenuItem { objectName: "loadCurrentXml"; text: bar.player.count > 0 ? I18n.nowPlaying.replaceXml : I18n.nowPlaying.loadXml; enabled: bar.player.canSelectSource; onTriggered: bar.replaceXml() }
+        MenuItem { text: I18n.nowPlaying.searchDanmaku; onTriggered: bar.player.searchDanmaku() }
+        MenuItem { objectName: "selectCachedDanmaku"; text: I18n.nowPlaying.selectCached; onTriggered: bar.showSources() }
+        MenuItem { text: I18n.nowPlaying.retryMatching; visible: bar.player.video; height: visible ? implicitHeight : 0; onTriggered: bar.backend.media.retryMatching() }
         MenuSeparator {}
-        MenuItem { objectName: "unloadDanmaku"; text: "卸载弹幕"; enabled: bar.player.count > 0; onTriggered: bar.player.unloadDanmaku() }
+        MenuItem { objectName: "unloadDanmaku"; text: I18n.nowPlaying.unloadDanmaku; enabled: bar.player.count > 0; onTriggered: bar.player.unloadDanmaku() }
     }
     AppMenu {
         id: playerMenu
@@ -198,8 +199,8 @@ Control {
         palette: bar.palette
         focus: true
         onOpened: currentIndex = 1
-        MenuItem { text: "当前播放器 · " + bar.backend.videoOpen.playerName; enabled: false }
-        MenuItem { text: "播放器设置"; onTriggered: bar.showSettings() }
+        MenuItem { text: I18n.format(I18n.nowPlaying.currentPlayerFormat, bar.backend.videoOpen.playerName); enabled: false }
+        MenuItem { text: I18n.nowPlaying.playerSettings; onTriggered: bar.showSettings() }
     }
     AppMenu {
         id: moreMenu
@@ -208,10 +209,10 @@ Control {
         objectName: "nowPlayingMoreMenu"
         focus: true
         onOpened: currentIndex = bar.compactActions && !bar.player.standalone ? 0 : 1
-        MenuItem { text: "播放器设置"; visible: bar.compactActions && !bar.player.standalone; height: visible ? implicitHeight : 0; onTriggered: bar.showSettings() }
-        MenuItem { text: "打开视频"; onTriggered: bar.openVideo() }
-        MenuItem { objectName: "openStandaloneDanmaku"; text: "独立播放弹幕 XML"; onTriggered: bar.openStandalone() }
+        MenuItem { text: I18n.nowPlaying.playerSettings; visible: bar.compactActions && !bar.player.standalone; height: visible ? implicitHeight : 0; onTriggered: bar.showSettings() }
+        MenuItem { text: I18n.nowPlaying.openVideo; onTriggered: bar.openVideo() }
+        MenuItem { objectName: "openStandaloneDanmaku"; text: I18n.nowPlaying.openStandalone; onTriggered: bar.openStandalone() }
         MenuSeparator {}
-        MenuItem { objectName: "stopPlayback"; text: bar.backend.embeddedVideo ? "结束内置播放" : bar.player.ownsPlayer ? "结束播放并关闭播放器" : bar.player.standalone ? "结束独立弹幕播放" : "结束本次播放"; enabled: bar.player.active || bar.player.openingStandalone; onTriggered: bar.player.endPlayback() }
+        MenuItem { objectName: "stopPlayback"; text: bar.backend.embeddedVideo ? I18n.nowPlaying.endEmbedded : bar.player.ownsPlayer ? I18n.nowPlaying.endOwnedPlayer : bar.player.standalone ? I18n.nowPlaying.endStandalone : I18n.nowPlaying.endSession; enabled: bar.player.active || bar.player.openingStandalone; onTriggered: bar.player.endPlayback() }
     }
 }

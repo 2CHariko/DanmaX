@@ -32,7 +32,7 @@ struct Api {
     void load() {
         if (library && library->isLoaded()) return;
         if (!library) library = std::make_unique<QLibrary>();
-        if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) throw std::runtime_error("Cannot restrict DLL search");
+        if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) throw std::runtime_error("无法配置内置播放组件加载目录");
         wchar_t qtPath[32768]{};
         auto qt = GetModuleHandleW(L"Qt6Core.dll");
         if (!qt) qt = GetModuleHandleW(L"Qt6Cored.dll");
@@ -42,10 +42,13 @@ struct Api {
         }
         // Absolute loading plus an explicitly registered dependency directory.
         if (!dllDirectory) dllDirectory = AddDllDirectory(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(LibVlcBackend::runtimeDirectory()).utf16()));
-        if (!dllDirectory) throw std::runtime_error("Cannot register libVLC DLL directory");
+        if (!dllDirectory) throw std::runtime_error("无法注册内置播放组件目录");
         library->setFileName(QDir(LibVlcBackend::runtimeDirectory()).filePath("libvlc.dll"));
-        if (!library->load()) throw std::runtime_error(library->errorString().toStdString());
-#define RESOLVE(name) name = reinterpret_cast<decltype(name)>(library->resolve(#name)); if (!name) throw std::runtime_error("Missing " #name);
+        if (!library->load()) {
+            qWarning().noquote() << QStringLiteral("加载 libvlc.dll 失败：%1").arg(library->errorString());
+            throw std::runtime_error("无法加载内置播放组件，请检查运行目录完整性");
+        }
+#define RESOLVE(name) name = reinterpret_cast<decltype(name)>(library->resolve(#name)); if (!name) { qWarning().noquote() << QStringLiteral("缺少 libVLC 导出符号：%1").arg(QStringLiteral(#name)); throw std::runtime_error("内置播放组件版本不完整或已损坏"); }
         VLC_API(RESOLVE)
 #undef RESOLVE
     }
@@ -96,15 +99,15 @@ public:
             const char* args[]{"--ignore-config", "--no-media-library", "--no-metadata-network-access", "--no-lua",
                 "--no-video-title-show", "--no-osd", "--no-plugins-cache", "--avcodec-hw=any", "--vout=direct3d11", "--verbose=1"};
             instance = api.libvlc_new(int(std::size(args)), args);
-            if (!instance) throw std::runtime_error("libvlc_new failed");
+            if (!instance) throw std::runtime_error("初始化内置播放器失败");
             api.libvlc_log_set(instance, log, this);
             player = api.libvlc_media_player_new(instance);
             media = api.libvlc_media_new_path(instance, QDir::toNativeSeparators(file).toUtf8().constData());
-            if (!player || !media) throw std::runtime_error("Cannot create libVLC media/player");
+            if (!player || !media) throw std::runtime_error("无法创建内置播放会话，请检查视频文件");
             api.libvlc_media_player_set_media(player, media);
             api.libvlc_media_player_set_hwnd(player, reinterpret_cast<void*>(hwnd));
             api.libvlc_video_set_key_input(player, 0); api.libvlc_video_set_mouse_input(player, 0);
-            if (api.libvlc_media_player_play(player) != 0) throw std::runtime_error("libVLC rejected play");
+            if (api.libvlc_media_player_play(player) != 0) throw std::runtime_error("内置播放器无法启动播放");
             if (!timer) { timer = new QTimer(this); timer->setInterval(100); connect(timer, &QTimer::timeout, this, &LibVlcWorker::poll); }
             timer->start();
         } catch (const std::exception& error) { emit failed(session, QString::fromUtf8(error.what())); release(); }
@@ -148,7 +151,7 @@ public:
             && latest.usableTimeline() && expected.usableTimeline() && age >= 0 && age <= 2.5;
     }
     void playback(MediaSample expected, bool play, quint64 request) {
-        if (!valid(expected)) { emit controlled(request, false, QStringLiteral("内置播放器连接、内容或采样已失效")); return; }
+        if (!valid(expected)) { emit controlled(request, false, QStringLiteral("内置播放状态已变更，操作未执行")); return; }
         api.libvlc_media_player_set_pause(player, play ? 0 : 1);
         emit controlled(request, true, {}); poll();
     }
@@ -173,7 +176,7 @@ QString LibVlcBackend::runtimeDirectory() { return QDir(QCoreApplication::applic
 QString LibVlcBackend::preflight() {
     const QDir directory(runtimeDirectory());
     for (const auto* file : {"libvlc.dll", "libvlccore.dll", "plugins"})
-        if (!QFileInfo::exists(directory.filePath(file))) return QStringLiteral("内置播放器运行库不完整，请重新准备开发运行目录：%1").arg(directory.path());
+        if (!QFileInfo::exists(directory.filePath(file))) return QStringLiteral("内置播放器组件不完整，请检查运行目录：%1").arg(directory.path());
     return {};
 }
 LibVlcBackend::LibVlcBackend(QObject* parent) : MediaPlaybackBackend(parent), worker_(new LibVlcWorker) {
@@ -202,7 +205,7 @@ ManagedPlaybackOpen LibVlcBackend::open(const QString&, const QString& video) {
     const auto error = preflight(); if (!error.isEmpty()) return {{}, error};
     const QFileInfo file(video);
     if (!file.isAbsolute() || !file.isFile()) return {{}, QStringLiteral("内置播放器需要有效的本地视频文件")};
-    if (!handle_ || !IsWindow(reinterpret_cast<HWND>(handle_))) return {{}, QStringLiteral("内置视频视口尚未准备完成")};
+    if (!handle_ || !IsWindow(reinterpret_cast<HWND>(handle_))) return {{}, QStringLiteral("内置播放画面尚未准备就绪")};
     const auto id = "danmax-libvlc:" + QUuid::createUuid().toString(QUuid::Id128);
     ++*intent_; current_ = id; resources_.insert(id); emit activityChanged();
     QMetaObject::invokeMethod(worker_, [worker = worker_, id, video, hwnd = handle_] { worker->open(id, video, hwnd); });
@@ -218,7 +221,7 @@ void LibVlcBackend::closeOwned(const QString& id) {
     if (id == current_) ++*intent_;
     closing_.insert(id); emit activityChanged();
     QMetaObject::invokeMethod(worker_, [worker = worker_, id] { if (worker->id == id) worker->release(); });
-    QTimer::singleShot(8000, this, [this, id] { if (resources_.contains(id)) emit closeDelayed(QStringLiteral("内置播放器仍在等待释放；未强制终止线程")); });
+    QTimer::singleShot(8000, this, [this, id] { if (resources_.contains(id)) emit closeDelayed(QStringLiteral("内置播放器正在收尾释放，请稍候")); });
 }
 void LibVlcBackend::requestPlayback(MediaSample expected, bool play, quint64 request) {
     const auto intent = intent_->load();

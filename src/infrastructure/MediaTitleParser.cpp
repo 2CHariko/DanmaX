@@ -22,7 +22,7 @@ public:
         const auto group = rx(R"(^\[([^\]]*(?:sub|raws|studio|字幕组|制作组)[^\]]*)\]\s*)").match(text);
         if (group.hasMatch()) text.remove(0, group.capturedLength());
         auto result = parseRuleMediaTitle(text);
-        return {{result, id(), group.captured(1), {QStringLiteral("中文／显式集数规则")}}};
+        return {{result, id(), group.captured(1), {QStringLiteral("中文/显式集数规则")}}};
     }
 };
 class AnitomyParser final : public IMediaTitleParser {
@@ -82,7 +82,7 @@ MediaParseResult HybridMediaTitleParser::parse(const MediaParseInput& input) con
     const bool range = !numericTitle && rx(R"(\d+(?:\.\d+)?\s*(?:话|話|集)?\s*[-~+&～至]\s*(?:EP(?:ISODE)?\s*|E|第\s*)?\d)").match(text).hasMatch();
     if (special || range || rx(R"(\bS00E\d|第\s*0\s*[话集])").match(text).hasMatch()) {
         result.state = MediaParseResult::State::NeedsConfirmation;
-        result.reason = QStringLiteral("特殊片段、零集或范围编号需要手动确认"); return result;
+        result.reason = QStringLiteral("文件名包含特别篇、第 0 话或合集区间，请手动确认"); return result;
     }
     const bool chineseEpisode = rx(R"(第\s*\d+(?:\.\d+)?\s*[话集])").match(text).hasMatch();
     const bool decimalEpisode = rx(R"((?:EP\s*|\s[-–—]\s*|第\s*)\d+\.\d+)").match(text).hasMatch();
@@ -95,13 +95,13 @@ MediaParseResult HybridMediaTitleParser::parse(const MediaParseInput& input) con
                 std::floor(result.selected.episode) != result.selected.episode &&
                 std::floor(result.selected.episode) == candidate.content.episode) continue;
             result.selected = {}; result.state = MediaParseResult::State::NeedsConfirmation;
-            result.reason = QStringLiteral("多个解析器的集数冲突，请手动确认"); return result;
+            result.reason = QStringLiteral("文件名中的集数信息存在歧义，请手动确认"); return result;
         }
         const auto builtIn = [](const QString& id) { return id == "rules-v1" || id == "anitomy-a538eff"; };
         if (result.selected.animeKey != candidate.content.animeKey &&
             (!builtIn(selectedParser) || !builtIn(candidate.parser))) {
             result.selected = {}; result.state = MediaParseResult::State::NeedsConfirmation;
-            result.reason = QStringLiteral("多个解析器的番名冲突，请手动确认"); return result;
+            result.reason = QStringLiteral("文件名中的番剧名称存在歧义，请手动确认"); return result;
         }
         // Preserve explicit Chinese grammar; otherwise use the cleaned release title.
         if (!chineseEpisode && candidate.parser == "anitomy-a538eff") {
@@ -109,14 +109,14 @@ MediaParseResult HybridMediaTitleParser::parse(const MediaParseInput& input) con
         }
     }
     if (!result.selected.valid()) {
-        result.reason = QStringLiteral("未识别出明确番名和集数，请手动搜索匹配"); return result;
+        result.reason = QStringLiteral("未能识别出明确的番剧名称与集数，请手动搜索匹配"); return result;
     }
     const auto legacy = parseRuleMediaTitle(input.title);
     if (legacy.valid() && legacy.animeKey != result.selected.animeKey)
         result.selected.legacyAnimeKeys.append(legacy.animeKey);
     result.searchTitle = result.selected.anime;
     result.state = result.selected.explicitEpisode ? MediaParseResult::State::Resolved : MediaParseResult::State::NeedsConfirmation;
-    result.reason = result.selected.explicitEpisode ? QString() : QStringLiteral("弱集数格式需要手动确认");
+    result.reason = result.selected.explicitEpisode ? QString() : QStringLiteral("文件名中的集数格式不够明确，请手动确认");
     return result;
 }
 MediaParseResult identifyMediaTitle(const QString& title) {

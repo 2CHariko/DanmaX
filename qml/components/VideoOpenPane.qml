@@ -3,37 +3,35 @@ import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import "../theme"
+import "../i18n"
 
 SettingsRow {
     id: pane
     required property QtObject backend
-    readonly property bool asciiPlayerName: /^[A-Za-z0-9]/.test(backend.videoOpen.playerName)
-    title: asciiPlayerName
-        ? ("使用 " + backend.videoOpen.playerName + " 打开视频")
-        : ("使用" + backend.videoOpen.playerName + "打开视频")
+    title: I18n.joinName(I18n.videoOpen.openWithPrefix, backend.videoOpen.playerName, I18n.videoOpen.openWithSuffix)
     description: backend.videoOpen.pending ? backend.videoOpen.status
         : backend.videoOpen.active ? backend.media.status
         : backend.videoOpen.status.length > 0 ? backend.videoOpen.status
-        : "拖入本地视频，打开播放器并匹配弹幕。"
+        : I18n.videoOpen.defaultDesc
     Button {
         objectName: "openVideoButton"
-        text: "打开视频"
+        text: I18n.videoOpen.openBtn
         highlighted: true
-        Accessible.name: "选择视频并使用 " + pane.backend.videoOpen.playerName + " 播放"
+        Accessible.name: I18n.joinName(I18n.videoOpen.openAccessiblePrefix, pane.backend.videoOpen.playerName, I18n.videoOpen.openAccessibleSuffix)
         onClicked: videoDialog.open()
     }
     Button {
         objectName: "cancelVideoOpenButton"
         visible: pane.backend.videoOpen.pending || pane.backend.videoOpen.needsPlayer
-        text: "取消"
+        text: I18n.common.cancel
         onClicked: pane.backend.videoOpen.cancel()
     }
     FileDialog {
         id: videoDialog
         objectName: "videoFileDialog"
-        title: "选择视频"
+        title: I18n.videoOpen.chooseVideoTitle
         fileMode: FileDialog.OpenFile
-        nameFilters: ["视频 (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.m4v *.ts *.m2ts)"]
+        nameFilters: [I18n.common.videoFileFilter]
         onAccepted: pane.backend.media.openVideo(selectedFile)
     }
 }

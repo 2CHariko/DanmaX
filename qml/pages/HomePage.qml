@@ -181,6 +181,7 @@ PageFrame {
         coverCache: page.backend.metadata.coverCache
         visible: !searchPane.showingResults && !page.coldLoading
         title: I18n.home.topRated
+        emptyText: I18n.home.emptyTopRated
         onVerticalScrollRequested: (pixels, angle) => page.scrollVertical(pixels, angle)
         model: page.backend.metadata.homeTopRated
         onCardClicked: anime => {

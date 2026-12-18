@@ -23,7 +23,7 @@ class IExternalPlayerAdapter {
     virtual bool managedPlayback() const { return false; }
     virtual bool requiresExecutable() const { return true; }
     virtual bool available() const { return true; }
-    virtual QString synchronizationLabel() const { return QStringLiteral("SMTC 同步"); }
+    virtual QString synchronizationLabel() const { return QStringLiteral("视频同步"); }
     virtual QString executableFilter() const { return QStringLiteral("播放器 (*.exe)"); }
     virtual bool canDiscover() const { return false; }
     virtual QString discover() const { return {}; }

@@ -10,7 +10,7 @@ QString validate(const QString& path) {
     const QDir root(QFileInfo(path).absolutePath());
     for (const auto* file : {"lua/intf/http.luac", "lua/intf/modules/httprequests.luac"}) {
         const QFileInfo dependency(root.filePath(QString::fromLatin1(file)));
-        if (!dependency.isFile() || !dependency.isReadable()) return QStringLiteral("VLC 安装缺少 Lua HTTP 模块，请选择完整的 VLC 3.x 安装");
+        if (!dependency.isFile() || !dependency.isReadable()) return QStringLiteral("当前 VLC 安装缺少网页控制组件（Lua HTTP），请选择完整的 VLC 3.x 官方安装");
     }
     return {};
 }

@@ -3,6 +3,7 @@ import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import "../theme"
 import "../components"
+import "../i18n"
 
 Item {
     id: page
@@ -20,7 +21,7 @@ Item {
         Item {
             id: viewport
             objectName: "embeddedVideoViewport"
-            Accessible.name: "视频画面"
+            Accessible.name: I18n.player.viewportAccessible
             Accessible.role: Accessible.Pane
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -47,10 +48,10 @@ Item {
                 Label { Layout.fillWidth: true; visible: text.length > 0; text: page.backend.videoViewport.releaseStatus; wrapMode: Text.WordWrap; color: Ui.playbackCaution }
                 RowLayout {
                     visible: page.backend.media.restoreFailed
-                    Button { text: "重试恢复"; onClicked: page.backend.media.retryRestore() }
-                    Button { text: "按当前位置继续"; onClicked: page.backend.media.continueAtCurrentPosition() }
+                    Button { text: I18n.player.retryRestore; onClicked: page.backend.media.retryRestore() }
+                    Button { text: I18n.player.continueHere; onClicked: page.backend.media.continueAtCurrentPosition() }
                 }
-                Button { visible: page.backend.videoOpen.pending; text: "取消打开"; onClicked: page.backend.videoOpen.cancel() }
+                Button { visible: page.backend.videoOpen.pending; text: I18n.player.cancelOpen; onClicked: page.backend.videoOpen.cancel() }
             }
         }
     }
@@ -60,8 +61,8 @@ PageFrame {
     id: information
     property QtObject backend: page.backend
     readonly property QtObject player: backend.nowPlaying
-    title: "播放"
-    description: "当前内容、弹幕与播放控制。"
+    title: I18n.player.title
+    description: I18n.player.description
     ColumnLayout {
         Layout.fillWidth: true
         Layout.topMargin: 16
@@ -98,10 +99,10 @@ PageFrame {
             Accessible.role: Accessible.Heading
         }
         Label { Layout.fillWidth: true; text: page.player.subtitle; textFormat: Text.PlainText; color: Ui.secondaryText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
-        Label { Layout.fillWidth: true; text: page.player.source.length > 0 ? "弹幕来源 · " + page.player.source : ""; visible: text.length > 0; textFormat: Text.PlainText; color: Ui.secondaryText; wrapMode: Text.WrapAnywhere; horizontalAlignment: Text.AlignHCenter }
+        Label { Layout.fillWidth: true; text: page.player.source.length > 0 ? I18n.player.sourcePrefix + page.player.source : ""; visible: text.length > 0; textFormat: Text.PlainText; color: Ui.secondaryText; wrapMode: Text.WrapAnywhere; horizontalAlignment: Text.AlignHCenter }
         Label {
             Layout.fillWidth: true
-            text: "弹幕 " + page.player.count + " 条" + (page.player.video ? " · " + page.backend.videoOpen.playerName : "")
+            text: I18n.format(I18n.player.danmakuCountFormat, page.player.count) + (page.player.video ? " · " + page.backend.videoOpen.playerName : "")
             color: Ui.secondaryText
             horizontalAlignment: Text.AlignHCenter
         }
@@ -112,28 +113,28 @@ PageFrame {
             visible: page.player.openingStandalone
             Layout.alignment: Qt.AlignHCenter
             spacing: 8
-            Label { text: "正在准备独立弹幕…"; wrapMode: Text.WordWrap }
-            Button { objectName: "cancelStandaloneOpen"; text: "取消"; onClicked: page.player.cancelStandaloneOpen() }
+            Label { text: I18n.player.preparingStandalone; wrapMode: Text.WordWrap }
+            Button { objectName: "cancelStandaloneOpen"; text: I18n.common.cancel; onClicked: page.player.cancelStandaloneOpen() }
         }
         RowLayout {
             visible: !page.player.active
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 4
             spacing: 8
-            Button { text: "打开视频"; objectName: "openVideoButton"; highlighted: true; onClicked: page.openVideo() }
-            Button { text: "独立播放弹幕 XML"; objectName: "openStandaloneButton"; onClicked: page.openStandalone() }
+            Button { text: I18n.player.openVideo; objectName: "openVideoButton"; highlighted: true; onClicked: page.openVideo() }
+            Button { text: I18n.player.openStandalone; objectName: "openStandaloneButton"; onClicked: page.openStandalone() }
         }
         RowLayout {
             visible: page.player.video && page.backend.media.restoreFailed
             Layout.alignment: Qt.AlignHCenter
             spacing: 8
-            Button { text: "重试恢复"; onClicked: page.backend.media.retryRestore() }
-            Button { text: "按当前位置继续"; onClicked: page.backend.media.continueAtCurrentPosition() }
+            Button { text: I18n.player.retryRestore; onClicked: page.backend.media.retryRestore() }
+            Button { text: I18n.player.continueHere; onClicked: page.backend.media.continueAtCurrentPosition() }
         }
         RowLayout {
             visible: page.backend.videoOpen.pending || page.backend.videoOpen.needsPlayer
             Layout.alignment: Qt.AlignHCenter
-            Button { text: "取消打开"; objectName: "cancelVideoOpenButton"; onClicked: page.backend.videoOpen.cancel() }
+            Button { text: I18n.player.cancelOpen; objectName: "cancelVideoOpenButton"; onClicked: page.backend.videoOpen.cancel() }
         }
     }
 }

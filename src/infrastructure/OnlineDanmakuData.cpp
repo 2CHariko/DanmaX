@@ -105,13 +105,13 @@ OnlineDanmakuResult parseOnlineDanmaku(const QByteArray& json, std::stop_token s
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(json, &error);
     if (error.error != QJsonParseError::NoError || !document.isObject()) {
-        result.error = QStringLiteral("弹幕 JSON 格式错误：") + error.errorString(); return result;
+        result.error = QStringLiteral("服务返回的弹幕数据格式无效，请稍后重试"); return result;
     }
     const auto object = document.object();
     if (object.value("success").isBool() && !object.value("success").toBool()) {
         result.error = object.value("errorMessage").toString(QStringLiteral("服务返回失败")); return result;
     }
-    if (!object.value("comments").isArray()) { result.error = QStringLiteral("响应缺少 comments 数组"); return result; }
+    if (!object.value("comments").isArray()) { result.error = QStringLiteral("服务返回的数据缺少弹幕列表"); return result; }
     const auto comments = object.value("comments").toArray();
     if (comments.size() > maxComments) { result.error = QStringLiteral("弹幕条数超过 100 万限制"); return result; }
     result.items.reserve(static_cast<std::size_t>(comments.size()));
@@ -145,7 +145,7 @@ OnlineDanmakuResult readCachedDanmaku(const QString& directory, const QString& k
     if (!result.error.isEmpty()) return result;
     QJsonParseError error;
     const auto doc = QJsonDocument::fromJson(bytes, &error);
-    if (error.error != QJsonParseError::NoError || !doc.isObject()) { result.error = QStringLiteral("缓存 JSON 损坏"); return result; }
+    if (error.error != QJsonParseError::NoError || !doc.isObject()) { result.error = QStringLiteral("缓存文件已损坏，请删除后重新下载"); return result; }
     auto object = doc.object();
     const auto rawComments = object.take("comments");
     for (const auto& field : {"version", "server", "animeId", "episodeId", "animeTitle", "episodeTitle", "episodeNumber", "downloadedAt", "count", "imageUrl"})
@@ -200,7 +200,7 @@ QString saveCachedDanmaku(const QString& directory, const OnlineDanmakuResult& r
     }
     object["comments"] = comments;
     const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
-    if (bytes.size() > maxCacheBytes) return QStringLiteral("规范化缓存超过 128 MiB 限制");
+    if (bytes.size() > maxCacheBytes) return QStringLiteral("弹幕缓存体积超过 128 MiB 限制");
     if (stop.stop_requested()) return {};
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return file.errorString();

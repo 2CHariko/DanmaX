@@ -47,7 +47,7 @@ ColumnLayout {
 
         Label {
             visible: !pane.library.scanning && pane.library.cachedEntries.length > 0
-            text: I18n.format(I18n.cache.itemCountFormat, pane.library.cachedEntries.length)
+            text: I18n.format(I18n.cache.entryCountFormat, pane.library.cachedEntries.length)
             font.pixelSize: Ui.captionSize
             color: Ui.secondaryText
         }
@@ -267,10 +267,26 @@ ColumnLayout {
     // 6. 二次确认删除对话框
     Dialog {
         id: deleteDialog
+        objectName: "deleteCachedDanmakuDialog"
         title: I18n.cache.deleteDialogTitle
         modal: true
         width: Math.min(420, Overlay.overlay ? Overlay.overlay.width - 24 : 400)
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        closePolicy: Popup.CloseOnEscape
+        standardButtons: Dialog.NoButton
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            Button {
+                objectName: "confirmDeleteCachedDanmaku"
+                text: I18n.cache.deleteBtn
+                highlighted: true
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                objectName: "cancelDeleteCachedDanmaku"
+                text: I18n.common.cancel
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
         contentItem: Label {
             text: pane.deleteTitle + I18n.cache.deleteDialogContentSuffix
             wrapMode: Text.WordWrap

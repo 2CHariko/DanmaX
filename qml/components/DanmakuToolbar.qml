@@ -160,8 +160,9 @@ Item {
                 icon.source: Ui.icon("stop")
                 icon.width: 18; icon.height: 18
                 display: AbstractButton.IconOnly
-                Accessible.name: root.backend.nowPlaying.ownsPlayer ? "结束本次播放并关闭播放器"
-                    : root.backend.manualMode ? I18n.toolbar.stopPlayback : I18n.toolbar.exitOverlay
+                Accessible.name: root.backend.embeddedVideo ? I18n.nowPlaying.endEmbedded
+                    : root.backend.nowPlaying.ownsPlayer ? I18n.nowPlaying.endOwnedPlayer
+                    : root.backend.manualMode ? I18n.nowPlaying.endStandalone : I18n.nowPlaying.endSession
                 ToolbarTip { trigger: parent.hovered; text: parent.Accessible.name }
                 onClicked: root.backend.stop()
             }
@@ -349,6 +350,7 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                     Layout.preferredWidth: Math.max(20, implicitWidth)
                     horizontalAlignment: Text.AlignHCenter
+                    Accessible.name: I18n.format(I18n.toolbar.fontSizeValueAccessibleFormat, text)
                     ToolbarTip {
                         trigger: fontMouse.containsMouse
                         text: I18n.toolbar.fontSizeTitle
@@ -525,6 +527,7 @@ Item {
                 from: 0.05
                 to: 1.0
                 stepSize: 0.05
+                Accessible.name: I18n.toolbar.opacityTitle
                 value: root.backend && root.backend.settings.values.opacity ? root.backend.settings.values.opacity : 0.85
                 onMoved: {
                     if (root.backend) {
