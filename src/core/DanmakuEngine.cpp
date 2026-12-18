@@ -155,8 +155,9 @@ void Engine::unload() {
     cursor_ = activeCount_ = overlapTrack_ = 0;
     dropped_ = retiredBySettings_ = suppressedWhileHidden_ = 0;
 }
-void Engine::useTranslation(Dataset data) {
-    if (data.size() == dataset_.size()) dataset_ = std::move(data);
+Dataset Engine::useTranslation(Dataset data) {
+    if (data.size() != dataset_.size()) return {};
+    return std::exchange(dataset_, std::move(data));
 }
 void Engine::seek(double position) {
     clear();

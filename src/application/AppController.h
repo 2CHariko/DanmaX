@@ -1,4 +1,5 @@
 #pragma once
+#include "application/playback/MediaConnection.h"
 #include "application/SessionPorts.h"
 #include "application/diagnostics/PerformanceMonitor.h"
 #include "infrastructure/AnimeMetadataService.h"
@@ -19,6 +20,7 @@
 #include "platform/windows/SystemUiPreferences.h"
 #include "infrastructure/ChineseConverter.h"
  #include "renderer/DanmakuItem.h"
+#include "renderer/RenderSettingsController.h"
  #include "platform/windows/ToolbarInputFilter.h"
 #include "platform/windows/ToolbarPointerMonitor.h"
 #include "platform/windows/WindowLayerController.h"
@@ -110,7 +112,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QVariantList sessions() const {
         return sessions_;
     }
-    bool targetSessionConnected() const { return targetSessionConnected_; }
+    bool targetSessionConnected() const { return connection_.connected(); }
     QStringList screens() const;
     Q_INVOKABLE QObject* screenForName(const QString& name) const;
     QStringList fontFamilies();
@@ -210,7 +212,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     void onSample(const MediaSample& sample);
 
   private:
-    quint64 mediaGeneration() const override { return mediaGeneration_; }
+    quint64 mediaGeneration() const override { return connection_.generation(); }
     void commitStandalone(danmaku::Dataset data, const QString& title, const QString& file) override;
     void handoff(PlaybackCoordinator::Owner owner);
     void bindMedia(const QString& id);
@@ -256,9 +258,8 @@ class AppController final : public QObject, private StandalonePlayback, private 
     bool presentingMedia_{};
     bool closingApplication_{};
     bool startup_{true};
-    bool targetSessionConnected_{};
+    MediaConnection connection_;
     bool disconnectedContentCleared_{};
-    double connectionObservedAt_{};
     ForegroundQuery foregroundQuery_;
     MainForegroundQuery mainForegroundQuery_;
     danmaku::Engine engine_;
@@ -276,9 +277,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QElapsedTimer frameTime_, sampleTime_, foregroundTime_;
     SourcePreparationService loader_;
     quint64 onlineLoadGeneration_{};
-    quint64 mediaGeneration_{};
     double lastSampleObservedAt_{};
-    double sampleAgeAtReceive_{};
     bool syncConnected_{};
     PlaybackState playbackState_{Empty};
     QString sourceTitle_;
@@ -286,7 +285,8 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QVariantList sessions_;
     QStringList fontFamilies_;
     bool fontsLoaded_{};
-    QVariantMap metrics_, lastSettings_, appliedRendererSettings_;
+    QVariantMap metrics_, lastSettings_;
+    RenderSettingsController renderSettings_;
     bool rendererSettingsPending_{};
     QString status_{QStringLiteral("请选择弹幕文件")}, error_, file_, mediaTitle_, mediaIdentity_;
     bool foreground_{true};

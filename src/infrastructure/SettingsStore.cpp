@@ -338,10 +338,10 @@ bool SettingsStore::setValue(const QString& key, const QVariant& value) {
     }
     if (values_[key] == v)
         return error_.isEmpty() ? true : save();
-    const bool debounce = error_.isEmpty() && (defaults()[key].metaType().id() == QMetaType::Int ||
+    const bool debounce = error_.isEmpty() && (key == "chineseConversion" || defaults()[key].metaType().id() == QMetaType::Int ||
                                                defaults()[key].metaType().id() == QMetaType::Double);
     values_[key] = v;
-    applyTheme();
+    if (key == "theme") applyTheme();
     emit changed();
     if (debounce) {
         saveTimer_.start();

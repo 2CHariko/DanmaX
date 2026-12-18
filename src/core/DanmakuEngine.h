@@ -73,7 +73,7 @@ class Engine {
     // Unload the file and release all pool/occupancy storage; keep playback options.
     void unload();
     void loadDataset(Dataset data);
-    void useTranslation(Dataset data);
+    Dataset useTranslation(Dataset data);
     enum class Discontinuity { Detect, Explicit };
     void tick(double position, double elapsed, bool playing, const Measure& measure, bool emitNew = true,
               Discontinuity discontinuity = Discontinuity::Detect);

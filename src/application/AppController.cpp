@@ -53,9 +53,8 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         handoff(PlaybackCoordinator::None);
         videoOpen_.cancel();
         configure();
-        mediaGeneration_ = monitor_.select(boundSession(), true);
-        targetSessionConnected_ = false;
-        connectionObservedAt_ = 0;
+        connection_.select(monitor_.select(boundSession(), true));
+        connection_.reset();
         emit stateChanged();
     });
     connect(&windowLayers_, &WindowLayerController::invalidated, this, [this] { updatePresentationVisibility(true); });
@@ -153,11 +152,10 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     });
     connectionTimer_.setInterval(1000);
     connect(&connectionTimer_, &QTimer::timeout, this, [this] {
-        if (targetSessionConnected_ && MediaMonitor::monotonicSeconds() - connectionObservedAt_ > danmaku::TimelinePolicy::maxSampleAge) {
-            targetSessionConnected_ = false;
+        if (connection_.expire(MediaMonitor::monotonicSeconds())) {
             disconnectedContentCleared_ = false;
             auto missing = media_.latestSample();
-            missing.found = false; missing.observedAt = MediaMonitor::monotonicSeconds(); missing.generation = mediaGeneration_;
+            missing.found = false; missing.observedAt = MediaMonitor::monotonicSeconds(); missing.generation = connection_.generation();
             if (coordinator_.owner() == PlaybackCoordinator::Media) media_.observe(missing);
             updatePresentationVisibility(true, false);
             if (running_ && !manual_ && !disconnectCleanup_.isActive()) disconnectCleanup_.start();
@@ -230,6 +228,7 @@ void AppController::refreshFontFamilies(bool notify) {
 }
 void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar, QObject* mainWindow) {
     if (mainWindow_) disconnect(mainWindow_, nullptr, this, nullptr);
+    renderSettings_ = {};
     renderer_ = qobject_cast<DanmakuItem*>(renderer);
     overlay_ = qobject_cast<QWindow*>(overlay);
     toolbarWindow_ = qobject_cast<QWindow*>(toolbar);
@@ -291,10 +290,14 @@ void AppController::clearError() {
 }
 void AppController::configure() {
     const auto s = settings_.values();
-    media_.configure(s["danmakuServers"].toStringList());
-    danmaku_.configure(s["danmakuServers"].toStringList());
-    metadata_.setShowChineseAnime(s["homeShowChineseAnime"].toBool());
-    logs_.configure(s["logToFile"].toBool(), s["logLevel"].toString());
+    const auto changedKey = [&](const QString& key) { return s.value(key) != lastSettings_.value(key); };
+    if (changedKey("danmakuServers")) {
+        media_.configure(s["danmakuServers"].toStringList());
+        danmaku_.configure(s["danmakuServers"].toStringList());
+    }
+    if (changedKey("homeShowChineseAnime")) metadata_.setShowChineseAnime(s["homeShowChineseAnime"].toBool());
+    if (changedKey("logToFile") || changedKey("logLevel"))
+        logs_.configure(s["logToFile"].toBool(), s["logLevel"].toString());
     if (running_ && !manual_ && lastSettings_.value("timeOffset") != s["timeOffset"]) {
         if (syncConnected_) {
             mediaClock_.advance(MediaMonitor::monotonicSeconds());
@@ -306,22 +309,11 @@ void AppController::configure() {
     if (lastSettings_.value("chineseConversion") != s["chineseConversion"]) {
         applyChineseConversion();
     }
-    const QStringList rendererKeys{"fontFamily", "fontSize", "strokeWidth", "speed", "fixedSeconds",
-                                   "maxActive", "maxTracks", "lineSpacing", "overlap", "opacity",
-                                   "textureBudgetAuto", "textureBudgetMiB"};
-    bool changed = appliedRendererSettings_.isEmpty();
-    for (const auto& key : rendererKeys)
-        if (appliedRendererSettings_.value(key) != s[key]) changed = true;
-    if (renderer_) {
-        changed = changed || (overlay_ && (appliedRendererSettings_.value("width").toInt() != overlay_->width() ||
-                                          appliedRendererSettings_.value("height").toInt() != overlay_->height()));
-        if (changed && !rendererSettingsPending_) {
-            // Merge rapid edits and paired width/height notifications before rebuilding geometry.
-            rendererSettingsPending_ = true;
-            QTimer::singleShot(0, this, [this] {
-                if (rendererSettingsPending_) applyRendererSettings();
-            });
-        }
+    if (renderer_ && !rendererSettingsPending_ && renderSettings_.needsUpdate(s, overlay_)) {
+        rendererSettingsPending_ = true;
+        QTimer::singleShot(0, this, [this] {
+            if (rendererSettingsPending_) applyRendererSettings();
+        });
     }
     lastSettings_ = s;
     updateWindow();
@@ -357,8 +349,7 @@ bool AppController::updatePresentationVisibility(bool forceForeground, bool noti
         foreground_ = foregroundQuery_(boundSession());
         foregroundTime_.start();
     }
-    const double connectionAge = MediaMonitor::monotonicSeconds() - connectionObservedAt_;
-    const bool mediaAvailable = targetSessionConnected_ && danmaku::TimelinePolicy::fresh(connectionAge);
+    const bool mediaAvailable = connection_.fresh(MediaMonitor::monotonicSeconds());
     desiredOverlayAllowed_ = running_ && (manual_ || mediaAvailable) && (!checkForeground || foreground_ || panelForeground_);
     const bool layerReady = windowLayers_.reconcile(settings_.values()["onTop"].toBool(),
                                                    panelForeground_, desiredOverlayAllowed_);
@@ -375,27 +366,7 @@ bool AppController::updatePresentationVisibility(bool forceForeground, bool noti
 void AppController::applyRendererSettings(bool remeasure) {
     rendererSettingsPending_ = false;
     if (!renderer_) return;
-    const auto s = settings_.values();
-    const bool measure = renderer_->configure(s) || remeasure;
-    const danmaku::Options o{s["speed"].toDouble(), s["fixedSeconds"].toDouble(), renderer_->trackHeight(),
-                            s["maxTracks"].toInt(), s["maxActive"].toInt(), s["overlap"].toBool()};
-    const QStringList engineKeys{"speed", "fixedSeconds", "maxTracks", "maxActive", "overlap"};
-    bool engineChanged = measure || appliedRendererSettings_.isEmpty();
-    for (const auto& key : engineKeys)
-        if (s[key] != appliedRendererSettings_.value(key)) engineChanged = true;
-    engineChanged = engineChanged || (overlay_ && (appliedRendererSettings_.value("width").toInt() != overlay_->width() ||
-                                                  appliedRendererSettings_.value("height").toInt() != overlay_->height()));
-    if (engineChanged)
-        engine_.reconfigure(o, overlay_ ? overlay_->width() : 1920, overlay_ ? overlay_->height() : 1080,
-                            measure ? danmaku::Engine::Measure([this](const auto& item) { return renderer_->measure(item); })
-                                    : danmaku::Engine::Measure{});
-    // Present even while paused; appearance edits must not depend on playback resuming.
-    renderer_->present(engine_);
-    appliedRendererSettings_ = s;
-    if (overlay_) {
-        appliedRendererSettings_["width"] = overlay_->width();
-        appliedRendererSettings_["height"] = overlay_->height();
-    }
+    renderSettings_.apply(settings_.values(), overlay_, *renderer_, engine_, remeasure);
     metrics_["active"] = static_cast<int>(engine_.activeCount());
     metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
     emit metricsChanged();
@@ -503,7 +474,7 @@ void AppController::start(bool manual) {
     mediaClock_ = {};
     syncConnected_ = false;
     lastSampleObservedAt_ = 0;
-    mediaGeneration_ = monitor_.select(boundSession(), !automaticCommit_);
+    connection_.select(monitor_.select(boundSession(), !automaticCommit_));
     awaitingInitialExposure_ = manual && overlay_ && !overlay_->isExposed();
     if (auto* quick = qobject_cast<QQuickWindow*>(overlay_.data())) {
         quick->setPersistentSceneGraph(true);
@@ -588,15 +559,15 @@ void AppController::handoff(PlaybackCoordinator::Owner owner) {
 }
 void AppController::bindMedia(const QString& id) {
     setDanmakuVisible(true);
-    manual_ = false; mediaGeneration_ = monitor_.select(id, true);
-    targetSessionConnected_ = false; connectionObservedAt_ = 0; error_.clear(); emit stateChanged();
+    manual_ = false; connection_.select(monitor_.select(id, true));
+    connection_.reset(); error_.clear(); emit stateChanged();
 }
 void AppController::presentMedia(std::vector<danmaku::Item> items, const QString& title, MediaSample sample) {
     if (coordinator_.owner() != PlaybackCoordinator::Media) return;
     QScopedValueRollback presenting(presentingMedia_, true);
     QScopedValueRollback commit(automaticCommit_, true);
     QScopedValueRollback source(automaticSource_, true);
-    commitItems(danmaku::Dataset::prepare(std::move(items)), title); start(false); sample.generation = mediaGeneration_; onSample(sample);
+    commitItems(danmaku::Dataset::prepare(std::move(items)), title); start(false); sample.generation = connection_.generation(); onSample(sample);
 }
 void AppController::clearMediaItems() {
     if (coordinator_.owner() != PlaybackCoordinator::Media) return;
@@ -608,7 +579,10 @@ void AppController::applyChineseConversion() {
     const auto mode = danmax::parseChineseConversion(settings_.values()["chineseConversion"].toString());
     auto present = [this](danmaku::Dataset data) {
         if (data.empty() || &engine_.items() == &data.items()) return;
-        engine_.useTranslation(std::move(data));
+        auto previous = engine_.useTranslation(std::move(data));
+        // Destroy large translated strings off the GUI thread. No session objects cross this boundary.
+        if (previous.size() > 4096)
+            QThreadPool::globalInstance()->start([retired = std::move(previous)]() mutable { retired.clear(); });
         if (renderer_) {
             renderer_->invalidateLayoutCache();
             applyRendererSettings(true);
@@ -652,7 +626,7 @@ void AppController::resetPlayback(bool unloadSource) {
     mediaClock_ = {};
     syncConnected_ = false;
     lastSampleObservedAt_ = 0;
-    mediaGeneration_ = monitor_.select(boundSession(), !automaticSource_);
+    connection_.select(monitor_.select(boundSession(), !automaticSource_));
     mediaIdentity_.clear();
     mediaTitle_.clear();
     position_ = 0;
@@ -696,8 +670,8 @@ void AppController::seek(double position) {
 }
 void AppController::setRenderTestSession(const QString& id) {
     if (coordinator_.owner() == PlaybackCoordinator::Media) return;
-    renderTestSession_ = id; mediaGeneration_ = monitor_.select(id, true);
-    targetSessionConnected_ = false; connectionObservedAt_ = 0;
+    renderTestSession_ = id; connection_.select(monitor_.select(id, true));
+    connection_.reset();
     if (!manual_) {
         syncConnected_ = false; mediaClock_ = {}; lastSampleObservedAt_ = 0;
         position_ = 0; duration_ = 0; mediaIdentity_.clear(); sampleTime_.invalidate();
@@ -743,18 +717,12 @@ void AppController::exportLogs(const QString& path) {
 void AppController::onSample(const MediaSample& s) {
     // Connection health also matters before the user starts the overlay.
     // An application ID in settings (or in the session list) is not a healthy sample.
-    const double connectionAge = MediaMonitor::monotonicSeconds() - s.observedAt;
-    if (s.generation == mediaGeneration_ &&
-        s.id == boundSession() && !s.id.isEmpty() &&
-        std::isfinite(s.observedAt) && s.observedAt > connectionObservedAt_ &&
-        danmaku::TimelinePolicy::fresh(connectionAge)) {
+    if (connection_.accepts(s, boundSession(), MediaMonitor::monotonicSeconds())) {
         if (s.connection == MediaSample::Connection::Exited && coordinator_.owner() == PlaybackCoordinator::Media) {
             nowPlaying_.endPlayback(); media_.playerExited(false); return;
         }
-        connectionObservedAt_ = s.observedAt;
         const bool connected = s.usableTimeline();
-        if (targetSessionConnected_ != connected) {
-            targetSessionConnected_ = connected;
+        if (connection_.observe(s)) {
             disconnectedContentCleared_ = false;
             if (!connected) updatePresentationVisibility(true, false);
             emit stateChanged();
@@ -766,7 +734,7 @@ void AppController::onSample(const MediaSample& s) {
         }
         nowPlaying_.observe(s);
     }
-    if (!running_ || manual_ || s.generation != mediaGeneration_ ||
+    if (!running_ || manual_ || s.generation != connection_.generation() ||
         s.id != boundSession() ||
         !std::isfinite(s.observedAt) || s.observedAt <= lastSampleObservedAt_)
         return;
@@ -774,7 +742,6 @@ void AppController::onSample(const MediaSample& s) {
     const double age = receivedAt - s.observedAt;
     if (!danmaku::TimelinePolicy::fresh(age)) return;
     lastSampleObservedAt_ = s.observedAt;
-    sampleAgeAtReceive_ = age;
     ++performance_.mediaSamples;
     if (!s.usableTimeline() && s.playback != MediaSample::Playback::Stopped) {
         mediaClock_.freeze(receivedAt);
@@ -836,7 +803,7 @@ void AppController::tick() {
     frameTime_.restart();
     performance_.recordInterval(elapsed);
     if (!manual_ && syncConnected_ && sampleTime_.isValid() &&
-        sampleTime_.elapsed() * 1e-3 + sampleAgeAtReceive_ > danmaku::TimelinePolicy::maxSampleAge) {
+        MediaMonitor::monotonicSeconds() - lastSampleObservedAt_ > danmaku::TimelinePolicy::maxSampleAge) {
         mediaClock_.freeze(MediaMonitor::monotonicSeconds());
         playing_ = false;
         position_ = mediaClock_.position();
@@ -895,7 +862,7 @@ void AppController::updateMetrics() {
     metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
     metrics_["suppressedWhileHidden"] = static_cast<qulonglong>(engine_.suppressedWhileHidden());
     metrics_["danmakuPosition"] = danmakuPosition();
-    metrics_["mediaGeneration"] = static_cast<qulonglong>(mediaGeneration_);
+    metrics_["mediaGeneration"] = static_cast<qulonglong>(connection_.generation());
     metrics_["playbackState"] = static_cast<int>(playbackState_);
     performance_.collect(metrics_);
     if (renderer_) {
@@ -1057,7 +1024,7 @@ void AppController::showOnlineDanmakuForAnime(const QString& title, const QStrin
     else { danmaku_.cancelPreparation(); media_.searchForAnime(title, episodeTitle, episodeNumber); }
 }
 void AppController::clearDisconnectedContent() {
-    if (!running_ || manual_ || targetSessionConnected_) return;
+    if (!running_ || manual_ || connection_.connected()) return;
     disconnectedContentCleared_ = true;
     // Release active objects/tracks, retaining the source and remembered player for reconnect.
     engine_.seek(danmakuPosition());
