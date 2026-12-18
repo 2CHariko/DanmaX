@@ -3,9 +3,9 @@
 DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱动环境准备、诊断、编译、运行、打包发布、专项验证与历史调研。
 
 > [!IMPORTANT]
-> 所有脚本头部均声明 `#requires -Version 7.0`，请使用 **PowerShell 7（`pwsh.exe`）** 执行，不支持 Windows PowerShell 5.1。脚本通过 `common.ps1` 在子进程设置项目内临时目录与缓存路径，不修改系统永久 `PATH`，配置与构建阶段禁止自动联网。
+> 除 `generate-icon.ps1`（依赖 Windows PowerShell 5.1 的 `System.Drawing`）及被点源引用的辅助库（`deployment.ps1`、`fluentui.ps1`、`portable.ps1`）外，其余可执行脚本头部均声明 `#requires -Version 7.0`，请使用 **PowerShell 7（`pwsh.exe`）** 执行。脚本通过 `common.ps1` 在子进程设置项目内临时目录与缓存路径，不修改系统永久 `PATH`，配置与构建阶段禁止自动联网。
 
-## 1. 脚本全量索引（42 个脚本）
+## 1. 脚本全量索引（40 个脚本）
 
 ### 1.1 环境准备、依赖与诊断
 
@@ -13,7 +13,7 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 |---|---|---|
 | `bootstrap.ps1` | `[-Offline]` | 下载并 SHA-256 校验项目内 CMake、Ninja 与动态 Qt 6.11 SDK |
 | `doctor.ps1` | — | 只读诊断 MSVC、Windows SDK、Qt、CMake、Ninja 及锁定清单状态 |
-| `clean.ps1` | `[-Preset <Preset\|all>]` | 安全清理校验过的构建目录（不删除 `.local/` 与 `out/run/`） |
+| `clean.ps1` | `[-Preset <Preset\|all>] [-All] [-Full]` | 安全清理校验过的构建目录（不删除 `.local/` 与 `out/run/`） |
 | `prepare-anitomy.ps1` | `[-Offline]` | 准备并校验 `toolchain/anitomy.lock.json` 锁定的 Anitomy 源码 |
 | `prepare-qwindowkit.ps1` | `[-Offline]` | 准备并校验 `toolchain/qwindowkit.lock.json` 锁定的 QWindowKit 源码 |
 | `prepare-fluent-assets.ps1` | `[-Offline]` | 生成并更新 Fluent System Icons 深色改色 SVG 派生稿 |
@@ -49,7 +49,7 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `validate-static.ps1` | `-Executable <path>` | 静态单 EXE 验收：无 DLL 释放审计、冷热启动、中文路径与加载模块检查 |
 | `validate-ui.ps1` | `-Executable <path> [-ScrollPopup] [-SettingsGroups]` | FluentWinUI3 界面回归：滚动条通道、长下拉展开与浅深主题 |
 | `validate-portable.ps1` | `-Executable <path>` | 旧版 CAB 自解压单 EXE 完整性检查 |
-| `validate-libvlc-playback.ps1` | `-Video <path> [-Seconds <int>] [-Fullscreen] [-RunName <name>] [-NoBuild]` | 内置 libVLC 实播、全屏往返与连接身份验证 |
+| `validate-libvlc-playback.ps1` | `-Video <path> [-Seconds <int>] [-Fullscreen] [-Opaque] [-Scale <double>] [-Theme <string>] [-RunName <name>] [-NoBuild]` | 内置 libVLC 实播、全屏往返与连接身份验证 |
 | `compare-renderers.ps1` | `[-Seconds <int>] [-Preset <Preset>]` | 对比 `QSGTextNode` 与 `QImage` 纹理渲染开销 |
 | `compare-texture-budgets.ps1` | `-Xml <path> [-Count <int>] [-Scales <double[]>]` | 对比固定 64 MiB 与自适应 512 MiB 文字纹理预算表现 |
 

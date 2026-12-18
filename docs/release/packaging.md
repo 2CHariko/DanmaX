@@ -1,15 +1,19 @@
 # Windows 便携分发
 
-默认格式为 `static-exe`：Qt 6.11.0、C++ 运行库、QML、Qt 静态插件和界面资源编入主程序，分发入口为一个 `DanmaX.exe`。没有启动器、子主程序或运行库解压步骤。用户允许在同级目录保存配置、日志、缓存和临时文件，因此保留正常的原子配置保存、QML/图形缓存，不承诺运行时完全无文件写入。
+本文档说明 DanmaX 在 Windows x64 下的静态单文件（`static-exe`）、动态绿色目录（`directory`）与旧版自解压（`single-exe`）打包流水线、运行数据目录与分发边界。
 
-常规 Debug/Release 继续使用动态 Qt SDK；静态 SDK、构建预设与验收目录独立。静态模式是本次用户明确授权的分发优化，不是对日常开发默认链接方式的改变。
+> [!NOTE]
+> 默认便携分发格式为 `static-exe`：Qt 6.11.0、C++ 运行库（`/MT`）、QML、Qt 静态插件与界面资源编入单个 `DanmaX.exe`，无启动器或运行库解压步骤。常规 Debug/Release 开发继续使用动态 Qt SDK；内置 libVLC 开发预设禁止进入正式发布包。
+
+用户允许在同级目录保存配置、日志、缓存和临时文件，因此保留正常的原子配置保存、QML/图形缓存，不承诺运行时完全无文件写入。
 
 ## 准备、构建和打包
 
 ```powershell
-# 常规工具与显式 MSVC/SDK 声明按 README 准备
+# 常规工具与显式 MSVC/SDK 声明按 README 与 CONTRIBUTING 准备
 pwsh -NoProfile -File scripts/bootstrap.ps1
 pwsh -NoProfile -File scripts/prepare-anitomy.ps1
+pwsh -NoProfile -File scripts/prepare-qwindowkit.ps1
 
 # 联网准备：固定版本的 Qt 官方源码，SHA-256 校验后才解压
 pwsh -NoProfile -File scripts/prepare-qt-static.ps1
@@ -24,7 +28,7 @@ pwsh -NoProfile -File scripts/package.ps1
 pwsh -NoProfile -File scripts/validate-static.ps1 -Executable out/packages/DanmaX-static-<时间戳>/DanmaX.exe
 ```
 
-`toolchain/qt-static.lock.json` 固定 Qt 源码 URL、SHA-256、模块、许可证定位及特性。仅编译 qtbase、qtshadertools、qtdeclarative；开发 SDK 位于 `.tools/qt/6.11.0/msvc2022_64-static`，源码位于 `.cache/sources/qt-6.11.0-static`，qtbase/qtshadertools 构建位于 `out/build/qt-6.11.0-static/`，Quick/QML 为避免 MSVC 长路径限制使用 `out/build/qs/qml/`。工具版本沿用 `dependencies.lock.json`，编译器/Windows SDK 仅取自 `.local/toolchain.local.json` 明确声明的系统安装；不搜索或静默回退到其他 Qt。
+`toolchain/qt-static.lock.json` 固定 Qt 源码 URL、SHA-256、模块、许可证定位及特性。当前编译 `qtbase`、`qtshadertools`、`qtdeclarative` 与 `qtsvg`；开发 SDK 位于 `.tools/qt/6.11.0/msvc2022_64-static`，源码位于 `.cache/sources/qt-6.11.0-static`，`qtbase`/`qtshadertools` 构建位于 `out/build/qt-6.11.0-static/`，Quick/QML 为避免 MSVC 长路径限制使用 `out/build/qs/qml/`。工具版本沿用 `dependencies.lock.json`，编译器与 Windows SDK 仅取自 `.local/toolchain.local.json` 明确声明的系统安装；不搜索或静默回退到其他 Qt。
 
 构建记录源码、安装路径和编译器身份。移动项目、改变工具链或更换 SDK 后必须重新配置到新的构建目录，不能搬用含旧绝对路径的 CMake 缓存。`-Reconfigure` 仅允许同路径、同编译器的显式特性重配置；不会自动删除旧产物或用户配置。
 
@@ -82,7 +86,7 @@ pwsh -NoProfile -File scripts/package.ps1 -Format single-exe
 
 ## 验证与分发边界
 
-`validate-static.ps1` 在新建的项目内目录复制唯一 EXE，使用仅系统目录的 PATH 和故意无效的 Qt/QML 路径启动。检查冷/热启动、配置保留、中文空格路径搬迁、相对 XML 加载、原生浅/深 Fluent 与覆盖窗、实验图片渲染、原生进程已加载模块，以及缓存路径受阻时的失败行为。记录启动期间文件创建和退出后目录清单，禁止 DLL/EXE/QML/RCC/CAB/QSB 运行库释放。报告、导入表和截图位于 `out/validation/static-<时间戳>/`；可选 `-SessionId` 只读验证已有真实 SMTC 会话。
+`validate-static.ps1` 在新建的项目内目录复制唯一 EXE，使用仅系统目录的 PATH 和故意无效的 Qt/QML 路径启动。检查冷/热启动、配置保留、中文空格路径搬迁、相对 XML 载入、原生浅/深 Fluent 与弹幕覆盖层、实验图片渲染、原生进程已加载模块，以及缓存路径受阻时的失败行为。记录启动期间文件创建和退出后目录清单，禁止 DLL/EXE/QML/RCC/CAB/QSB 运行库释放。报告、导入表和截图位于 `out/validation/static-<时间戳>/`。
 
 实测结果见 [交付状态](../status/current-status.md)。干净 Windows 机器、真实穿透/混合 DPI/高对比度/Narrator 和长时间压力的未验收范围保持；本机测试不扩大这些结论。
 
@@ -90,16 +94,19 @@ pwsh -NoProfile -File scripts/package.ps1 -Format single-exe
 
 依据：[Qt Windows 部署](https://doc.qt.io/qt-6/windows-deployment.html)、[Qt QML 静态插件](https://doc.qt.io/qt-6/qt-import-qml-plugins.html)、[Qt 官方许可说明](https://www.qt.io/licensing/open-source-lgpl-obligations)。
 
-### 官方 FluentWinUI3 界面
+### 官方 FluentWinUI3 与 SVG 功能图标
 
-正式构建和打包无需运行 prepare-fluentui.ps1。使用项目锁定 Qt 的官方 FluentWinUI3 与 Fusion 回退，不复制第三方 FluentUI 源码或 Microsoft 图标字体。既有静态 SDK 锁中的 qt5compat 可以保留，不表示应用仍使用该模块。旧库准备及探测脚本仅用于调研复现。
+- **官方控件栈**：正式构建和打包无需运行 `prepare-fluentui.ps1`，使用项目锁定 Qt 的官方 `FluentWinUI3` 与 `Fusion` 回退，不复制第三方 FluentUI 源码或图标字体。既有静态 SDK 锁中的 `qt5compat` 可以保留，不表示应用仍使用该模块。
+- **SVG 图标打包**：功能图标直接嵌入官方 Fluent SVG 与深色改色稿；构建仅收集 SVG，不联网、不转图。动态部署显式包含 `qsvg`/`qsvgicon` 与锁定 `Qt6Svg`，并在隔离 PATH 的部署目录验证；静态锁包含 `qtsvg 6.11.0` 原始源码与 SHA-256（需先运行 `prepare-qt-static.ps1`，再离线执行 `build-qt-static.ps1 -Reconfigure`），应用导入 `QSvgPlugin` 与 `QSvgIconPlugin`，静态分发材料同步包含匹配的 `qtsvg` 源码和许可证。
 
-## 自动化发布构建 (scripts/release.ps1)
+## 自动化发布构建 (`scripts/release.ps1`)
 
 ```powershell
 pwsh -NoProfile -File scripts/release.ps1
 ```
+
 该脚本一键完成：
+
 1. **两层版本模型与自动递增**：
    - 对外产品版本（Product Version）直接以 `CMakeLists.txt` 的 `project(DanmaX VERSION x.y.z)` 为单一真实源（SSOT）。
    - 内部构建编号（Build Number）通过 `.local/build_number` 计数器在每次正式打包时自动递增（或通过 `-BuildNumber <int>` 手动指定），并结合 Git Commit Hash 注入为 Windows PE `FILEVERSION` 四段式（如 `0,2,1,6`）与 `version.h` 编译期宏，彻底消除源码中的多处硬编码。
@@ -107,12 +114,15 @@ pwsh -NoProfile -File scripts/release.ps1
 3. **动态依赖绿色压缩包**：编译 Release 构件、调用 `windeployqt` 收集必要运行时、剔除未使用控件样式并压制为 `out/release/v<version>/DanmaX-v<version>-windows-x64.zip`。
 4. **发布校验清单**：自动计算各二进制制品 SHA-256 哈希并生成 `out/release/v<version>/checksums.txt`。
 
-### SVG 功能图标（2026-10-17）
-
-功能图标直接嵌入官方 Fluent SVG 与深色改色稿；构建仅收集 SVG，不联网、不转图。动态部署显式包含 qsvg／qsvgicon 和锁定 Qt6Svg，必须在隔离 PATH 的部署目录启动验证。静态锁新增 qtsvg 6.11.0 原始源码与 SHA-256，需先显式运行 prepare-qt-static.ps1，再离线 build-qt-static.ps1 -Reconfigure；应用导入 QSvgPlugin 与 QSvgIconPlugin，静态分发材料须包含匹配的 qtsvg 源码和许可证。原有静态 SDK／旧发布包不自动获得本次图标支持，须重新构建及验收。
-
 ## libVLC 开发构建边界
 
-`windows-libvlc-debug/release` 只用于开发验证，通过 `DANMAKU_ENABLE_LIBVLC` 启用并在开发运行目录携带 DLL／插件。现有发布格式不包含该运行库；package 脚本检查配置并拒绝内置构建，禁止把缺失运行库的程序标为可用内置播放器。无需释放运行库的单 EXE 方案及可分发插件清单另行研究。
+`windows-libvlc-debug`/`windows-libvlc-release` 只用于开发验证，通过 `DANMAKU_ENABLE_LIBVLC` 启用并在开发运行目录携带 DLL 与插件。现有发布格式不包含该运行库；`package.ps1` 会检查配置并拒绝内置构建，禁止把缺失运行库的程序标为可用内置播放器。无需释放运行库的单 EXE 方案及可分发插件清单另行研究。
 
 源码机制、现有运行库体积、真正静态链接与自解压路线的比较见 [libVLC 单文件分发可行性](libvlc-single-file.md)。该分析尚未完成静态 libVLC 构建或分发验收，不改变上述打包保护。
+
+## 相关内容
+
+- [第三方组件、上游项目与合规说明](third-party.md)
+- [libVLC 内嵌单文件分发可行性](libvlc-single-file.md)
+- [PowerShell 开发与构建脚本手册](../engineering/scripts-manual.md)
+- [当前交付状态与验收边界](../status/current-status.md)

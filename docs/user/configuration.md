@@ -17,8 +17,10 @@ DanmaX 的常规设置保存在 UTF-8 编码的 `settings.ini` 中；外部播�
 | 分区 | 键名 | 类型 | 取值范围 / 候选值 | 默认值 | 说明 |
 |---|---|---|---|---|---|
 | `[Meta]` | `formatVersion` | 整数 | `1` | `1` | 配置格式版本。非 `1` 或缺失版本时不自动迁移。 |
+| `[Home]` | `homeShowChineseAnime` | 布尔值 | `true`, `false` | `false` | 首页是否显示已识别的国漫。仅影响首页推荐、追番周历与热门高分，不影响搜索与最近缓存；地区未知或冲突时保留。 |
 | `[Online]` | `danmakuServers` | JSON 数组字符串 | 有效 HTTP/HTTPS URL 列表 | `["https://danmaku-api.152468.xyz"]` | 兼容弹弹play 协议的服务端地址列表。按顺序回退，空数组 `[]` 禁用在线搜索。 |
-| `[Appearance]` | `theme` | 字符串 | `"system"`, `"light"`, `"dark"` | `"system"` | 界面主题。系统启用高对比度时优先跟随系统。 |
+| `[Appearance]` | `theme` | 字符串 | `"system"`, `"light"`, `"dark"` | `"system"` | 应用主题。系统启用高对比度时优先跟随系统。 |
+| `[Appearance]` | `micaEnabled` | 布尔值 | `true`, `false` | `true` | 主控制面板是否启用 Mica 材质。系统不支持或受限时自动回退纯色，不影响弹幕覆盖层。 |
 | `[Appearance]` | `fontFamily` | 字符串 | 1–4096 字符 | `"Microsoft YaHei"` | 弹幕渲染字体名称。优先匹配系统已安装字体，缺失字形由系统回退。 |
 | `[Appearance]` | `fontSize` | 整数 | 10–72（逻辑像素） | `24` | 弹幕基准字号。XML 源字号以 25 为基准按比例缩放。 |
 | `[Appearance]` | `strokeWidth` | 整数 | 0–6（逻辑像素） | `1` | 弹幕文字外描边宽度。`0` 表示无描边。 |
@@ -29,17 +31,18 @@ DanmaX 的常规设置保存在 UTF-8 编码的 `settings.ini` 中；外部播�
 | `[Danmaku]` | `maxTracks` | 整数 | 1–60 | `18` | 纵向最大轨道数量上限。实际可用行数受屏幕高度与行高约束。 |
 | `[Danmaku]` | `lineSpacing` | 浮点数 | 0.0–2.0 | `0.2` | 轨道间距占行高的比例。比例越大，同屏可容纳轨道越少。 |
 | `[Danmaku]` | `overlap` | 布尔值 | `true`, `false` | `false` | 轨道占满时是否允许重叠。关闭时无安全空位的新弹幕将跳过。 |
+| `[Danmaku]` | `chineseConversion` | 字符串 | `"off"`, `"simplified"`, `"traditional"` | `"off"` | 弹幕繁简转换模式：`off` 保留原样、`simplified` 转为简体、`traditional` 转为繁体，修改后即时生效。 |
 | `[Rendering]` | `textureBudgetAuto` | 布尔值 | `true`, `false` | `true` | 文字纹理显存自适应模式。启用后按活跃文字需求分档扩缩。 |
 | `[Rendering]` | `textureBudgetMiB` | 整数 | 32–1024（MiB） | `512` | 文字纹理显存预算上限（自动模式为上限，手动模式为固定值）。非预分配。 |
 | `[Sync]` | `timeOffset` | 浮点数 | -120.0–120.0（秒） | `0.0` | 当前视频弹幕时间轴偏移。正值提前，负值延后。 |
 | `[Window]` | `screenIndex` | 整数 | 0–32 | `0` | 覆盖层所在显示器索引。越界时自动回退至主显示器。 |
 | `[Window]` | `onTop` | 整数 | `0`, `1` | `1` | `0` 为不置顶，`1` 为置顶。统一使用窗口事件恢复与 100 ms 周期检查；旧值 `2`/`3` 读取后迁移为 `1`。 |
-| `[Window]` | `foregroundOnly` | 布尔值 | `true`, `false` | `false` | 仅在目标播放器位于前台时显示覆盖层。 |
+| `[Window]` | `foregroundOnly` | 布尔值 | `true`, `false` | `false` | 仅在当前受控播放器位于前台时显示覆盖层。 |
 | `[Diagnostics]` | `debug` | 布尔值 | `true`, `false` | `false` | 是否在覆盖层显示调试与性能统计信息。 |
 | `[Diagnostics]` | `debugPosition` | 字符串 | `"top_left"`, `"top_right"`, `"bottom_left"`, `"bottom_right"` | `"top_left"` | 调试信息在覆盖层上的锚定角落位置。 |
 | `[Logging]` | `logLevel` | 字符串 | `"DEBUG"`, `"INFO"`, `"WARNING"`, `"ERROR"` | `"INFO"` | 日志输出过滤级别。 |
 | `[Logging]` | `logToFile` | 布尔值 | `true`, `false` | `true` | 是否写入 `app.log` 磁盘日志。单文件上限 2 MiB 并保留 1 份轮转备份。 |
-| `[Playback]` | `lastFile` | 字符串 | 任意路径字符串 | `""` | 最近一次加载的本地 XML 路径。启动时不自动加载播放。 |
+| `[Playback]` | `lastFile` | 字符串 | 任意路径字符串 | `""` | 最近一次载入的本地 XML 路径。启动时不自动载入或播放。 |
 
 ## 2. 手工编辑语法规则
 

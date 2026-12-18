@@ -66,11 +66,10 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 ### 3.1 领域核心（`src/core`）
 
 - **纯标准库边界**：仅依赖 C++20 标准库，禁止包含 Qt、QML、Win32 或 WinRT 头文件。
-- **核心组件**：
-  - `DanmakuItem`：媒体时间（`double` 秒）、弹幕模式、RGB/ARGB 整数、文本及源索引。
-  - `TimelineEngine`：排序索引、播放游标、跳转与媒体切换语义；按时间区间产出批次，不逐条跨线程发送信号。
-  - `TrackAllocator`：根据渲染层回传的真实文本宽高、速度与轨道边界进行物理防重叠分配，不依赖固定 `0.8` 系数提前释放轨道；滚屏允许末行按行高向上取整并局部裁剪，固定弹幕保持完整锚定。
-  - `ActiveSet`：预留容器存储、活动状态、剩余寿命、回收与丢弃统计。
+- **核心组件**（均位于 `src/core/`，与 `src/renderer/DanmakuItem` Qt Quick 渲染项严格分离）：
+  - `danmaku::Item` / `danmaku::Options` / `danmaku::Active`（`DanmakuEngine.h`）：弹幕媒体时间（`double` 秒）、模式、RGB 颜色、字号与文本，以及在屏活动对象的位置、速度、轨道索引、剩余寿命与丢弃/回收统计。
+  - `danmaku::Engine`（`DanmakuEngine.h/.cpp`）：统一封装排序索引、投放游标、物理防重叠轨道调度（根据渲染层回传的真实文本宽高、速度与行距分配，不依赖固定 `0.8` 系数提前释放；滚动弹幕允许末行向上取整并局部裁剪，固定弹幕保持完整锚定）、跳转/换片重置以及 `reconfigure()` 热更新重排。
+  - `PlaybackClock` / `MediaClock` / `MediaSession`（`PlaybackClock.h/.cpp`、`MediaClock.h`、`MediaSession.h`）：单调时钟步进、媒体位置外推与播放状态切换语义，保证暂停冻结与跳转重置。
 
 ### 3.2 应用层与基础设施（`src/application` & `src/infrastructure`）
 

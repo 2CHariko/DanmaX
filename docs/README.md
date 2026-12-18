@@ -1,6 +1,6 @@
 # DanmaX 文档中心
 
-欢迎来到 DanmaX 文档中心。DanmaX 是基于 C++20 与 Qt 6 Quick 构建的 Windows 原生高性能外挂弹幕工具。本索引按职能与受众统一分类全仓文档，所有文档遵循 [DanmaX 文档撰写规范](engineering/documentation-style.md)（Microsoft 简体中文技术文档标准）。
+欢迎来到 DanmaX 文档中心。DanmaX 是基于 C++20 与 Qt 6 Quick 构建的 Windows 桌面本地视频弹幕覆盖工具。本索引按职能与受众统一分类全仓文档，所有文档遵循 [DanmaX 文档撰写规范](engineering/documentation-style.md)（Microsoft 简体中文技术文档标准）。
 
 > [!NOTE]
 > 文档状态标记说明：**[规范]** 表示现行强制或参考标准；**[指南]** 表示操作手册；**[状态]** 表示当前里程碑或归档流水；**[调研]** / **[探针]** / **[基准]** 表示阶段性评估、实验探针或特定条件性能数据，不直接等同于当前产品承诺。
@@ -97,7 +97,7 @@ docs/
 |---|---|---|
 | [DanmaX 文档撰写规范](engineering/documentation-style.md) | [规范] | Microsoft 简体中文技术文档结构、语言风格、术语表与目录索引维护规则 |
 | [Git 提交规范与 Hook 指南](engineering/git-commit-convention.md) | [规范] | Conventional Commits 简体中文提交格式、`type`/`scope` 字典与本地 `commit-msg` Hook 启用 |
-| [PowerShell 开发与构建脚本手册](engineering/scripts-manual.md) | [指南] | `scripts/` 全部 42 个脚本的参数说明、端到端工作流与常见排错 |
+| [PowerShell 开发与构建脚本手册](engineering/scripts-manual.md) | [指南] | `scripts/` 全部 40 个脚本的参数说明、端到端工作流与常见排错 |
 
 ### 2.6 打包、分发与开源合规（`docs/release/`）
 
@@ -132,10 +132,15 @@ docs/
 | [600 条真实文字渲染优化](research/benchmarks/renderer-performance-20261007.md) | [基准] | `QSGTextNode` 与 `QImage` 纹理渲染性能对比（2026-10-07） |
 | [文字图片预算优化记录](research/benchmarks/texture-budget-performance-20261008.md) | [基准] | 自适应纹理显存预算（64–512 MiB）对比测试（2026-10-08） |
 
-## 3. 根仓库关联文档
+## 3. 根仓库与子目录关联文档
 
 - [项目主页 (README.md)](../README.md) · [实机界面一览](../README.md#实机界面一览)
 - [代理开发约束 (AGENTS.md)](../AGENTS.md)
 - [参与贡献指南 (CONTRIBUTING.md)](../CONTRIBUTING.md)
 - [免责声明与使用条款 (DISCLAIMER.md)](../DISCLAIMER.md)
 - [脚本目录说明 (scripts/README.md)](../scripts/README.md)
+- [品牌图标资产说明 (assets/README.md)](../assets/README.md)
+- [Fluent 图标资产说明 (resources/fluent/README.md)](../resources/fluent/README.md)
+- [测试 TLS 证书说明 (tests/fixtures/online-server-TLS.md)](../tests/fixtures/online-server-TLS.md)
+- [libVLC 独立探针说明 (tools/libvlc-probe/README.md)](../tools/libvlc-probe/README.md)
+- [PotPlayer 生命周期探针说明 (tools/potplayer-lifecycle-probe/README.md)](../tools/potplayer-lifecycle-probe/README.md)

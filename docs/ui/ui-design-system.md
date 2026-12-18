@@ -21,7 +21,7 @@
 ## 3. Fluent 卡片组合与统一组件
 
 - **独立卡片体系**：`SettingsRow` 与 `ActionCard` 统一采用 `Ui.cardMinHeight`（`70 px`）、`Ui.cardPaddingX/Y`（`16 px` 内衬）、圆角、半透明背景（`Ui.cardBackground`）与 1 px 微细描边（`Ui.cardBorder`），卡片间保持 `4 px` 垂直间距（`Ui.cardGap`）。
-- **分组容器**：`SettingsSection` 仅提供外置分组标题、说明与卡片流编排（`card: false` 时无外层大底板，仅在复合控制面板显式启用整体底板）。页面最大宽度 `1040`、组间距 `24`、宽窗边距 `32`、窄窗 `16`。文字缓存、诊断与关于默认展开展示。
+- **分组容器**：`SettingsSection` 仅提供外置分组标题、说明与卡片流编排（`card: false` 时无外层大底板，仅在复合控制面板显式启用整体底板）。页面最大宽度 `1040`、组间距 `24`、宽窗边距 `32`、窄窗 `16`。设置页中的文字缓存、番剧元信息缓存、诊断与重置分组均默认展开展示（“关于”已独立为侧栏页面）。
 - **`AppComboBox` 与 `PopupSurface`**：
   - 浮层采用公开 QML 实现（`8 px` 外圆角、`4 px` 内嵌胶囊项、`3 × 16` 左侧指示条、`36 px` 最小行高）并复用 `RectangularShadow`（模糊 12、下偏 3、浅/深 16%/32% 透明度；软件渲染或高对比度自动禁用）。当前仅提供纯色回退，不宣称原生 Acrylic 或 ThemeShadow（历史调研见 [Acrylic 探针](../research/probes/acrylic-popup-probe.md) 与 [XAML Islands 评估](../research/winui-xaml-islands.md)）。
   - 非编辑态有有效选中项时围绕当前行原地展开并隐藏原控件视觉外观，长列表最高 `360 × 文本缩放` 且距窗边至少 `8` 逻辑单位，支持 `F4` / `Alt+Down`、方向键、`Enter` 与 `Escape`。

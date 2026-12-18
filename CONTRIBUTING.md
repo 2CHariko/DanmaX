@@ -61,7 +61,7 @@ pwsh -NoProfile -File scripts/validate-ui.ps1 -Executable out/build/windows-rele
 pwsh -NoProfile -File scripts/validate-static.ps1 -Executable out/release/v<version>/DanmaX-v<version>-windows-x64-portable.exe
 ```
 
-全量 42 个脚本的使用参数请参阅 [PowerShell 开发与构建脚本手册](docs/engineering/scripts-manual.md)。
+全量 40 个脚本的使用参数请参阅 [PowerShell 开发与构建脚本手册](docs/engineering/scripts-manual.md)。
 
 ## 4. 代码与界面风格
 

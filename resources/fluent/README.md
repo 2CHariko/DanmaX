@@ -1,17 +1,31 @@
-# Fluent System Icons
+# Fluent System Icons 图标资产说明
 
-Source: https://github.com/microsoft/fluentui-system-icons
-License: MIT; see LICENSE. Exact upstream commit, source URLs and SHA-256 hashes are in manifest.json.
+本目录存放 DanmaX 主控制面板、标题栏与快捷悬浮工具栏使用的微软官方矢量图标资源。
 
-The application embeds original 20 regular SVGs and derived dark SVGs. Dark assets preserve the official geometry and replace #212121 with #DEDEDE. No PNG icon textures, icon fonts, runtime downloads or build-time conversion are required. Standard controls use public icon.source and official style tinting; decorative FluentIcon images request physical display dimensions and update after DPI changes. Brand artwork and covers retain their original formats.
+> [!NOTE]
+> 上游仓库：[microsoft/fluentui-system-icons](https://github.com/microsoft/fluentui-system-icons)（MIT 许可证，详见同目录 [`LICENSE`](LICENSE)）。确切的上游提交哈希、原稿下载地址与 SHA-256 校验值均锁定在 [`manifest.json`](manifest.json) 中。
 
-Verify all vendored and derived assets offline:
+## 资产规格与着色规则
+
+- **收录规模**：当前共嵌入 **30 个官方 20 px regular 原稿 SVG** 与 **30 个深色模式派生稿 SVG**。
+- **深色派生规则**：深色稿保持官方矢量路径不变，仅将 `#212121` 替换为 `#DEDEDE`；不引入预渲染 PNG 图标、图标字体、运行期下载或构建期转图步骤。
+- **控件与装饰区分**：标准控件通过公开 `icon.source` 与 FluentWinUI3 官方样式着色；装饰性 `FluentIcon` 按物理显示尺寸解码并在 DPI 变化后刷新。应用品牌图标与番剧封面保留原格式。
+- **无障碍与高对比度**：系统启用高对比度时，装饰性图标按需隐藏，标准控件保留样式着色与无障碍名称；真实高对比度与多屏混合 DPI 行为仍需独立实机验收。
+
+## 离线校验与派生重建
+
+在项目根目录运行以下命令可离线核验全部原稿与深色派生稿哈希，或重新生成深色派生稿：
 
 ```powershell
-./scripts/verify-fluent-assets.ps1
-./scripts/prepare-fluent-assets.ps1 -Offline
+pwsh -NoProfile -File scripts/verify-fluent-assets.ps1
+pwsh -NoProfile -File scripts/prepare-fluent-assets.ps1 -Offline
 ```
 
-The prepare script can restore a missing official source only in its explicit online mode; downloads go to .cache/downloads/fluent/<commit>/ and must pass the manifest hash before copying. Derived assets are hash-checked before writing. Configuration/build never invokes this preparation step.
+- 仅当原稿缺失且显式以联网模式运行 `prepare-fluent-assets.ps1` 时才会下载至 `.cache/downloads/fluent/<commit>/`，并通过 `manifest.json` 哈希校验后才复制到本目录；配置与构建阶段永不触发下载。
+- 运行时依赖锁定的 `QtSvg` 模块：动态部署包含 `Qt6Svg` 与 `qsvg`/`qsvgicon` 插件，静态 Qt 锁包含 `qtsvg` 并在主程序中显式导入 `QSvgPlugin` 与 `QSvgIconPlugin`。
 
-QtSvg is a locked runtime dependency. Dynamic deployment includes Qt6Svg and qsvg/qsvgicon; the static Qt lock includes qtsvg and the application explicitly imports both SVG plugins. Decorative icons are omitted in high contrast where applicable; standard controls retain style tinting and accessible names. Real high-contrast and mixed-DPI behavior require separate verification.
+## 相关内容
+
+- [FluentWinUI3 界面设计系统与交互规范](../../docs/ui/ui-design-system.md)
+- [第三方组件、上游项目与合规说明](../../docs/release/third-party.md)
+- [PowerShell 开发与构建脚本手册](../../docs/engineering/scripts-manual.md)

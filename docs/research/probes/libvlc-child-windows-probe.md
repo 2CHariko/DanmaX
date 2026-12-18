@@ -36,7 +36,7 @@
 
 本次记录时，正式内置播放页仍采用“原生视频子窗＋主窗拥有的独立透明顶层弹幕窗”。视频经 `libvlc_media_player_set_hwnd` 输出到 WindowContainer 中；弹幕由现有 DanmakuItem／Qt Quick GPU 场景图绘制，VideoViewportController 使用视频区域的屏幕坐标更新覆盖窗位置和大小。**正式实现尚未切换为这里的任一同父子窗路径。**
 
-源码入口为 [PlayerPage.qml](../qml/pages/PlayerPage.qml)、[VideoViewportController.cpp](../src/platform/windows/VideoViewportController.cpp)、[OverlayWindow.qml](../qml/OverlayWindow.qml) 和 [LibVlcBackend.cpp](../src/infrastructure/LibVlcBackend.cpp)。当前正式覆盖窗需要额外同步屏幕坐标；这与兄弟子窗由父窗口统一带动的位置机制不同。用户报告的移动偏移仍需在正式实现中定位，探针的坐标检查不能视为该问题已经修复。
+源码入口为 [PlayerPage.qml](../../../qml/pages/PlayerPage.qml)、[VideoViewportController.cpp](../../../src/platform/windows/VideoViewportController.cpp)、[OverlayWindow.qml](../../../qml/OverlayWindow.qml) 和 [LibVlcBackend.cpp](../../../src/infrastructure/LibVlcBackend.cpp)。当前正式覆盖窗需要额外同步屏幕坐标；这与兄弟子窗由父窗口统一带动的位置机制不同。用户报告的移动偏移仍需在正式实现中定位，探针的坐标检查不能视为该问题已经修复。
 
 ## 对照与证据
 

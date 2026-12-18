@@ -1,12 +1,13 @@
 # 第三方组件、上游开源项目与合规说明
 
-DanmaX 是一款 Windows 平台下的原生高性能外挂弹幕工具，基于 C++20 与 Qt 6 Quick 构建，主程序采用 GNU General Public License v3.0 (GPL-3.0) 授权开源。
+DanmaX 是一款 Windows 桌面本地视频弹幕覆盖工具，基于 C++20 与 Qt 6 Quick 构建，主程序采用 GNU General Public License v3.0 (GPL-3.0) 授权开源。
 
-为满足开源合规、可复现构建及 LGPLv3 静态链接分发义务，本说明详述项目涉及的直接代码依赖、设计资产、网络服务生态、构建工具链及其各自的许可证适用范围、分发材料配套策略与边界隔离规则。
+> [!IMPORTANT]
+> 本说明详述项目涉及的直接代码依赖、视觉资产、网络服务生态、构建工具链及其许可证适用范围与静态分发合规材料。默认静态单 EXE 发布包**不包含** libVLC 开发运行库；内置播放仅限开发构建并被打包脚本显式拦截。
 
 工具版本与下载校验见 `toolchain/dependencies.lock.json`，静态 Qt 源码清单与模块特性见 `toolchain/qt-static.lock.json`，QWindowKit 锁定见 `toolchain/qwindowkit.lock.json`，图标清单见 `resources/fluent/manifest.json`。
 
-内置开发构建与独立探针共用 **libVLC 3.0.23 x64**，锁定于 `toolchain/libvlc.lock.json`。公共库为 LGPL-2.1-or-later；完整官方归档还包含 GPL 插件及其他组件。开发运行目录保留完整运行库与 COPYING.txt、COPYING.LIB、THANKS.txt 等材料，未确定正式可分发插件清单。仅 opt-in 开发预设加载，不进入默认静态单 EXE 发布包；打包脚本拒绝内置构建。见 [接入报告](../playback/libvlc-integration.md)。
+内置开发构建与独立探针共用 **libVLC 3.0.23 x64**，锁定于 `toolchain/libvlc.lock.json`。公共库为 LGPL-2.1-or-later；完整官方归档还包含 GPL 插件及其他组件。开发运行目录保留完整运行库与 `COPYING.txt`、`COPYING.LIB`、`THANKS.txt` 等材料，未确定正式可分发插件清单。详见 [内置播放页接入](../playback/libvlc-integration.md)。
 
 ---
 
@@ -24,21 +25,21 @@ DanmaX 是一款 Windows 平台下的原生高性能外挂弹幕工具，基于 
 
 | 资产名称 | 锁定 Commit | 许可证 | 官方仓库 / 主页 | 作用说明 | 分发形态 |
 |---|---|---|---|---|---|
-| **Fluent System Icons** | `cd332ec` | MIT License | https://github.com/microsoft/fluentui-system-icons | 控制面板导航、设置项及吸顶快捷悬浮工具栏所使用的标准矢量图标 | 原始 SVG 与仅改色的深色 SVG 打包入二进制，来源及哈希集中锁定，随包提供许可证副本 |
+| **Fluent System Icons** | `cd332ec` | MIT License | https://github.com/microsoft/fluentui-system-icons | 主控制面板导航、设置项及快捷悬浮工具栏所使用的标准矢量图标 | 原始 SVG 与仅改色的深色 SVG 打包入二进制，来源及哈希集中锁定，随包提供许可证副本 |
 
 ### 1.3 网络服务、开放协议与弹幕生态
 
 | 项目 / 规范名称 | 属性 / 作者 | 协议 / 许可证 | 项目主页 / 接口地址 | 关联方式与说明 |
 |---|---|---|---|---|
-| **uosc_danmaku** | 开源项目<br>作者：Tony15246 | GPL-3.0-or-later | https://github.com/Tony15246/uosc_danmaku<br>服务：`https://danmaku-api.152468.xyz` | **DanmaX 默认在线弹幕服务器由该项目提供支撑**。该服务兼容弹弹play 开放协议，为 DanmaX 客户端提供了开箱即用的动画弹幕检索与分P下载后端支持。DanmaX 不包含其后端源码，作为公开 API 客户端进行交互并致谢。 |
-| **弹弹play 开放平台协议** | 开放 API 规范 | 平台公开规范 | https://api.dandanplay.net<br>https://www.dandanplay.com | DanmaX 客户端在线弹幕功能遵循并兼容弹弹play 接口协议定义，用于剧集名称搜索与弹幕分P下载。 |
-| **Bilibili XML 弹幕格式** | 通用文件格式 | 开放数据格式 | - | 本地弹幕交换标准格式，DanmaX 针对其提供流式高性能容错解析支持。 |
+| **uosc_danmaku** | 开源项目<br>作者：Tony15246 | GPL-3.0-or-later | https://github.com/Tony15246/uosc_danmaku<br>服务：`https://danmaku-api.152468.xyz` | **DanmaX 默认在线弹幕服务器由该项目提供支撑**。该服务兼容弹弹play 开放协议，为 DanmaX 客户端提供了开箱即用的番剧弹幕检索与分集下载后端支持。DanmaX 不包含其后端源码，作为公开 API 客户端进行交互并致谢。 |
+| **弹弹play 开放平台协议** | 开放 API 规范 | 平台公开规范 | https://api.dandanplay.net<br>https://www.dandanplay.com | DanmaX 客户端在线弹幕功能遵循并兼容弹弹play 接口协议定义，用于剧集名称搜索与弹幕分集下载。 |
+| **Bilibili XML 弹幕格式** | 通用文件格式 | 开放数据格式 | - | 本地弹幕交换标准格式，DanmaX 针对其提供流式容错解析支持。 |
 
 ### 1.4 开发与构建基础设施
 
 | 工具 / 运行时 | 版本 | 许可证 | 作用说明 | 分发形态 |
 |---|---|---|---|---|
-| **Microsoft Windows SDK** | 10.0.26100.0 | Microsoft Software License | Windows C++/WinRT SMTC 媒体会话只读捕获、物理鼠标穿透窗口样式（`WS_EX_TRANSPARENT`）与高精度时钟 | 动态调用系统运行库，不随包分发 |
+| **Microsoft Windows SDK** | 10.0.26100.0 | Microsoft Software License | Win32 窗口消息与进程身份核验、鼠标穿透窗口样式（`WS_EX_TRANSPARENT`）、DWM Mica 材质、Windows 原生文件对话框与高精度时钟 | 动态调用系统运行库，不随包分发 |
 | **Microsoft MSVC Runtime** | 14.44.35207 | Visual Studio License | C++20 标准库与运行时底层支撑 | 静态 `/MT` 编入单 EXE，动态模式需 VC++ Redist |
 | **CMake** | 3.31.6 | BSD-3-Clause | 跨平台项目构建配置生成器与 Presets 编排 | 仅本地与 CI 构建阶段使用，不随包分发 |
 | **Ninja** | 1.12.1 | Apache-2.0 | 高性能底层并行构建工具 | 仅本地与 CI 构建阶段使用，不随包分发 |
@@ -83,7 +84,7 @@ DanmaX 的默认发布格式为 **静态单 EXE**（`static-exe`），主程序�
 ## 4. 依赖获取与离线安全
 
 1. **显式准备，零静默下载**：
-   - 所有依赖的下载与校验均隔离在 `scripts/bootstrap.ps1` 与 `scripts/prepare-qt-static.ps1` 脚本中。
+   - 所有依赖的下载与校验均隔离在 `scripts/bootstrap.ps1`、`scripts/prepare-anitomy.ps1`、`scripts/prepare-qwindowkit.ps1`、`scripts/prepare-qt-static.ps1`、`scripts/prepare-libvlc.ps1` 与 `scripts/prepare-fluent-assets.ps1` 中。
    - 配置（`CMake`）、构建（`Ninja`）和打包（`package.ps1`）阶段**严禁联网**。
 2. **多重哈希锁定**：
    - 依赖下载后在解压前必须经过 SHA-256 校验；若哈希不匹配则立即中止并报错。
@@ -95,13 +96,21 @@ DanmaX 的默认发布格式为 **静态单 EXE**（`static-exe`），主程序�
 
 ## 5. 资产与历史组件演进
 
-### 5.1 Fluent System Icons（2026-10-08）
-项目采用来自微软官方开源库 Microsoft Fluent System Icons 的矢量图标，协议为 MIT License。
+### 5.1 Fluent System Icons
 
-2026-10-18 内置观看底栏新增 Full Screen Maximize／Minimize 的 20 regular 原稿及仅改色派生稿，继续使用同一锁定提交与 MIT 许可证，资源清单现为 30 个原稿和 30 个派生稿；未引入另一套图标库或运行时依赖。
-- 锁定提交、原始 SVG 下载地址及 原始／派生 SVG SHA-256 位于 `resources/fluent/manifest.json`，完整版权与许可见 `resources/fluent/LICENSE`。
-- 发布材料中完整包含 `Fluent-System-Icons-LICENSE.txt`。
-- 2026-10-17 按用户要求从预渲染 PNG 迁移至 SVG；保留官方路径，深色稿只将 #212121 改为 #DEDEDE，可通过 prepare-fluent-assets.ps1 -Offline 重建。运行时使用锁定 QtSvg：动态清单已包含该模块，静态源码清单新增 qtsvg；动态部署包含 SVG 图片／图标插件，静态显式导入相同插件。标准控件保留 FluentWinUI3 语义着色，装饰图按实际 DPR 解码。
+项目采用来自微软官方开源库 Microsoft Fluent System Icons（MIT License）的 20 px regular 矢量 SVG 图标，现收录 **30 个原稿与 30 个深色派生稿**（含内置观看底栏的全屏/退出全屏图标）：
 
-### 5.2 历史 QML FluentUI 试用与清理
-2026-10-08 项目经过评估，全面迁回编译期锁定的 Qt 官方 `QtQuick.Controls.FluentWinUI3` 样式。第三方 FluentUI 库已从正式构建、运行初始化和发布依赖中彻底移除；相关调研脚本与 lock 文件仅作为历史复现参考保留在 tools 归档中，不再参与任何产品构建。
+- 锁定提交、原始 SVG 下载地址及原稿/派生稿 SHA-256 位于 `resources/fluent/manifest.json`，完整版权与许可见 `resources/fluent/LICENSE`，发布材料随附 `Fluent-System-Icons-LICENSE.txt`。
+- 深色派生稿仅将 `#212121` 改为 `#DEDEDE`，可通过 `scripts/prepare-fluent-assets.ps1 -Offline` 离线重建，由 `scripts/verify-fluent-assets.ps1` 校验。
+- 运行时使用锁定 `QtSvg`：动态部署包含 `Qt6Svg` 与 SVG 图片/图标插件，静态构建在 `qt-static.lock.json` 中纳入 `qtsvg` 并显式导入 `QSvgPlugin` / `QSvgIconPlugin`。标准控件保留 FluentWinUI3 语义着色，装饰图标按实际 DPR 解码。
+
+### 5.2 历史第三方 QML FluentUI 清理
+
+项目经评估已全面迁回编译期锁定的 Qt 官方 `QtQuick.Controls.FluentWinUI3` 样式。第三方 FluentUI 库已从正式构建、运行初始化和发布依赖中彻底移除；相关调研脚本与锁文件仅作为历史复现参考保留在 `tools/` 中，不再参与任何产品构建。
+
+## 相关内容
+
+- [Windows 便携分发](packaging.md)
+- [libVLC 内嵌单文件分发可行性](libvlc-single-file.md)
+- [免责声明与使用条款](../../DISCLAIMER.md)
+- [Fluent 图标资产说明](../../resources/fluent/README.md)

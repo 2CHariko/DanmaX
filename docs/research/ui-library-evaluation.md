@@ -3,7 +3,7 @@
 > [!NOTE]
 > **文档状态：历史选型调研（已替代）**。2026-10-08 已决定迁回 Qt 官方 `FluentWinUI3`，不再采用第三方 FluentUI，现行规范见 [FluentWinUI3 界面设计系统](../ui/ui-design-system.md)。
 
-当前状态：用户随后授权迁回 Qt 官方 FluentWinUI3，采用默认控件和简单布局。本文保留历史选型过程，不再作为生产依赖或实施指令；当前规范见 ../ui/ui-design-system.md。
+当前状态：用户随后授权迁回 Qt 官方 FluentWinUI3，采用默认控件和简单布局。本文保留历史选型过程，不再作为生产依赖或实施指令；当前规范见 [FluentWinUI3 界面设计系统](../ui/ui-design-system.md)。
 
 ## 历史结论
 
@@ -64,7 +64,7 @@
 
 ### FluentUI
 
-根目录 License 为 MIT，但默认 `src/CMakeLists.txt` 递归纳入 C++ 源码，同时链接 Widgets 和 PrintSupport。其中 `src/qmlcustomplot/qcustomplot.h` 文件头明确标注 GPLv3 或更高版本。**此前仅按根许可证归类为 MIT 不完整。** 这是一项源码和默认构建组成发现，不代表已完成整库许可审计。
+根目录 License 为 MIT，但上游默认 `src/CMakeLists.txt` 递归纳入 C++ 源码，同时链接 Widgets 和 PrintSupport。其中上游文件 `src/qmlcustomplot/qcustomplot.h` 文件头明确标注 GPLv3 或更高版本。**此前仅按根许可证归类为 MIT 不完整。** 这是一项源码和默认构建组成发现，不代表已完成整库许可审计。
 
 此外 `FluScrollBar.qml` 等引用 `QtQuick.Controls.impl` 内部模块。正式采用前需审查传递代码许可、裁剪可行性与 Qt 升级风险；本次没有替上游维护裁剪分支。
 

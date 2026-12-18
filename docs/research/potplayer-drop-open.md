@@ -54,7 +54,7 @@
 | `src/infrastructure/SettingsStore.cpp` | `targetSession` 保存 SMTC 来源应用 ID；没有播放器程序路径 | 新增播放器类型及程序路径配置，明确与同步会话绑定的区别 |
 | `src/application/AppController.cpp` | 负责选会话、切换模式、加载及展示 | 增加视频打开事务，串接启动、会话确认、自动来源提交和失败提示 |
 | `src/platform/windows/MediaMonitor.cpp` | 约 100ms 基础轮询；会话列表每 10 轮发布；前台匹配含 EXE 名称回退 | 打开事务需要及时发现候选会话；名称匹配只能作为候选依据，不是完整路径或具体实例证明 |
-| `src/platform/windows/SmtcReader.cpp` | 按来源应用 ID 采样；相同 ID 多会话时拒绝连接；控制使用 session token／代次／新鲜度 | 保留已有拒绝歧义和控制校验；不得因新入口而改为控制第一个同名会话 |
+| `src/platform/windows/SmtcReader.cpp`（历史文件，2026-10-17 已移除） | 按来源应用 ID 采样；相同 ID 多会话时拒绝连接；控制使用 session token／代次／新鲜度 | 保留已有拒绝歧义和控制校验；不得因新入口而改为控制第一个同名会话 |
 | `src/application/AutomaticDanmaku.cpp` | 600ms 稳定标题；关联／缓存优先；在线匹配及失败恢复 | 加入已确认打开上下文的文件名输入，与真实 SMTC 标题分开保存 |
 | `src/application/AppController.cpp::start()` | 必须已有弹幕和渲染器；普通调用会暂停自动匹配 | 不能在刚启动播放器时直接调用；等待自动结果，沿用受保护的自动提交路径 |
 | `src/application/AppController.cpp::onSample()` | 独立播放时不向自动匹配服务传采样 | 打开视频工作流须显式切回跟随模式并解除本次自动匹配暂停 |

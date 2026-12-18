@@ -1,6 +1,6 @@
 # DanmaX 脚本目录
 
-本目录包含 DanmaX 项目的全部构建、运行、测试、打包、发布与辅助工具脚本（共 42 个 PowerShell 脚本）。
+本目录包含 DanmaX 项目的全部构建、运行、测试、打包、发布与辅助工具脚本（共 40 个 PowerShell 脚本）。
 
 > [!IMPORTANT]
 > 所有脚本均要求使用 **PowerShell 7（`pwsh`）** 运行。完整参数说明与端到端工作流请参阅 [PowerShell 开发与构建脚本手册](../docs/engineering/scripts-manual.md)。

@@ -5,10 +5,10 @@
 
 日期：2026-10-07。状态：源码分析与建议，未实施、未运行上游或性能对比。
 
-后续实施说明：本报告保留选型时的分析；当前已完成时钟、物理轨道索引、紧凑快照、窗口帧驱动及受限图片后端原型，最新验证见 `../status/current-status.md` 的重构增量。未移植上游源码、未引入 Rust/wgpu。预取、完整性能矩阵与原生后端仍未实施，不属于已验收能力。
+后续实施说明：本报告保留选型时的分析；当前已完成时钟、物理轨道索引、紧凑快照、窗口帧驱动及受限图片后端原型，最新验证见 [当前交付状态](../status/current-status.md) 的重构增量。未移植上游源码、未引入 Rust/wgpu。预取、完整性能矩阵与原生后端仍未实施，不属于已验收能力。
 
 上游基线：AimesSoft/NipaPlay-Reload `adc9bb55852b89b5f89fd4e5228ceb6713406c18`。
-当前项目基线：现有工作区源码及 `../status/current-status.md`。本报告不改变既有架构约束或验收状态。
+当前项目基线：现有工作区源码及 [当前交付状态](../status/current-status.md)。本报告不改变既有架构约束或验收状态。
 
 ## 结论
 
@@ -25,7 +25,7 @@
 - `lib/danmaku_dfm/dfm_plus_layout_bridge.dart`：Dart 侧二分查询时间窗口、对象复用；不能只提取 Rust 就获得完整默认行为。
 - `lib/danmaku_dfm/dfm_plus_overlay.dart`：媒体时间、单调时钟、跳转代次、暂停与倍速，约 50ms 场景提交、250ms 运动前瞻、3 秒字形预取。参数不是性能成绩，也不建议原样照搬。
 - `rust/src/next2_engine/`：原生时钟、wgpu 渲染、字形/emoji 图集、C ABI 与平台呈现。
-- 旧 `docs/gpu_danmaku_findings.md` 对应另一套实现，不能作为当前 DFM+ 缺陷清单。
+- 上游仓库旧文档 `docs/gpu_danmaku_findings.md` 对应另一套实现，不能作为当前 DFM+ 缺陷清单。
 
 ## 当前实现对照
 
