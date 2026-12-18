@@ -113,13 +113,29 @@ if(DANMAKU_BUILD_APP)
     qt_standard_project_setup(REQUIRES 6.11)
     include(cmake/Anitomy.cmake)
     danmax_require_anitomy()
-    add_library(danmaku_runtime STATIC
-        src/application/VideoOpenService.cpp src/application/VideoOpenService.h
-        src/application/PlaybackCoordinator.h src/application/DanmakuSession.cpp src/application/DanmakuSession.h
-        src/application/MediaSession.cpp src/application/MediaSession.h
-        src/application/NowPlayingModel.cpp src/application/NowPlayingModel.h
-        src/application/SeekController.cpp src/application/SeekController.h
+    add_library(danmaku_renderer STATIC
+        src/renderer/DanmakuItem.cpp src/renderer/DanmakuItem.h)
+    target_link_libraries(danmaku_renderer PUBLIC danmaku_core Qt6::Quick)
+    danmaku_compile_options(danmaku_renderer)
+
+    add_library(danmaku_infrastructure STATIC
         src/infrastructure/RecentVideoStore.cpp src/infrastructure/RecentVideoStore.h
+        src/infrastructure/MediaTitleParser.cpp src/infrastructure/MediaTitleParser.h
+        src/infrastructure/MediaTitle.cpp src/infrastructure/MediaTitle.h
+        src/infrastructure/MediaAssociationStore.cpp src/infrastructure/MediaAssociationStore.h
+        src/infrastructure/OnlineDanmakuData.cpp src/infrastructure/OnlineDanmakuData.h
+        src/infrastructure/AnimeMetadataService.cpp src/infrastructure/AnimeMetadataService.h
+        src/infrastructure/MetadataCache.cpp src/infrastructure/MetadataCache.h
+        src/infrastructure/CoverCache.cpp src/infrastructure/CoverCache.h
+        src/infrastructure/AppPaths.cpp src/infrastructure/AppPaths.h
+        src/infrastructure/XmlLoader.cpp src/infrastructure/XmlLoader.h
+        src/infrastructure/SettingsStore.cpp src/infrastructure/SettingsStore.h
+        src/infrastructure/LogModel.cpp src/infrastructure/LogModel.h
+        src/infrastructure/ChineseConverter.cpp src/infrastructure/ChineseConverter.h)
+    target_link_libraries(danmaku_infrastructure PUBLIC danmaku_core Qt6::Core Qt6::Gui Qt6::Network PRIVATE danmax_anitomy)
+    danmaku_compile_options(danmaku_infrastructure)
+
+    add_library(danmaku_playback_windows STATIC
         src/infrastructure/ExternalPlayer.cpp src/infrastructure/ExternalPlayer.h
         src/infrastructure/ExternalPlayerStore.cpp src/infrastructure/ExternalPlayerStore.h
         src/infrastructure/ExternalPlayerDraft.cpp src/infrastructure/ExternalPlayerDraft.h
@@ -131,20 +147,12 @@ if(DANMAKU_BUILD_APP)
         src/infrastructure/MediaPlaybackBackend.h
         src/infrastructure/VlcHttpBackend.cpp src/infrastructure/VlcHttpBackend.h
         src/infrastructure/VlcProtocol.cpp src/infrastructure/VlcProtocol.h
-        src/application/PlaybackRecovery.cpp src/application/PlaybackRecovery.h
-        src/infrastructure/MediaTitleParser.cpp src/infrastructure/MediaTitleParser.h
-        src/application/AutomaticDanmaku.cpp src/application/AutomaticDanmaku.h
-        src/infrastructure/MediaTitle.cpp src/infrastructure/MediaTitle.h
-        src/infrastructure/MediaAssociationStore.cpp src/infrastructure/MediaAssociationStore.h
-        src/application/DanmakuLibrary.cpp src/application/DanmakuLibrary.h
-        src/infrastructure/OnlineDanmakuData.cpp src/infrastructure/OnlineDanmakuData.h
-        src/application/AppController.cpp src/application/AppController.h
-        src/infrastructure/AnimeMetadataService.cpp src/infrastructure/AnimeMetadataService.h
-        src/infrastructure/MetadataCache.cpp src/infrastructure/MetadataCache.h
-        src/infrastructure/CoverCache.cpp src/infrastructure/CoverCache.h
-        src/infrastructure/AppPaths.cpp src/infrastructure/AppPaths.h
         src/platform/windows/MediaMonitor.cpp src/platform/windows/MediaMonitor.h
-        src/platform/windows/PotPlayerBackend.cpp src/platform/windows/PotPlayerBackend.h
+        src/platform/windows/PotPlayerBackend.cpp src/platform/windows/PotPlayerBackend.h)
+    target_link_libraries(danmaku_playback_windows PUBLIC danmaku_infrastructure PRIVATE windowsapp psapi shell32 ole32 version iphlpapi ws2_32 comctl32 uuid)
+    danmaku_compile_options(danmaku_playback_windows)
+
+    add_library(danmaku_windowing_windows STATIC
         src/platform/windows/WindowBackdropController.cpp src/platform/windows/WindowBackdropController.h
         src/platform/windows/SystemUiPreferences.cpp src/platform/windows/SystemUiPreferences.h
         src/platform/windows/ToolbarInputFilter.cpp src/platform/windows/ToolbarInputFilter.h
@@ -152,13 +160,29 @@ if(DANMAKU_BUILD_APP)
         src/platform/windows/WindowLayerController.cpp src/platform/windows/WindowLayerController.h
         src/platform/windows/RecoveryXmlPicker.cpp src/platform/windows/RecoveryXmlPicker.h
         src/platform/windows/VideoViewportController.cpp src/platform/windows/VideoViewportController.h
-        src/platform/windows/PlaybackPresentationController.cpp src/platform/windows/PlaybackPresentationController.h
-        src/renderer/DanmakuItem.cpp src/renderer/DanmakuItem.h
-        src/infrastructure/XmlLoader.cpp src/infrastructure/XmlLoader.h
-        src/infrastructure/SettingsStore.cpp src/infrastructure/SettingsStore.h
-        src/infrastructure/LogModel.cpp src/infrastructure/LogModel.h
-        src/infrastructure/ChineseConverter.cpp src/infrastructure/ChineseConverter.h)
-    target_link_libraries(danmaku_runtime PUBLIC danmaku_core Qt6::Core Qt6::Gui Qt6::Quick Qt6::Network windowsapp psapi shell32 ole32 dwmapi version iphlpapi ws2_32 comctl32 PRIVATE danmax_anitomy uuid)
+        src/platform/windows/PlaybackPresentationController.cpp src/platform/windows/PlaybackPresentationController.h)
+    target_link_libraries(danmaku_windowing_windows PUBLIC danmaku_playback_windows Qt6::Quick PRIVATE dwmapi comctl32 shell32 ole32 uuid)
+    danmaku_compile_options(danmaku_windowing_windows)
+
+    add_library(danmaku_application STATIC
+        src/application/VideoOpenService.cpp src/application/VideoOpenService.h
+        src/application/PlaybackCoordinator.h src/application/DanmakuSession.cpp src/application/DanmakuSession.h
+        src/application/MediaSession.cpp src/application/MediaSession.h
+        src/application/NowPlayingModel.cpp src/application/NowPlayingModel.h
+        src/application/SeekController.cpp src/application/SeekController.h
+        src/application/PlaybackRecovery.cpp src/application/PlaybackRecovery.h
+        src/application/AutomaticDanmaku.cpp src/application/AutomaticDanmaku.h
+        src/application/DanmakuLibrary.cpp src/application/DanmakuLibrary.h
+        src/application/SessionPorts.h src/application/sources/SourcePreparationService.h
+        src/application/diagnostics/PerformanceMonitor.h)
+    target_link_libraries(danmaku_application PUBLIC danmaku_playback_windows)
+    danmaku_compile_options(danmaku_application)
+
+    add_library(danmaku_runtime STATIC
+        src/application/AppController.cpp src/application/AppController.h)
+    target_link_libraries(danmaku_runtime PUBLIC danmaku_application danmaku_renderer danmaku_windowing_windows)
+    danmaku_compile_options(danmaku_runtime)
+
     if(DANMAKU_ENABLE_LIBVLC)
         file(READ "${CMAKE_SOURCE_DIR}/toolchain/libvlc.lock.json" libvlc_lock)
         string(JSON libvlc_destination GET "${libvlc_lock}" destination)
@@ -174,12 +198,13 @@ if(DANMAKU_BUILD_APP)
         if(NOT libvlc_prepared STREQUAL libvlc_lock_hash OR NOT EXISTS "${libvlc_root}/include/vlc/vlc.h")
             message(FATAL_ERROR "Shared libVLC dependency is missing or stale; explicitly prepare it offline.")
         endif()
-        target_sources(danmaku_runtime PRIVATE src/infrastructure/LibVlcBackend.cpp src/infrastructure/LibVlcBackend.h)
-        target_include_directories(danmaku_runtime PRIVATE "${libvlc_root}/include")
-        target_compile_definitions(danmaku_runtime PUBLIC DANMAKU_ENABLE_LIBVLC)
+        target_sources(danmaku_playback_windows PRIVATE src/infrastructure/LibVlcBackend.cpp src/infrastructure/LibVlcBackend.h)
+        target_include_directories(danmaku_playback_windows PRIVATE "${libvlc_root}/include")
+        target_compile_definitions(danmaku_playback_windows PUBLIC DANMAKU_ENABLE_LIBVLC)
     endif()
     qt_add_resources(danmaku_runtime vlc_bridge PREFIX "/vlc"
         BASE "${CMAKE_SOURCE_DIR}/resources/vlc" FILES "${CMAKE_SOURCE_DIR}/resources/vlc/status.json")
+    target_include_directories(danmaku_infrastructure PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_include_directories(danmaku_runtime PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_link_libraries(danmaku_runtime PRIVATE Qt6::Svg)
     file(GLOB fluent_icons CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fluent/*.svg")
@@ -188,7 +213,6 @@ if(DANMAKU_BUILD_APP)
     add_dependencies(danmaku_runtime danmax_icon)
     qt_add_resources(danmaku_runtime app_branding PREFIX "/branding"
         BASE "${DANMAX_ICON_DIR}" FILES "${DANMAX_ICON_DIR}/DanmaX.png")
-    danmaku_compile_options(danmaku_runtime)
     if(DANMAKU_STATIC_QT)
         target_compile_definitions(danmaku_runtime PRIVATE DANMAKU_STATIC_PORTABLE)
     endif()
@@ -212,7 +236,23 @@ if(DANMAKU_BUILD_APP)
         add_test(NAME app_paths COMMAND app_paths_tests)
         set_tests_properties(app_paths PROPERTIES TIMEOUT 20)
         if(NOT DANMAKU_STATIC_QT)
-            add_executable(ui_workflow_tests tests/runtime/UiWorkflowTests.cpp)
+            add_executable(ui_workflow_tests tests/runtime/UiWorkflowTests.cpp tests/runtime/UiWorkflowTests.h
+                tests/runtime/ui/Support.cpp
+                tests/runtime/ui/Matching.cpp
+                tests/runtime/ui/Embedded.cpp
+                tests/runtime/ui/Standalone.cpp
+                tests/runtime/ui/Shell.cpp
+                tests/runtime/ui/Video.cpp
+                tests/runtime/ui/Metadata.cpp
+                tests/runtime/ui/Search.cpp
+                tests/runtime/ui/Toolbar.cpp
+                tests/runtime/ui/Home.cpp
+                tests/runtime/ui/NativeWindows.cpp
+                tests/runtime/ui/ToolbarPlayback.cpp
+                tests/runtime/ui/Appearance.cpp
+                tests/runtime/ui/Popups.cpp
+                tests/runtime/ui/Scrolling.cpp
+            )
             target_link_libraries(ui_workflow_tests PRIVATE danmaku_runtime Qt6::QuickControls2 Qt6::Test QWindowKit::Quick)
             target_compile_definitions(ui_workflow_tests PRIVATE DANMAKU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
             file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ui-source")
