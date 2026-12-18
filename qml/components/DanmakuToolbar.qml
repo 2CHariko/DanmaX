@@ -16,7 +16,7 @@ Item {
     property real maximumWidth: 1920
     readonly property bool popoverOpen: opacityPopup.visible || seekPopup.visible
     readonly property bool isHovered: backend.toolbarPointer.hovered
-    readonly property bool interactionHeld: opacitySlider.pressed || seekSlider.pressed
+    readonly property bool interactionHeld: opacityPopup.interactionHeld || seekPopup.interactionHeld
         || playbackBtn.pressed || exitBtn.pressed || toggleDanmakuBtn.pressed
         || stepDecBtn.pressed || offsetResetBtn.pressed || stepIncBtn.pressed || opacityBtn.pressed
         || fontDecBtn.pressed || fontIncBtn.pressed || clearBtn.pressed || debugBtn.pressed
@@ -39,8 +39,13 @@ Item {
         return (seconds >= 3600 ? Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0")
                                : String(minutes).padStart(2, "0")) + ":" + String(seconds % 60).padStart(2, "0")
     }
+    function seekStandalone(target) {
+        const clamped = Math.max(0, Math.min(backend.duration, target))
+        if (backend.nowPlaying.standalone) backend.nowPlaying.seek(clamped)
+        else backend.seek(clamped)
+    }
     function closePopovers() {
-        seekSlider.pendingSeek = false
+        seekPopup.cancelDraft()
         seekPopup.visible = false
         opacityPopup.visible = false
     }
@@ -149,7 +154,10 @@ Item {
                 Accessible.name: root.backend.completed ? I18n.toolbar.replayPlayback
                     : root.backend.playing ? I18n.toolbar.pausePlayback : I18n.toolbar.resumePlayback
                 ToolbarTip { trigger: parent.hovered; text: parent.Accessible.name }
-                onClicked: root.backend.togglePause()
+                onClicked: {
+                    if (root.backend.nowPlaying.standalone) root.backend.nowPlaying.togglePlayback()
+                    else root.backend.togglePause()
+                }
             }
             Button {
                 id: exitBtn
@@ -164,7 +172,10 @@ Item {
                     : root.backend.nowPlaying.ownsPlayer ? I18n.nowPlaying.endOwnedPlayer
                     : root.backend.manualMode ? I18n.nowPlaying.endStandalone : I18n.nowPlaying.endSession
                 ToolbarTip { trigger: parent.hovered; text: parent.Accessible.name }
-                onClicked: root.backend.stop()
+                onClicked: {
+                    if (root.backend.nowPlaying.active) root.backend.nowPlaying.endPlayback()
+                    else root.backend.stop()
+                }
             }
 
             // 1. 弹幕显隐切换（微软官方 Fluent eye / eye-off 图标）
@@ -220,7 +231,7 @@ Item {
                         text: parent.Accessible.name
                     }
                     onClicked: {
-                        if (root.backend.manualMode) root.backend.seek(root.backend.position - 5)
+                        if (root.backend.manualMode) root.seekStandalone(root.backend.position - 5)
                         else root.backend.stepTimeOffset(-0.5)
                     }
                 }
@@ -269,7 +280,7 @@ Item {
                         text: parent.Accessible.name
                     }
                     onClicked: {
-                        if (root.backend.manualMode) root.backend.seek(root.backend.position + 5)
+                        if (root.backend.manualMode) root.seekStandalone(root.backend.position + 5)
                         else root.backend.stepTimeOffset(0.5)
                     }
                 }
@@ -491,114 +502,20 @@ Item {
         }
     }
 
-    // 不透明度微调浮层 Popover（实体不透明面板色）
-    Rectangle {
+    ToolbarOpacityPopup {
         id: opacityPopup
-        objectName: "toolbarOpacityPopup"
-        visible: false
         anchors.top: barCard.bottom
-        anchors.topMargin: 4
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(220 * Ui.textScale, Math.max(0, root.maximumWidth - 12))
-        height: 48
-        radius: 8
-        color: Ui.dark ? "#262626" : "#FFFFFF"
-        border.width: 1
-        border.color: Ui.cardBorder
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 8
-
-            FluentIcon {
-                source: Ui.icon("transparency-square")
-                visible: !Ui.highContrast
-                Layout.preferredWidth: 18
-                Layout.preferredHeight: 18
-                fillMode: Image.PreserveAspectFit
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            Slider {
-                id: opacitySlider
-                objectName: "toolbarOpacitySlider"
-                Layout.fillWidth: true
-                from: 0.05
-                to: 1.0
-                stepSize: 0.05
-                Accessible.name: I18n.toolbar.opacityTitle
-                value: root.backend && root.backend.settings.values.opacity ? root.backend.settings.values.opacity : 0.85
-                onMoved: {
-                    if (root.backend) {
-                        root.backend.settings.setValue("opacity", Math.round(value * 100) / 100)
-                    }
-                }
-            }
-
-            Label {
-                text: Math.round(opacitySlider.value * 100) + "%"
-                font.pixelSize: Ui.captionSize
-                color: Ui.textColor
-                Layout.preferredWidth: Math.max(32, implicitWidth)
-            }
-        }
+        backend: root.backend
+        maximumWidth: root.maximumWidth
     }
 
-    Rectangle {
+    ToolbarSeekPopup {
         id: seekPopup
-        objectName: "toolbarSeekPopup"
-        visible: false
         anchors.top: barCard.bottom
-        anchors.topMargin: 4
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(320 * Ui.textScale, Math.max(0, root.maximumWidth - 12))
-        height: seekContent.implicitHeight + 20
-        radius: 8
-        color: Ui.dark ? "#262626" : "#FFFFFF"
-        border.width: 1
-        border.color: Ui.cardBorder
-        onVisibleChanged: if (!visible) seekSlider.pendingSeek = false
-        ColumnLayout {
-            id: seekContent
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 4
-            Label {
-                Layout.fillWidth: true
-                text: root.formatTime(seekSlider.pendingSeek ? seekSlider.value : root.backend.position)
-                    + " / " + root.formatTime(root.backend.duration)
-                font.pixelSize: Ui.captionSize
-                color: Ui.textColor
-                elide: Text.ElideRight
-            }
-            Slider {
-                id: seekSlider
-                objectName: "toolbarSeekSlider"
-                Layout.fillWidth: true
-                from: 0
-                to: Math.max(1, root.backend.duration)
-                property bool pendingSeek: false
-                property real draftValue: value
-                Binding on value { value: root.backend.position; when: !seekSlider.pressed && !seekSlider.pendingSeek }
-                Accessible.name: I18n.toolbar.seekTitle
-                onMoved: {
-                    draftValue = value
-                    pendingSeek = true
-                    if (!pressed && root.presentationAllowed && seekPopup.visible) {
-                        const target = draftValue
-                        pendingSeek = false
-                        root.backend.seek(target)
-                    }
-                }
-                onPressedChanged: {
-                    if (!pressed && pendingSeek && root.presentationAllowed && seekPopup.visible) {
-                        const target = draftValue
-                        pendingSeek = false
-                        root.backend.seek(target)
-                    }
-                }
-            }
-        }
+        backend: root.backend
+        maximumWidth: root.maximumWidth
+        presentationAllowed: root.presentationAllowed
+        formatTime: root.formatTime
+        onSeekRequested: target => root.seekStandalone(target)
     }
 }

@@ -17,6 +17,7 @@ qt_add_qml_module(danmaku_app URI DanmaX VERSION 1.0
     components/AppComboBox.qml components/AppMenu.qml components/PopupSurface.qml components/AnimeSearchPane.qml components/AnimeSearchField.qml
     components/SettingsSection.qml components/SettingsRow.qml components/NavigationPane.qml components/FontSelector.qml
     components/ActionCard.qml components/WindowCaptionButtons.qml components/DanmakuToolbar.qml
+    components/ToolbarOpacityPopup.qml components/ToolbarSeekPopup.qml
     components/OnlineDanmakuPane.qml components/CachedDanmakuPane.qml components/MatchingRecoveryDialog.qml
     components/MatchingRecoveryPane.qml components/MatchingRecoveryWindow.qml
     components/AnimeCard.qml components/HeroBanner.qml components/AnimeRail.qml components/AnimeDetailDialog.qml components/CachedCoverImage.qml
