@@ -218,6 +218,7 @@ class AppController final : public QObject {
     void commitDanmakuItems(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& metadata = {});
     void unloadDanmaku();
     QString boundSession() const;
+    double sourceTime() const;
     void tick();
     void configure();
     void applyRendererSettings();
@@ -269,7 +270,7 @@ class AppController final : public QObject {
     ToolbarInputFilter toolbarInputFilter_;
     ToolbarPointerMonitor toolbarPointer_;
     WindowLayerController windowLayers_;
-    QTimer timer_, metricsTimer_, disconnectCleanup_;
+    QTimer timer_, connectionTimer_, metricsTimer_, disconnectCleanup_;
     QElapsedTimer frameTime_, sampleTime_, foregroundTime_, metricsTime_;
     std::jthread loader_;
     std::shared_ptr<XmlResult> pendingLoad_;

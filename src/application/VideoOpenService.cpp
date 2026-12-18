@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/VideoOpenService.h"
 #include <QFileInfo>
 #include <QUrl>
@@ -104,7 +105,7 @@ bool VideoOpenService::matchesTarget(const MediaSample& sample) const {
         !std::isfinite(sample.position) || !std::isfinite(sample.duration) || sample.duration <= 0 ||
         (sample.playback != MediaSample::Playback::Playing && sample.playback != MediaSample::Playback::Paused)) return false;
     const double age = MediaMonitor::monotonicSeconds() - sample.observedAt;
-    if (age < 0 || age > 2.5) return false;
+    if (!danmaku::TimelinePolicy::fresh(age)) return false;
     const QUrl uri(sample.evidence == MediaSample::Evidence::LaunchTarget ? sample.launchUri :
                    sample.evidence == MediaSample::Evidence::Verified ? sample.mediaUri : QString());
     return uri.isLocalFile() && QFileInfo(uri.toLocalFile()).canonicalFilePath().compare(QFileInfo(video_).canonicalFilePath(), Qt::CaseInsensitive) == 0;

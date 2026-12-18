@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/MediaSession.h"
 #include "application/AppController.h"
 #include "infrastructure/ExternalPlayerStore.h"
@@ -172,7 +173,7 @@ void MediaSession::startAutomaticMatching() {
     automatic_.configure(true, servers_);
     const auto age = MediaMonitor::monotonicSeconds() - latest_.observedAt;
     automaticStartPending_ = automatic_.playbackRecovery()->resumeInFlight() ||
-        !connected() || !latest_.usableTimeline() || age < 0 || age > 2.5;
+        !connected() || !latest_.usableTimeline() || !danmaku::TimelinePolicy::fresh(age);
     if (automaticStartPending_) return;
     automatic_.playbackRecovery()->prepare(latest_);
     automatic_.observe(latest_);
@@ -186,7 +187,7 @@ void MediaSession::showSourceFailure(const QString& error) {
 void MediaSession::observe(const MediaSample& sample) {
     if (!active_ || sample.id != bound_ || sample.generation != app_->mediaGeneration_) return;
     const auto age = MediaMonitor::monotonicSeconds() - sample.observedAt;
-    if (age < 0 || age > 2.5 || sample.observedAt <= lastObservedAt_) return;
+    if (!danmaku::TimelinePolicy::fresh(age) || sample.observedAt <= lastObservedAt_) return;
     lastObservedAt_ = sample.observedAt;
     if (!confirmed_) { service_->observe(sample); return; }
     if (!sample.sameConnection(confirmedSample_)) { app_->nowPlaying_.endPlayback(); return; }
@@ -258,7 +259,7 @@ void MediaSession::loadFile(const QString& input) {
 }
 void MediaSession::accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& source) {
     if (!active_ || !ready_) return;
-    if (!connected() || MediaMonitor::monotonicSeconds() - latest_.observedAt > 2.5) {
+    if (!connected() || MediaMonitor::monotonicSeconds() - latest_.observedAt > danmaku::TimelinePolicy::maxSampleAge) {
         preparedSource_ = PreparedSource{std::move(items), title, source};
         status_ = QStringLiteral("弹幕已准备，等待播放器恢复同步"); emit stateChanged(); return;
     }

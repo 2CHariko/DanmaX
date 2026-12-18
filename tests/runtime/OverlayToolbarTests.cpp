@@ -142,6 +142,17 @@ private slots:
         QCOMPARE(controller.danmakuPosition(), 10.5);
         settings->setValue("timeOffset", -0.5);
         QCOMPARE(controller.danmakuPosition(), 9.5);
+        settings->setValue("timeOffset", -120.0);
+        sample.position = 0;
+        sample.playback = MediaSample::Playback::Playing;
+        send(sample);
+        QTRY_VERIFY(controller.position() > 0.05);
+        QCOMPARE(controller.danmakuPosition(), 0.0);
+        QCOMPARE(renderer.snapshotCount(), 0);
+        sample.playback = MediaSample::Playback::Paused;
+        sample.position = 10;
+        send(sample);
+        settings->setValue("timeOffset", 0.0);
         sample.playback = MediaSample::Playback::Playing;
         sample.rate = 2;
         sample.position = 0;
@@ -196,6 +207,9 @@ private slots:
         send(sample);
         QCOMPARE(controller.position(), 25.0);
         QTRY_COMPARE_WITH_TIMEOUT(controller.playbackState(), AppController::SyncTimeout, 3500);
+        // Connection expiry is independent of animation timeout. Both transitions must settle.
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.targetSessionConnected(), 1500);
+        QCOMPARE(controller.playbackState(), AppController::SyncTimeout);
         QSignalSpy notifications(&controller, &AppController::stateChanged);
         QTest::qWait(120);
         QCOMPARE(notifications.count(), 0);

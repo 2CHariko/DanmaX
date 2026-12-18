@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/AppController.h"
 #include "infrastructure/XmlLoader.h"
 #include <QDir>
@@ -133,9 +134,9 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
                 quick->update();
         }
     });
-    metricsTimer_.setInterval(1000);
-    connect(&metricsTimer_, &QTimer::timeout, this, [this] {
-        if (targetSessionConnected_ && MediaMonitor::monotonicSeconds() - connectionObservedAt_ > 2.5) {
+    connectionTimer_.setInterval(1000);
+    connect(&connectionTimer_, &QTimer::timeout, this, [this] {
+        if (targetSessionConnected_ && MediaMonitor::monotonicSeconds() - connectionObservedAt_ > danmaku::TimelinePolicy::maxSampleAge) {
             targetSessionConnected_ = false;
             disconnectedContentCleared_ = false;
             auto missing = media_.latest_;
@@ -145,8 +146,10 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
             if (running_ && !manual_ && !disconnectCleanup_.isActive()) disconnectCleanup_.start();
             emit stateChanged();
         }
-        updateMetrics();
     });
+    connectionTimer_.start();
+    metricsTimer_.setInterval(1000);
+    connect(&metricsTimer_, &QTimer::timeout, this, &AppController::updateMetrics);
     metricsTime_.start();
     metricsTimer_.start();
     videoOpen_.configureProfile(players_.current());
@@ -339,7 +342,7 @@ bool AppController::updatePresentationVisibility(bool forceForeground, bool noti
         foregroundTime_.start();
     }
     const double connectionAge = MediaMonitor::monotonicSeconds() - connectionObservedAt_;
-    const bool mediaAvailable = targetSessionConnected_ && connectionAge >= 0 && connectionAge <= 2.5;
+    const bool mediaAvailable = targetSessionConnected_ && danmaku::TimelinePolicy::fresh(connectionAge);
     desiredOverlayAllowed_ = running_ && (manual_ || mediaAvailable) && (!checkForeground || foreground_ || panelForeground_);
     const bool layerReady = windowLayers_.reconcile(settings_.values()["onTop"].toBool(),
                                                    panelForeground_, desiredOverlayAllowed_);
@@ -731,7 +734,10 @@ void AppController::setPlaybackState(PlaybackState state) {
     }
 }
 double AppController::danmakuPosition() const {
-    return manual_ ? position_ : std::max(0.0, position_ + settings_.values()["timeOffset"].toDouble());
+    return std::max(0.0, sourceTime());
+}
+double AppController::sourceTime() const {
+    return danmaku::TimelinePolicy::sourceTime(position_, settings_.values().value("timeOffset").toDouble(), manual_);
 }
 void AppController::resetDanmakuTimeline() {
     engine_.seek(danmakuPosition());
@@ -754,7 +760,7 @@ void AppController::onSample(const MediaSample& s) {
     if (s.generation == mediaGeneration_ &&
         s.id == boundSession() && !s.id.isEmpty() &&
         std::isfinite(s.observedAt) && s.observedAt > connectionObservedAt_ &&
-        connectionAge >= 0 && connectionAge <= 2.5) {
+        danmaku::TimelinePolicy::fresh(connectionAge)) {
         if (s.connection == MediaSample::Connection::Exited && coordinator_.owner() == PlaybackCoordinator::Media) {
             nowPlaying_.endPlayback(); media_.status_ = QStringLiteral("播放器已退出，观看进度已保留");
             emit media_.stateChanged(); return;
@@ -780,7 +786,7 @@ void AppController::onSample(const MediaSample& s) {
         return;
     const double receivedAt = MediaMonitor::monotonicSeconds();
     const double age = receivedAt - s.observedAt;
-    if (age < 0 || age > 2.5) return;
+    if (!danmaku::TimelinePolicy::fresh(age)) return;
     lastSampleObservedAt_ = s.observedAt;
     sampleAgeAtReceive_ = age;
     ++mediaSamples_;
@@ -848,7 +854,7 @@ void AppController::tick() {
             frameTimes_.erase(frameTimes_.begin(), frameTimes_.begin() + 600);
     }
     if (!manual_ && syncConnected_ && sampleTime_.isValid() &&
-        sampleTime_.elapsed() * 1e-3 + sampleAgeAtReceive_ > 2.5) {
+        sampleTime_.elapsed() * 1e-3 + sampleAgeAtReceive_ > danmaku::TimelinePolicy::maxSampleAge) {
         mediaClock_.freeze(MediaMonitor::monotonicSeconds());
         playing_ = false;
         position_ = mediaClock_.position();
@@ -872,7 +878,7 @@ void AppController::tick() {
     const double motion = manual_ ? elapsed : mediaClock_.takeMotion();
     QElapsedTimer stage;
     stage.start();
-    engine_.tick(danmakuPosition(), motion, playing_,
+    engine_.tick(sourceTime(), motion, playing_,
                  [this](const auto& item) { return renderer_->measure(item); }, renderable,
                  manual_ ? danmaku::Engine::Discontinuity::Detect : danmaku::Engine::Discontinuity::Explicit);
     engineMs_ += stage.nsecsElapsed() * 1e-6;

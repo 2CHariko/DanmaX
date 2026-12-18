@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/PlaybackRecovery.h"
 #include <atomic>
 namespace { quint64 nextControlRequest() { static std::atomic<quint64> sequence{0}; return ++sequence; } }
@@ -13,7 +14,7 @@ PlaybackRecovery::PlaybackRecovery(QObject* parent) : QObject(parent) {
 }
 bool PlaybackRecovery::same(const MediaSample& sample) const {
     const double age = MediaMonitor::monotonicSeconds() - sample.observedAt;
-    return sample.usableTimeline() && age >= 0 && age <= 2.5 && sample.sameConnection(origin_) && !sample.contentDiffers(origin_);
+    return sample.usableTimeline() && danmaku::TimelinePolicy::fresh(age) && sample.sameConnection(origin_) && !sample.contentDiffers(origin_);
 }
 void PlaybackRecovery::prepare(const MediaSample& sample) {
     if (same(sample) && (preparing_ || owned_ || (pending_ && !playingCommand_))) {

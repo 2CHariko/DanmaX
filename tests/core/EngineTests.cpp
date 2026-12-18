@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "core/DanmakuEngine.h"
 #include <iostream>
 #include <limits>
@@ -12,6 +13,21 @@ int main() {
         }
     };
     const auto width = [](const Item&) { return 100.0; };
+    static_assert(TimelinePolicy::fresh(2.5) && !TimelinePolicy::fresh(2.501) && !TimelinePolicy::fresh(-0.01));
+    for (double offset : {-120., -0.5, 0., 0.5, 120.}) {
+        Engine delayed;
+        delayed.load({{0, Mode::Top, "zero"}});
+        const auto time = [offset](double pos) { return TimelinePolicy::sourceTime(pos, offset, false); };
+        check(TimelinePolicy::sourceTime(1, offset, true) == 1, "Standalone ignores offset");
+        check(time(0) == offset, "Signed source time");
+        if (offset < 0) {
+            delayed.tick(time(0), 0, true, width, false, Engine::Discontinuity::Explicit);
+            delayed.tick(time(-offset - 0.01), 0, true, width);
+            check(!delayed.activeCount() && !delayed.suppressedWhileHidden(), "Pre-roll retains zero");
+            delayed.tick(time(-offset), 0.01, true, width);
+            check(delayed.activeCount() == 1, "Zero appears when delay expires");
+        }
+    }
     Engine engine;
     Options o;
     o.maxTracks = 1;

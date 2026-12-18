@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/AutomaticDanmaku.h"
 #include <QScopedValueRollback>
 #include <cmath>
@@ -47,7 +48,7 @@ bool AutomaticDanmaku::fresh() const {
 }
 bool AutomaticDanmaku::freshTimeline() const {
     const double age = MediaMonitor::monotonicSeconds() - latest_.observedAt;
-    return latest_.usableTimeline() && age >= 0 && age <= 2.5;
+    return latest_.usableTimeline() && danmaku::TimelinePolicy::fresh(age);
 }
 void AutomaticDanmaku::configure(bool enabled, const QStringList& servers) {
     if (enabled_ == enabled && servers_ == servers) return;

@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/SeekController.h"
 #include <algorithm>
 #include <cmath>
@@ -39,7 +40,7 @@ void SeekController::requestSeek(MediaSample expected, double seconds, quint64 i
 void SeekController::start(Request request) {
     const auto now = MediaMonitor::monotonicSeconds();
     const auto age = now - request.expected.observedAt;
-    if (!request.expected.usableTimeline() || !std::isfinite(age) || age < 0 || age > 2.5) {
+    if (!request.expected.usableTimeline() || !std::isfinite(age) || !danmaku::TimelinePolicy::fresh(age)) {
         emit finished(request.id, false, QStringLiteral("播放器尚未同步最新播放进度，暂未执行定位")); return;
     }
     request.started = now; request.expires = now + waitMs_ / 1000.0;
@@ -102,7 +103,7 @@ void SeekController::observe(const MediaSample& sample) {
     if (!sample.sameConnection(request->expected) || sample.contentDiffers(request->expected) ||
         sample.connection == MediaSample::Connection::Exited) { cancelAll(); return; }
     const double age = MediaMonitor::monotonicSeconds() - sample.observedAt;
-    if (!std::isfinite(age) || age < 0 || age > 2.5) return;
+    if (!std::isfinite(age) || !danmaku::TimelinePolicy::fresh(age)) return;
     request->lastObserved = sample.observedAt;
     bool approximate{};
     if (confirm(*request, sample, approximate)) complete(sample, approximate);

@@ -1,3 +1,4 @@
+#include "core/TimelinePolicy.h"
 #include "application/NowPlayingModel.h"
 #include "application/AppController.h"
 #include <QFileInfo>
@@ -58,7 +59,7 @@ bool NowPlayingModel::fresh() const {
     const double age = MediaMonitor::monotonicSeconds() - sample_.observedAt;
     return video() && active() && app_->media_.confirmed_ && app_->media_.sameContent(sample_)
         && sample_.usableTimeline() && sample_.generation == app_->mediaGeneration_ && sample_.id == app_->boundSession()
-        && std::isfinite(age) && age >= 0 && age <= 2.5 && app_->targetSessionConnected_
+        && std::isfinite(age) && danmaku::TimelinePolicy::fresh(age) && app_->targetSessionConnected_
         && (sample_.playback == MediaSample::Playback::Playing || sample_.playback == MediaSample::Playback::Paused);
 }
 bool NowPlayingModel::canPlay() const { return standalone() ? !busy() && count() > 0 : !busy() && (completed() || (fresh() && (playing() ? sample_.canPause : sample_.canPlay))); }
