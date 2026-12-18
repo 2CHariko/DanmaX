@@ -35,7 +35,7 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 
 | 脚本 | 常用参数 | 用途说明 |
 |---|---|---|
-| `release.ps1` | `[-BuildNumber <int>]` | 正式发布总控：递增构建号、生成静态单 EXE、动态 ZIP 与 `checksums.txt` |
+| `release.ps1` | `[-BuildNumber <int>]` | 正式发布总控：递增构建号、生成静态单 EXE、静态便携 ZIP 与 `checksums.txt` |
 | `package.ps1` | `[-Preset <Preset>] [-Format <static-exe\|directory\|single-exe>]` | 按指定格式重新配置、构建并打包，同时输出合规材料目录 |
 | `common.ps1` | *(库文件)* | 沙盒环境、Toolchain 初始化、安全路径解析与锁清单校验 |
 | `deployment.ps1` | *(库文件)* | 开发运行与动态打包共用的 Qt/QWindowKit 部署与受管文件检查 |

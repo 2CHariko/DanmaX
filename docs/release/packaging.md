@@ -111,7 +111,7 @@ pwsh -NoProfile -File scripts/release.ps1
    - 对外产品版本（Product Version）直接以 `CMakeLists.txt` 的 `project(DanmaX VERSION x.y.z)` 为单一真实源（SSOT）。
    - 内部构建编号（Build Number）通过 `.local/build_number` 计数器在每次正式打包时自动递增（或通过 `-BuildNumber <int>` 手动指定），并结合 Git Commit Hash 注入为 Windows PE `FILEVERSION` 四段式（如 `0,2,1,6`）与 `version.h` 编译期宏，彻底消除源码中的多处硬编码。
 2. **静态单 EXE 便携版**：编译并校验依赖白名单（`dumpbin /DEPENDENTS` 拒绝外部 Qt/VC++ 运行库），输出 `out/release/v<version>/DanmaX-v<version>-windows-x64-portable.exe`。
-3. **动态依赖绿色压缩包**：编译 Release 构件、调用 `windeployqt` 收集必要运行时、剔除未使用控件样式并压制为 `out/release/v<version>/DanmaX-v<version>-windows-x64.zip`。
+3. **静态便携压缩包**。将同一静态 EXE、项目说明与许可材料打包为 `out/release/v<version>/DanmaX-v<version>-windows-x64.zip`。
 4. **发布校验清单**：自动计算各二进制制品 SHA-256 哈希并生成 `out/release/v<version>/checksums.txt`。
 
 ## libVLC 开发构建边界
