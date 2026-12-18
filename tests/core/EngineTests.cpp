@@ -28,6 +28,18 @@ int main() {
             check(delayed.activeCount() == 1, "Zero appears when delay expires");
         }
     }
+    {
+        auto source = Dataset::prepare({{2, Mode::Top, "B"}, {0, Mode::Top, "A"}});
+        Engine shared;
+        shared.loadDataset(source);
+        check(&shared.items() == &source.items(), "Engine shares normalized source");
+        shared.tick(0, 0, true, width);
+        shared.useTranslation(source.translated([](const auto& text) { return text + "!"; }, [] { return false; }));
+        check(shared.items()[0].text == "A!" && source.items()[0].text == "A" && shared.activeCount() == 1,
+              "Translation retains active indices and leaves original untouched");
+        shared.useTranslation(source);
+        check(&shared.items() == &source.items(), "Original is restored without copying");
+    }
     Engine engine;
     Options o;
     o.maxTracks = 1;

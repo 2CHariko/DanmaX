@@ -26,6 +26,9 @@ double Engine::laneY(Mode mode, int lane, double height) const {
                                 : lane * options_.trackHeight;
 }
 void Engine::load(std::vector<Item> items) {
+    loadDataset(Dataset::prepare(std::move(items)));
+}
+Dataset Dataset::prepare(std::vector<Item> items) {
     items.erase(std::remove_if(items.begin(), items.end(),
                                [](const Item& item) {
                                    return !std::isfinite(item.time) || item.time < 0 || item.text.empty();
@@ -34,12 +37,15 @@ void Engine::load(std::vector<Item> items) {
     const auto byTime = [](const Item& a, const Item& b) { return a.time < b.time; };
     if (!std::is_sorted(items.begin(), items.end(), byTime))
         std::stable_sort(items.begin(), items.end(), byTime);
-    items_ = std::move(items);
+    return Dataset(std::move(items));
+}
+void Engine::loadDataset(Dataset data) {
+    dataset_ = std::move(data);
     dropped_ = 0;
     retiredBySettings_ = 0;
     suppressedWhileHidden_ = 0;
     seek(0);
-    if (!items_.empty()) reconfigure(options_, width_, height_);
+    if (!items().empty()) reconfigure(options_, width_, height_);
 }
 void Engine::configure(Options options, double width, double height) {
     clear();
@@ -61,7 +67,7 @@ void Engine::reconfigure(Options options, double width, double height, const Mea
     width_ = std::max(width, 1.0);
     height_ = std::max(height, 1.0);
     // Settings may change while no file is loaded. Allocate only on the next load.
-    if (items_.empty()) return;
+    if (items().empty()) return;
     if (slots_.size() != static_cast<std::size_t>(options.maxActive)) {
         // Compact by arrival order before shrinking; high-numbered live slots must not vanish.
         std::vector<Active> resized(static_cast<std::size_t>(options.maxActive));
@@ -84,7 +90,7 @@ void Engine::reconfigure(Options options, double width, double height, const Mea
         bool keep = a.remaining > 0;
         double measuredHeight = a.height;
         if (keep && measure) {
-            const auto extent = measure(items_[a.item]);
+            const auto extent = measure(items()[a.item]);
             keep = std::isfinite(extent.width) && extent.width > 0 &&
                    std::isfinite(extent.height) && extent.height >= 0;
             if (keep) {
@@ -139,7 +145,7 @@ void Engine::clear() {
     }
 }
 void Engine::unload() {
-    std::vector<Item>().swap(items_);
+    dataset_.clear();
     std::vector<Active>().swap(slots_);
     std::vector<std::size_t>().swap(free_);
     std::vector<std::size_t>().swap(active_);
@@ -149,20 +155,17 @@ void Engine::unload() {
     cursor_ = activeCount_ = overlapTrack_ = 0;
     dropped_ = retiredBySettings_ = suppressedWhileHidden_ = 0;
 }
-void Engine::updateItemTexts(const std::vector<std::string>& texts) {
-    if (texts.size() != items_.size()) return;
-    for (std::size_t i = 0; i < items_.size(); ++i) {
-        items_[i].text = texts[i];
-    }
+void Engine::useTranslation(Dataset data) {
+    if (data.size() == dataset_.size()) dataset_ = std::move(data);
 }
 void Engine::seek(double position) {
     clear();
     position_ = lastPosition_ = std::max(0.0, position);
     initialized_ = true;
     cursor_ = static_cast<std::size_t>(
-        std::lower_bound(items_.begin(), items_.end(), position_,
+        std::lower_bound(items().begin(), items().end(), position_,
                          [](const Item& item, double time) { return item.time < time; }) -
-        items_.begin());
+        items().begin());
 }
 void Engine::tick(double position, double elapsed, bool playing, const Measure& measure, bool emitNew,
                   Discontinuity discontinuity) {
@@ -195,12 +198,12 @@ void Engine::tick(double position, double elapsed, bool playing, const Measure& 
     }
     active_.resize(retained);
     rebuildOccupancy();
-    while (cursor_ < items_.size() && items_[cursor_].time <= position) {
+    while (cursor_ < items().size() && items()[cursor_].time <= position) {
         // Hidden maintenance advances existing objects without measuring/spawning new text.
         if (!emitNew)
             ++suppressedWhileHidden_;
-        else if (items_[cursor_].time >= position - 0.4) {
-            if (!spawn(cursor_, measure(items_[cursor_])))
+        else if (items()[cursor_].time >= position - 0.4) {
+            if (!spawn(cursor_, measure(items()[cursor_])))
                 ++dropped_;
         } else
             ++dropped_;
@@ -240,7 +243,7 @@ bool Engine::spawn(std::size_t index, Extent extent) {
     if (free_.empty() || width <= 0 || !std::isfinite(width) || !std::isfinite(extent.height) || extent.height < 0)
         return false;
     const double height = std::max(options_.trackHeight, extent.height);
-    const auto mode = items_[index].mode;
+    const auto mode = items()[index].mode;
     const int fitting = fittingLanes(mode, height);
     int selected = -1;
     for (int attempt = 0; attempt < fitting; ++attempt) {

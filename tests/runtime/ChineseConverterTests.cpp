@@ -65,6 +65,19 @@ private slots:
         QCOMPARE(store.values().value("chineseConversion").toString(), QStringLiteral("traditional"));
     }
 
+    void supersededPreparationCannotPublish() {
+        LatestPreparation<int> jobs;
+        QList<int> results;
+        auto done = [&](int value) { results.append(value); };
+        jobs.start([](auto, const auto&) { return 1; }, done);
+        jobs.start([](auto, const auto&) { return 2; }, done);
+        QTRY_COMPARE(results, QList<int>{2});
+        jobs.start([](auto, const auto&) { return 3; }, done);
+        jobs.cancel();
+        jobs.start([](auto, const auto&) { return 4; }, done);
+        QTRY_COMPARE(results, (QList<int>{2, 4}));
+    }
+
     void testAppControllerConversion() {
         QTemporaryDir dir;
         AppController controller(dir.path());

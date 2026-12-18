@@ -3,7 +3,7 @@
 #include "application/DanmakuLibrary.h"
 #include <QObject>
 #include <QVariantMap>
-#include <thread>
+#include "application/sources/SourcePreparationService.h"
 class AppController;
 
 // Standalone product task and retained C++ renderer/clock fixture state.
@@ -77,10 +77,10 @@ class DanmakuSession final : public QObject {
     void cancelXml();
     void accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& metadata, const QString& file, bool opening);
     DanmakuLibrary library_;
-    std::jthread loader_;
+    SourcePreparationService loader_;
     quint64 task_{}, request_{}, libraryTask_{};
     bool productActive_{}, preparing_{};
-    std::vector<danmaku::Item> items_;
+    danmaku::Dataset items_;
     QVariantMap metadata_;
     QString title_, file_, error_, status_{QStringLiteral("请选择弹幕来源")};
     bool manual_{};

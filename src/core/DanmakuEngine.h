@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,35 @@ struct Item {
     std::string text;
     std::uint32_t color{0xffffff};
     int fontSize{25}; // XML source size; 25 maps to the configured base font.
+};
+// Only normalized, immutable data may be shared by a session and its engine.
+class Dataset {
+  public:
+    Dataset() = default;
+    static Dataset prepare(std::vector<Item> items);
+    const std::vector<Item>& items() const {
+        static const std::vector<Item> empty;
+        return data_ ? *data_ : empty;
+    }
+    bool empty() const { return items().empty(); }
+    std::size_t size() const { return items().size(); }
+    const Item& back() const { return items().back(); }
+    void clear() { data_.reset(); }
+
+    template<class Convert, class Cancel>
+    Dataset translated(Convert convert, Cancel cancelled) const {
+        std::vector<Item> result;
+        result.reserve(size());
+        for (const auto& item : items()) {
+            if (cancelled()) return {};
+            result.push_back({item.time, item.mode, convert(item.text), item.color, item.fontSize});
+        }
+        return Dataset(std::move(result));
+    }
+  private:
+    explicit Dataset(std::vector<Item> data)
+        : data_(std::make_shared<const std::vector<Item>>(std::move(data))) {}
+    std::shared_ptr<const std::vector<Item>> data_;
 };
 struct Options {
     double speed{180}, fixedSeconds{5}, trackHeight{36};
@@ -41,12 +72,13 @@ class Engine {
     void clear();
     // Unload the file and release all pool/occupancy storage; keep playback options.
     void unload();
-    void updateItemTexts(const std::vector<std::string>& texts);
+    void loadDataset(Dataset data);
+    void useTranslation(Dataset data);
     enum class Discontinuity { Detect, Explicit };
     void tick(double position, double elapsed, bool playing, const Measure& measure, bool emitNew = true,
               Discontinuity discontinuity = Discontinuity::Detect);
     [[nodiscard]] const std::vector<Item>& items() const {
-        return items_;
+        return dataset_.items();
     }
     [[nodiscard]] const std::vector<Active>& activeSlots() const {
         return slots_;
@@ -56,7 +88,7 @@ class Engine {
         return activeCount_;
     }
     [[nodiscard]] bool finished() const {
-        return cursor_ >= items_.size() && activeCount_ == 0;
+        return cursor_ >= dataset_.size() && activeCount_ == 0;
     }
     [[nodiscard]] std::uint64_t dropped() const {
         return dropped_;
@@ -74,7 +106,7 @@ class Engine {
     void rebuildOccupancy();
     void indexSlot(std::size_t slot);
     bool fits(const Active& candidate) const;
-    std::vector<Item> items_;
+    Dataset dataset_;
     std::vector<Active> slots_;
     std::vector<std::size_t> free_;
     std::vector<std::size_t> active_;

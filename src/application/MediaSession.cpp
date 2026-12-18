@@ -234,7 +234,7 @@ void MediaSession::deactivate() {
 void MediaSession::cancelLoader() {
     restoringOnlineSource_ = false;
     preparedSource_.reset();
-    ++loadGeneration_; loader_.request_stop(); if (loader_.joinable()) loader_.join(); loading_ = false;
+    ++loadGeneration_; loader_.cancel(); loading_ = false;
 }
 void MediaSession::loadFile(const QString& input) {
     if (!requireSource()) return;
@@ -243,18 +243,14 @@ void MediaSession::loadFile(const QString& input) {
         showSourceFailure(QStringLiteral("指定的 XML 不存在，请重新选择")); return;
     }
     loading_ = true; error_.clear(); const auto task = task_, generation = loadGeneration_; emit stateChanged();
-    auto result = std::make_shared<XmlResult>();
-    loader_ = std::jthread([this, path, task, generation, result](std::stop_token stop) {
-        *result = readDanmakuXml(path, stop);
-        QMetaObject::invokeMethod(this, [this, path, task, generation, result] {
-            if (!active_ || task != task_ || generation != loadGeneration_) return;
-            loading_ = false;
-            if (result->cancelled) return;
-            if (!result->error.isEmpty() || result->items.empty()) {
-                showSourceFailure(result->error.isEmpty() ? QStringLiteral("XML 没有可用弹幕") : result->error); return;
-            }
-            accept(std::move(result->items), path, {{"kind", "xml"}, {"path", path}});
-        }, Qt::QueuedConnection);
+    loader_.prepareXml(path, [this, path, task, generation](XmlResult result) {
+        if (!active_ || task != task_ || generation != loadGeneration_) return;
+        loading_ = false;
+        if (result.cancelled) return;
+        if (!result.error.isEmpty() || result.items.empty()) {
+            showSourceFailure(result.error.isEmpty() ? QStringLiteral("XML 没有可用弹幕") : result.error); return;
+        }
+        accept(std::move(result.items), path, {{"kind", "xml"}, {"path", path}});
     });
 }
 void MediaSession::accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& source) {

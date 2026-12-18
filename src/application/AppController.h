@@ -1,4 +1,5 @@
 #pragma once
+#include "application/diagnostics/PerformanceMonitor.h"
 #include "infrastructure/AnimeMetadataService.h"
 #include "core/DanmakuEngine.h"
 #include "core/MediaClock.h"
@@ -26,7 +27,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QWindow>
-#include <thread>
+#include "application/sources/SourcePreparationService.h"
 #include <functional>
 #include <memory>
 struct XmlResult;
@@ -221,13 +222,13 @@ class AppController final : public QObject {
     double sourceTime() const;
     void tick();
     void configure();
-    void applyRendererSettings();
+    void applyRendererSettings(bool remeasure = false);
     void discardLoad();
     void resetPlayback(bool unloadSource);
     void setPlaybackState(PlaybackState state);
     void resetDanmakuTimeline();
     void clearDisconnectedContent();
-    void commitItems(std::vector<danmaku::Item> items, const QString& title);
+    void commitItems(danmaku::Dataset items, const QString& title);
 
     void fail(const QString& message, bool danmaku = false);
     void applyChineseConversion();
@@ -261,7 +262,8 @@ class AppController final : public QObject {
     ForegroundQuery foregroundQuery_;
     MainForegroundQuery mainForegroundQuery_;
     danmaku::Engine engine_;
-    std::vector<danmaku::Item> rawItems_;
+    danmaku::Dataset rawItems_;
+    LatestPreparation<danmaku::Dataset> conversion_;
     danmaku::MediaClock mediaClock_;
     QPointer<DanmakuItem> renderer_;
     QPointer<QWindow> overlay_;
@@ -271,10 +273,8 @@ class AppController final : public QObject {
     ToolbarPointerMonitor toolbarPointer_;
     WindowLayerController windowLayers_;
     QTimer timer_, connectionTimer_, metricsTimer_, disconnectCleanup_;
-    QElapsedTimer frameTime_, sampleTime_, foregroundTime_, metricsTime_;
-    std::jthread loader_;
-    std::shared_ptr<XmlResult> pendingLoad_;
-    quint64 loadGeneration_{};
+    QElapsedTimer frameTime_, sampleTime_, foregroundTime_;
+    SourcePreparationService loader_;
     quint64 onlineLoadGeneration_{};
     quint64 mediaGeneration_{};
     double lastSampleObservedAt_{};
@@ -293,11 +293,7 @@ class AppController final : public QObject {
     bool panelForeground_{}, desiredOverlayAllowed_{}, toolbarAllowed_{}, presentationUpdating_{};
     bool awaitingInitialExposure_{};
     bool loading_{}, running_{}, playing_{}, manual_{}, visible_{}, snapshotDirty_{true}, demo_{}, danmakuVisible_{true};
-    int progress_{}, frames_{};
+    int progress_{};
     double position_{}, duration_{}, loadedDuration_{}, rate_{1};
-    std::vector<double> frameTimes_;
-    double engineMs_{}, snapshotMs_{};
-    quint64 renderedFrames_{};
-    quint64 lastMetricsRenderedFrames_{};
-    quint64 animationCallbacks_{}, mediaSamples_{}, sampleResets_{}, frameTicks_{}, maintenanceTicks_{};
+    PerformanceMonitor performance_;
 };

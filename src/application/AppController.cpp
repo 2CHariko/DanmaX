@@ -125,7 +125,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&timer_, &QTimer::timeout, this, [this] {
         updatePresentationVisibility();
         if (!overlay_ || !overlay_->isVisible() || !overlay_->isExposed() || !visible_ || !playing_) {
-            ++maintenanceTicks_;
+            ++performance_.maintenanceTicks;
             tick();
         } else if (frameTime_.isValid() && frameTime_.elapsed() > 100) {
             // Recovery after exposure/device scheduling changes: request a frame,
@@ -150,7 +150,6 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connectionTimer_.start();
     metricsTimer_.setInterval(1000);
     connect(&metricsTimer_, &QTimer::timeout, this, &AppController::updateMetrics);
-    metricsTime_.start();
     metricsTimer_.start();
     videoOpen_.configureProfile(players_.current());
     configure();
@@ -245,15 +244,15 @@ void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar
     });
     if (auto* quick = qobject_cast<QQuickWindow*>(overlay)) {
         connect(quick, &QQuickWindow::afterAnimating, this, [this, quick] {
-            ++animationCallbacks_;
+            ++performance_.animationCallbacks;
             if (running_ && visible_ && quick->isVisible() && quick->isExposed() && (playing_ || snapshotDirty_)) {
-                if (playing_) ++frameTicks_;
+                if (playing_) ++performance_.frameTicks;
                 tick();
             }
         });
         connect(
             quick, &QQuickWindow::frameSwapped, this, [this, quick] {
-                ++renderedFrames_;
+                ++performance_.renderedFrames;
                 // Item::update during afterAnimating can be consumed by the current
                 // sync. Request the NEXT frame after presentation, on the GUI thread.
                 if (running_ && playing_ && visible_ && quick->isExposed())
@@ -356,11 +355,11 @@ bool AppController::updatePresentationVisibility(bool forceForeground, bool noti
     if (changed && notify) emit stateChanged();
     return changed;
 }
-void AppController::applyRendererSettings() {
+void AppController::applyRendererSettings(bool remeasure) {
     rendererSettingsPending_ = false;
     if (!renderer_) return;
     const auto s = settings_.values();
-    const bool measure = renderer_->configure(s);
+    const bool measure = renderer_->configure(s) || remeasure;
     const danmaku::Options o{s["speed"].toDouble(), s["fixedSeconds"].toDouble(), renderer_->trackHeight(),
                             s["maxTracks"].toInt(), s["maxActive"].toInt(), s["overlap"].toBool()};
     const QStringList engineKeys{"speed", "fixedSeconds", "maxTracks", "maxActive", "overlap"};
@@ -413,66 +412,45 @@ void AppController::loadFile(const QString& input) {
     if (path.isEmpty())
         return;
     unloadDanmaku();
-    const auto generation = ++loadGeneration_;
     loading_ = true;
     progress_ = 0;
     error_.clear();
     status_ = QStringLiteral("读取并索引 XML…");
     danmaku_.error_.clear(); danmaku_.status_ = status_;
     emit stateChanged();
-    pendingLoad_ = std::make_shared<XmlResult>();
-    loader_ = std::jthread([this, path, generation, pending = pendingLoad_](std::stop_token token) {
-        *pending = readDanmakuXml(path, token, [this, generation](int progress) {
-            QMetaObject::invokeMethod(
-                this,
-                [this, generation, progress] {
-                    if (generation == loadGeneration_) {
-                        progress_ = progress;
-                        emit stateChanged();
-                    }
-                },
-                Qt::QueuedConnection);
-        });
-        QMetaObject::invokeMethod(
-            this,
-            [this, path, generation, weak = std::weak_ptr<XmlResult>(pending)] {
-                if (generation != loadGeneration_)
-                    return;
-                const auto pending = weak.lock();
-                if (!pending) return;
-                auto& result = *pending;
-                pendingLoad_.reset();
-                loading_ = false;
-                if (result.cancelled) {
-                    status_ = QStringLiteral("已取消载入");
-                    emit stateChanged();
-                    emit loadCompleted(false);
-                    return;
-                }
-                if (!result.error.isEmpty() || result.items.empty()) {
-                    status_ = QStringLiteral("载入失败");
-                    fail(result.error.isEmpty() ? QStringLiteral("没有可播放的弹幕") : result.error, true);
-                    emit loadCompleted(false);
-                    return;
-                }
-                commitDanmakuItems(std::move(result.items), path);
-                file_ = path;
-                danmaku_.file_ = path;
-                settings_.setValue("lastFile", path);
-                status_ = QStringLiteral("已载入 %1 条弹幕").arg(danmaku_.total());
-                if (result.skipped > 0)
-                    status_ += QStringLiteral("，过滤 %1 条（无效 %2，不支持的模式 %3）")
-                                   .arg(result.skipped).arg(result.invalidRecords).arg(result.unsupportedModes);
-                if (result.sanitizedCharacters > 0)
-                    status_ += QStringLiteral("，修复 %1 个非法控制字符").arg(result.sanitizedCharacters);
-                if (result.defaultedColors > 0)
-                    status_ += QStringLiteral("，%1 条缺失颜色使用白色").arg(result.defaultedColors);
-                logs_.append("INFO", status_);
-                danmaku_.status_ = status_;
-                emit stateChanged();
-                emit loadCompleted(true);
-            },
-            Qt::QueuedConnection);
+    loader_.prepareXml(path, [this, path](XmlResult result) {
+        loading_ = false;
+        if (result.cancelled) {
+            status_ = QStringLiteral("已取消载入");
+            emit stateChanged();
+            emit loadCompleted(false);
+            return;
+        }
+        if (!result.error.isEmpty() || result.items.empty()) {
+            status_ = QStringLiteral("载入失败");
+            fail(result.error.isEmpty() ? QStringLiteral("没有可播放的弹幕") : result.error, true);
+            emit loadCompleted(false);
+            return;
+        }
+        commitDanmakuItems(std::move(result.items), path);
+        file_ = path;
+        danmaku_.file_ = path;
+        settings_.setValue("lastFile", path);
+        status_ = QStringLiteral("已载入 %1 条弹幕").arg(danmaku_.total());
+        if (result.skipped > 0)
+            status_ += QStringLiteral("，过滤 %1 条（无效 %2，不支持的模式 %3）")
+                           .arg(result.skipped).arg(result.invalidRecords).arg(result.unsupportedModes);
+        if (result.sanitizedCharacters > 0)
+            status_ += QStringLiteral("，修复 %1 个非法控制字符").arg(result.sanitizedCharacters);
+        if (result.defaultedColors > 0)
+            status_ += QStringLiteral("，%1 条缺失颜色使用白色").arg(result.defaultedColors);
+        logs_.append("INFO", status_);
+        danmaku_.status_ = status_;
+        emit stateChanged();
+        emit loadCompleted(true);
+    }, [this](int progress) {
+        progress_ = progress;
+        emit stateChanged();
     });
 }
 void AppController::cancelLoad() {
@@ -482,12 +460,7 @@ void AppController::cancelLoad() {
     emit stateChanged();
 }
 void AppController::discardLoad() {
-    ++loadGeneration_;
-    loader_.request_stop();
-    if (loader_.joinable()) loader_.join();
-    loader_ = std::jthread{};
-    // Queued completion callbacks hold only a weak pointer, never the XML payload.
-    pendingLoad_.reset();
+    loader_.cancel();
     loading_ = false;
     progress_ = 0;
 }
@@ -567,17 +540,11 @@ void AppController::setManualMode(bool manual) {
     manual_ = manual;
     emit stateChanged();
 }
-void AppController::commitItems(std::vector<danmaku::Item> items, const QString& title) {
+void AppController::commitItems(danmaku::Dataset items, const QString& title) {
     resetPlayback(true);
-    rawItems_ = items;
-    auto convertedItems = std::move(items);
-    const auto mode = danmax::parseChineseConversion(settings_.values()["chineseConversion"].toString());
-    if (mode != danmax::ChineseConversion::Off) {
-        for (auto& item : convertedItems) {
-            item.text = danmax::convertChinese(item.text, mode);
-        }
-    }
-    engine_.load(std::move(convertedItems));
+    rawItems_ = std::move(items);
+    engine_.loadDataset(rawItems_);
+    applyChineseConversion();
     sourceTitle_ = title;
     loadedDuration_ = duration_ = engine_.items().empty() ? 0 : engine_.items().back().time + 15;
     playbackState_ = Ready;
@@ -588,10 +555,10 @@ void AppController::commitItems(std::vector<danmaku::Item> items, const QString&
 }
 void AppController::commitDanmakuItems(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& metadata) {
     danmaku_.metadata_ = metadata;
-    danmaku_.items_ = items; danmaku_.title_ = title;
+    danmaku_.items_ = danmaku::Dataset::prepare(std::move(items)); danmaku_.title_ = title;
     danmaku_.error_.clear();
-    danmaku_.status_ = QStringLiteral("已载入 %1 条弹幕，可开始播放").arg(items.size());
-    if (coordinator_.owner() != PlaybackCoordinator::Media) commitItems(std::move(items), title);
+    danmaku_.status_ = QStringLiteral("已载入 %1 条弹幕，可开始播放").arg(danmaku_.items_.size());
+    if (coordinator_.owner() != PlaybackCoordinator::Media) commitItems(danmaku_.items_, title);
     emit danmaku_.changed();
 }
 QString AppController::boundSession() const {
@@ -615,25 +582,32 @@ void AppController::presentMedia(std::vector<danmaku::Item> items, const QString
     QScopedValueRollback presenting(presentingMedia_, true);
     QScopedValueRollback commit(automaticCommit_, true);
     QScopedValueRollback source(automaticSource_, true);
-    commitItems(std::move(items), title); start(false); sample.generation = mediaGeneration_; onSample(sample);
+    commitItems(danmaku::Dataset::prepare(std::move(items)), title); start(false); sample.generation = mediaGeneration_; onSample(sample);
 }
 void AppController::clearMediaItems() {
     if (coordinator_.owner() != PlaybackCoordinator::Media) return;
     QScopedValueRollback source(automaticSource_, true); resetPlayback(true);
 }
 void AppController::applyChineseConversion() {
+    conversion_.cancel();
     if (rawItems_.empty()) return;
     const auto mode = danmax::parseChineseConversion(settings_.values()["chineseConversion"].toString());
-    std::vector<std::string> convertedTexts;
-    convertedTexts.reserve(rawItems_.size());
-    for (const auto& item : rawItems_) {
-        convertedTexts.push_back(danmax::convertChinese(item.text, mode));
+    auto present = [this](danmaku::Dataset data) {
+        if (data.empty() || &engine_.items() == &data.items()) return;
+        engine_.useTranslation(std::move(data));
+        if (renderer_) {
+            renderer_->invalidateLayoutCache();
+            applyRendererSettings(true);
+        }
+    };
+    if (mode == danmax::ChineseConversion::Off) {
+        present(rawItems_);
+        return;
     }
-    engine_.updateItemTexts(convertedTexts);
-    if (renderer_) {
-        renderer_->invalidateLayoutCache();
-        applyRendererSettings();
-    }
+    conversion_.start([source = rawItems_, mode](std::stop_token stop, const auto&) {
+        return source.translated([mode](const auto& text) { return danmax::convertChinese(text, mode); },
+                                 [stop] { return stop.stop_requested(); });
+    }, std::move(present));
 }
 void AppController::resetPlayback(bool unloadSource) {
     disconnectCleanup_.stop();
@@ -647,6 +621,7 @@ void AppController::resetPlayback(bool unloadSource) {
     snapshotDirty_ = true;
     if (unloadSource) {
         engine_.unload();
+        conversion_.cancel();
         rawItems_.clear();
         sourceTitle_.clear();
         loadedDuration_ = 0;
@@ -673,9 +648,7 @@ void AppController::resetPlayback(bool unloadSource) {
     sampleTime_.invalidate();
     foregroundTime_.invalidate();
     foreground_ = true;
-    std::vector<double>().swap(frameTimes_);
-    frames_ = 0;
-    engineMs_ = snapshotMs_ = 0;
+    performance_.resetWindow();
     setPlaybackState(engine_.items().empty() ? Empty : Ready);
     updateMetrics();
     emit stateChanged();
@@ -789,7 +762,7 @@ void AppController::onSample(const MediaSample& s) {
     if (!danmaku::TimelinePolicy::fresh(age)) return;
     lastSampleObservedAt_ = s.observedAt;
     sampleAgeAtReceive_ = age;
-    ++mediaSamples_;
+    ++performance_.mediaSamples;
     if (!s.usableTimeline() && s.playback != MediaSample::Playback::Stopped) {
         mediaClock_.freeze(receivedAt);
         if (syncConnected_) position_ = mediaClock_.position();
@@ -817,7 +790,7 @@ void AppController::onSample(const MediaSample& s) {
                          (stopped && playbackState_ != PlayerStopped);
     const bool reset = mediaClock_.synchronize(actual, rate, samplePlaying, s.observedAt, receivedAt, changed);
     if (reset) {
-        ++sampleResets_;
+        ++performance_.sampleResets;
     }
     mediaIdentity_ = identity;
     mediaTitle_ = s.title;
@@ -848,11 +821,7 @@ void AppController::tick() {
     const double elapsed = awaitingInitialExposure_ ? 0 : frameTime_.nsecsElapsed() * 1e-9;
     awaitingInitialExposure_ = false;
     frameTime_.restart();
-    if (elapsed > 0 && elapsed < 5) {
-        frameTimes_.push_back(elapsed * 1000);
-        if (frameTimes_.size() > 3600)
-            frameTimes_.erase(frameTimes_.begin(), frameTimes_.begin() + 600);
-    }
+    performance_.recordInterval(elapsed);
     if (!manual_ && syncConnected_ && sampleTime_.isValid() &&
         sampleTime_.elapsed() * 1e-3 + sampleAgeAtReceive_ > danmaku::TimelinePolicy::maxSampleAge) {
         mediaClock_.freeze(MediaMonitor::monotonicSeconds());
@@ -881,7 +850,7 @@ void AppController::tick() {
     engine_.tick(sourceTime(), motion, playing_,
                  [this](const auto& item) { return renderer_->measure(item); }, renderable,
                  manual_ ? danmaku::Engine::Discontinuity::Detect : danmaku::Engine::Discontinuity::Explicit);
-    engineMs_ += stage.nsecsElapsed() * 1e-6;
+    performance_.engineMs += stage.nsecsElapsed() * 1e-6;
     stage.restart();
     if (renderable && (playing_ || visibilityChanged || snapshotDirty_)) {
         if (danmakuVisible_) {
@@ -891,7 +860,7 @@ void AppController::tick() {
         }
         snapshotDirty_ = false;
     } else if (!renderable) snapshotDirty_ = true;
-    snapshotMs_ += stage.nsecsElapsed() * 1e-6;
+    performance_.snapshotMs += stage.nsecsElapsed() * 1e-6;
     if (manual_ && !demo_ && playing_) {
         if (engine_.finished()) {
             playing_ = false;
@@ -903,7 +872,7 @@ void AppController::tick() {
             emit stateChanged();
         }
     }
-    ++frames_;
+    ++performance_.frames;
 }
 void AppController::updateMetrics() {
     metrics_ = MediaMonitor::processMetrics();
@@ -912,24 +881,10 @@ void AppController::updateMetrics() {
     metrics_["dropped"] = static_cast<qulonglong>(engine_.dropped());
     metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
     metrics_["suppressedWhileHidden"] = static_cast<qulonglong>(engine_.suppressedWhileHidden());
-    const double interval = metricsTime_.nsecsElapsed() * 1e-9;
-    metricsTime_.restart();
-    metrics_["updatesPerSecond"] = interval > 0 ? frames_ / interval : 0;
-    metrics_["presentedPerSecond"] = interval > 0 ? (renderedFrames_ - lastMetricsRenderedFrames_) / interval : 0;
-    lastMetricsRenderedFrames_ = renderedFrames_;
-    metrics_["presentedFrames"] = static_cast<qulonglong>(renderedFrames_);
-    metrics_["animationCallbacks"] = static_cast<qulonglong>(animationCallbacks_);
-    metrics_["mediaSamples"] = static_cast<qulonglong>(mediaSamples_);
-    metrics_["sampleResets"] = static_cast<qulonglong>(sampleResets_);
     metrics_["danmakuPosition"] = danmakuPosition();
     metrics_["mediaGeneration"] = static_cast<qulonglong>(mediaGeneration_);
     metrics_["playbackState"] = static_cast<int>(playbackState_);
-    metrics_["frameTicks"] = static_cast<qulonglong>(frameTicks_);
-    metrics_["maintenanceTicks"] = static_cast<qulonglong>(maintenanceTicks_);
-    metrics_["engineMeanMs"] = frames_ ? engineMs_ / frames_ : 0;
-    metrics_["snapshotMeanMs"] = frames_ ? snapshotMs_ / frames_ : 0;
-    engineMs_ = snapshotMs_ = 0;
-    frames_ = 0;
+    performance_.collect(metrics_);
     if (renderer_) {
         metrics_["cacheEntries"] = renderer_->cacheEntries();
         metrics_["cacheHits"] = static_cast<qulonglong>(renderer_->cacheHits());
@@ -943,12 +898,6 @@ void AppController::updateMetrics() {
         metrics_["textureBudgetBytes"] = renderer_->textureBudgetBytes();
         metrics_["textureDemandBytes"] = renderer_->textureDemandBytes();
         metrics_["textureFallbackReasons"] = renderer_->textureFallbackReasons();
-    }
-    auto sorted = frameTimes_;
-    std::sort(sorted.begin(), sorted.end());
-    if (!sorted.empty()) {
-        metrics_["p95Ms"] = sorted[static_cast<std::size_t>((sorted.size() - 1) * 0.95)];
-        metrics_["p99Ms"] = sorted[static_cast<std::size_t>((sorted.size() - 1) * 0.99)];
     }
     if (overlay_) {
         metrics_["width"] = overlay_->width();
@@ -975,16 +924,11 @@ void AppController::beginDemo(int count) {
                                                                   : 1),
                          QStringLiteral("弹幕测试 %1 · Fluent / Qt Quick").arg(i).toUtf8().toStdString(),
                          0xffffff});
-    rawItems_ = items;
-    danmaku_.items_ = items; danmaku_.title_ = QStringLiteral("弹幕预览");
-    auto convertedItems = std::move(items);
-    const auto mode = danmax::parseChineseConversion(settings_.values()["chineseConversion"].toString());
-    if (mode != danmax::ChineseConversion::Off) {
-        for (auto& item : convertedItems) {
-            item.text = danmax::convertChinese(item.text, mode);
-        }
-    }
-    engine_.load(std::move(convertedItems));
+    rawItems_ = danmaku::Dataset::prepare(std::move(items));
+    danmaku_.items_ = rawItems_;
+    danmaku_.title_ = QStringLiteral("弹幕预览");
+    engine_.loadDataset(rawItems_);
+    applyChineseConversion();
     loadedDuration_ = duration_ = 30;
     position_ = 0;
     demo_ = true;

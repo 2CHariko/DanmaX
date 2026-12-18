@@ -49,7 +49,7 @@ void DanmakuSession::togglePause() { if (running()) app_->togglePause(); }
 void DanmakuSession::seek(double position) { if (running()) app_->seek(position); }
 void DanmakuSession::configure(const QStringList& servers) { library_.setServers(servers); }
 void DanmakuSession::cancelXml() {
-    ++request_; loader_.request_stop(); if (loader_.joinable()) loader_.join(); preparing_ = false;
+    ++request_; loader_.cancel(); preparing_ = false;
 }
 void DanmakuSession::cancelPreparation() { cancelXml(); library_.cancel(); emit stateChanged(); }
 void DanmakuSession::deactivate() {
@@ -65,18 +65,15 @@ void DanmakuSession::prepareXml(const QString& input, bool opening) {
     cancelXml(); library_.cancel(); error_.clear(); preparing_ = true;
     const auto request = request_, task = task_, owner = app_->coordinator_.generation();
     emit stateChanged();
-    loader_ = std::jthread([this, path, opening, request, task, owner](std::stop_token stop) {
-        auto result = std::make_shared<XmlResult>(readDanmakuXml(path, stop));
-        QMetaObject::invokeMethod(this, [this, path, opening, request, task, owner, result] {
-            if (request != request_ || task != task_ || owner != app_->coordinator_.generation()) return;
-            preparing_ = false;
-            if (result->cancelled) { emit stateChanged(); return; }
-            if (!result->error.isEmpty() || result->items.empty()) {
-                error_ = result->error.isEmpty() ? QStringLiteral("XML 没有可播放的弹幕") : result->error;
-                emit sourceFailed(error_); emit stateChanged(); return;
-            }
-            accept(std::move(result->items), path, {}, path, opening);
-        }, Qt::QueuedConnection);
+    loader_.prepareXml(path, [this, path, opening, request, task, owner](XmlResult result) {
+        if (request != request_ || task != task_ || owner != app_->coordinator_.generation()) return;
+        preparing_ = false;
+        if (result.cancelled) { emit stateChanged(); return; }
+        if (!result.error.isEmpty() || result.items.empty()) {
+            error_ = result.error.isEmpty() ? QStringLiteral("XML 没有可播放的弹幕") : result.error;
+            emit sourceFailed(error_); emit stateChanged(); return;
+        }
+        accept(std::move(result.items), path, {}, path, opening);
     });
 }
 void DanmakuSession::accept(std::vector<danmaku::Item> items, const QString& title, const QVariantMap& metadata, const QString& file, bool opening) {
@@ -87,7 +84,7 @@ void DanmakuSession::accept(std::vector<danmaku::Item> items, const QString& tit
     if (opening) app_->handoff(PlaybackCoordinator::Danmaku);
     else cancelPreparation();
     productActive_ = manual_ = true; ++task_;
-    items_ = std::move(items); metadata_ = metadata; title_ = title; file_ = file; error_.clear();
+    items_ = danmaku::Dataset::prepare(std::move(items)); metadata_ = metadata; title_ = title; file_ = file; error_.clear();
     app_->file_ = file;
     app_->commitItems(items_, title_); app_->start(true);
     if (paused) app_->togglePause();
