@@ -9,7 +9,7 @@ $violations = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File 
         if ($line -match '^\s*#\s*include\s*[<"]([^>"]+)') {
             $header = $Matches[1].Replace('\','/')
             $denied = switch -Regex ($name) {
-                '^core/' { $header -cnotmatch '^(core/|[a-z][a-z0-9_]*$)' -or $header -match '^(Q[A-Z]|windows\.h)' }
+                '^core/' { $header -cnotmatch '^(core/|[a-z][a-z0-9_]*$)' -or $header -cmatch '^(Q[A-Z]|windows\.h)' }
                 '^renderer/' { $header -match '^(application|infrastructure|platform|app)/' }
                 '^(infrastructure|platform)/' { $header -match '^(application|renderer|app)/' }
                 '^application/(?!AppController)' { $header -match '^(application/AppController\.h|renderer/|QQuick|QQml)' }

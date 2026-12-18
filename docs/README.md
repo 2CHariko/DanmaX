@@ -97,7 +97,7 @@ docs/
 |---|---|---|
 | [DanmaX 文档撰写规范](engineering/documentation-style.md) | [规范] | Microsoft 简体中文技术文档结构、语言风格、术语表与目录索引维护规则 |
 | [Git 提交规范与 Hook 指南](engineering/git-commit-convention.md) | [规范] | Conventional Commits 简体中文提交格式、`type`/`scope` 字典与本地 `commit-msg` Hook 启用 |
-| [PowerShell 开发与构建脚本手册](engineering/scripts-manual.md) | [指南] | `scripts/` 全部 40 个脚本的参数说明、端到端工作流与常见排错 |
+| [PowerShell 开发与构建脚本手册](engineering/scripts-manual.md) | [指南] | `scripts/` 脚本的参数说明、端到端工作流与常见排错 |
 
 ### 2.6 打包、分发与开源合规（`docs/release/`）
 

@@ -45,7 +45,18 @@
 └── out/                            # 未入库：build、run、packages、validation
 ```
 
-构建目标分为 `danmaku_core`（纯 C++20 静态库）、`danmaku_runtime`（Qt/平台服务）与 `danmaku_app`（QML 与场景图渲染）。
+根项目使用下列构建目标。平台后端和窗口适配各自编译，现有应用及多数测试继续链接 `danmaku_runtime`。
+
+| 目标 | 职责 |
+|---|---|
+| `danmaku_core` | 纯 C++20 引擎、弹幕数据集和时钟 |
+| `danmaku_renderer` | Qt Quick 场景图、文字布局和纹理缓存 |
+| `danmaku_infrastructure` | 文件、在线服务、元数据、配置和日志 |
+| `danmaku_playback_windows` | 播放器预设、进程身份、媒体采样和协议后端 |
+| `danmaku_windowing_windows` | 窗口、输入、原生选择器、视频视口和观看布局 |
+| `danmaku_application` | 会话、播放模型、定位事务、匹配和弹幕来源 |
+| `danmaku_runtime` | 主控制器、资源及上述模块的装配 |
+| `danmaku_app` | 主程序和 QML 模块 |
 
 ## 3. 分层模块与数据流
 
@@ -71,9 +82,14 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
   - `danmaku::Engine`（`DanmakuEngine.h/.cpp`）：统一封装排序索引、投放游标、物理防重叠轨道调度（根据渲染层回传的真实文本宽高、速度与行距分配，不依赖固定 `0.8` 系数提前释放；滚动弹幕允许末行向上取整并局部裁剪，固定弹幕保持完整锚定）、跳转/换片重置以及 `reconfigure()` 热更新重排。
   - `PlaybackClock` / `MediaClock` / `MediaSession`（`PlaybackClock.h/.cpp`、`MediaClock.h`、`MediaSession.h`）：单调时钟步进、媒体位置外推与播放状态切换语义，保证暂停冻结与跳转重置。
 
+`Dataset::prepare` 过滤和排序条目。会话与引擎共享不可变原文。转换后的数据集沿用原始索引，切换时重新测量活跃弹幕。视频时间加偏移仍为负时，界面显示零，投放游标保留零秒弹幕。独立任务忽略视频偏移。
+
 ### 3.2 应用层与基础设施（`src/application` & `src/infrastructure`）
 
 - **播放中心与互斥任务**：`NowPlayingModel` 按 `MediaSession` 与 `DanmakuSession` 的当前所有者投影状态与控制能力；`PlaybackCoordinator` 负责双任务互斥交接，`AppController` 持有唯一弹幕引擎、帧驱动与覆盖层。详见 [双任务工作流](dual-workflows.md) 与 [播放中心](now-playing.md)。
+- 两个会话通过 `StandalonePlayback` 和 `MediaPlaybackHost` 使用播放能力。播放模型通过构造参数获得会话、任务协调器、媒体监视器、定位控制器和打开服务。模型通过信号请求交接或结束任务。
+- `MediaConnection` 检查会话、连接代次和采样时间。连接超时与帧时钟超时分别处理，统计计时器不再负责判定连接失效。
+- 每个 XML 入口各自持有 `SourcePreparationService`。每个队列最多运行一个任务。换源时请求协作取消，清除待执行工作并撤销旧结果的提交资格。仅在销毁时等待工作结束。繁简转换通过独立队列处理。
 - **视频打开与后端契约**：`VideoOpenService` 通过 `IExternalPlayerAdapter` 与 `ExternalPlayerRegistry` 接入 PotPlayer x64、VLC 3.x x64（及开发版内置 libVLC）；`MediaPlaybackBackend` 统一采样、控制与生命周期能力。详见 [外部播放器预设与契约](../playback/external-players.md)。
 - **定位事务**：视频定位与历史续播统一经由唯一 `SeekController` 编排，严格区分 `Rejected`、`Submitted` 与 `Unknown` 状态。详见 [公共定位事务](seek-transactions.md)。
 - **标题解析与自动匹配**：`HybridMediaTitleParser` 结合规则与静态链接的 `Anitomy`（锁定于 `toolchain/anitomy.lock.json`，输入上限 1024 字符、候选上限 16 条）解析标题；`PlaybackRecovery` 在视频就绪后协调匹配期间暂停与结果恢复；`MediaAssociationStore` 原子维护 `media/media-associations.json`（上限 512 条、512 KiB）。
