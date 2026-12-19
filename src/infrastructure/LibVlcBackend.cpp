@@ -96,8 +96,11 @@ public:
         launch = QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded);
         try {
             api.load();
+            // Bound local-file read-ahead. A deeper queue reproduced H.264 buffer
+            // failures on stop after pause/seek with the pinned VLC 3 runtime.
             const char* args[]{"--ignore-config", "--no-media-library", "--no-metadata-network-access", "--no-lua",
-                "--no-video-title-show", "--no-osd", "--no-plugins-cache", "--avcodec-hw=any", "--vout=direct3d11", "--verbose=1"};
+                "--no-video-title-show", "--no-osd", "--no-plugins-cache", "--avcodec-hw=any", "--file-caching=100",
+                "--vout=direct3d11", "--verbose=1"};
             instance = api.libvlc_new(int(std::size(args)), args);
             if (!instance) throw std::runtime_error("初始化内置播放器失败");
             api.libvlc_log_set(instance, log, this);

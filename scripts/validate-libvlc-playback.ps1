@@ -59,8 +59,11 @@ Invoke-ProjectEnvironment {
     $process.WaitForExit()
     [IO.File]::WriteAllText((Join-Path $report 'stdout.txt'), $stdout.Result)
     [IO.File]::WriteAllText((Join-Path $report 'stderr.txt'), $stderr.Result)
-    @{exitCode=$process.ExitCode; exitedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json |
+    # FFmpeg can report decoder errors during shutdown even when the player exits successfully.
+    $decodeErrors = [regex]::Matches($stderr.Result, '(?im)^.*(?:\b(?:thread_)?get_buffer\(\) failed|decode_slice_header error|\[h264[^\]]*\]\s+no frame!).*$')
+    @{exitCode=$process.ExitCode; decodeErrorLines=$decodeErrors.Count; exitedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json |
         Set-Content -LiteralPath (Join-Path $report 'exit.json') -Encoding utf8
+    if ($decodeErrors.Count -gt 0) { throw "Decoder errors detected. Inspect $report/stderr.txt" }
     $result = Get-Content -LiteralPath (Join-Path $report 'result.json') -Raw | ConvertFrom-Json
     # The fullscreen driver deliberately pauses for four seconds every five
     # minutes, in addition to the initial contract checks covered by the margin.

@@ -90,6 +90,7 @@ private slots:
         backend.select(opened.sessionId, 1);
         auto latest = [&] { return samples.isEmpty() ? MediaSample{} : qvariant_cast<MediaSample>(samples.last()[0]); };
         QTRY_VERIFY_WITH_TIMEOUT(latest().usableTimeline() && latest().position > .2, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.metrics().value("displayedPictures").toInt() > 0, 5000);
         QCOMPARE(latest().evidence, MediaSample::Evidence::Verified);
         QCOMPARE(latest().seekPrecision, MediaSample::SeekPrecision::Unspecified);
         backend.requestPlayback(latest(), false, 3);
@@ -100,7 +101,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!done.isEmpty(), 10000); QVERIFY2(done.last()[1].toBool(), qPrintable(done.last()[2].toString()));
         auto stale = latest(); ++stale.sessionToken; backend.requestPlayback(stale, true, 5);
         QTRY_COMPARE(controls.size(), 2); QVERIFY(!controls.last()[1].toBool());
+        const int pausedPictures = backend.metrics().value("displayedPictures").toInt();
         backend.requestPlayback(latest(), true, 6); QTRY_COMPARE(controls.size(), 3); QTRY_VERIFY(latest().playing);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.metrics().value("displayedPictures").toInt() > pausedPictures, 5000);
         const auto old = opened.sessionId;
         backend.closeOwned(old); QTRY_COMPARE_WITH_TIMEOUT(releases.size(), 1, 10000); QVERIFY(!backend.busy());
         const auto reopened = backend.open({}, file); QVERIFY(reopened.error.isEmpty()); QVERIFY(reopened.sessionId != old);
