@@ -28,6 +28,18 @@ void OverlayCoordinator::detach() {
     mainWindow_ = toolbarWindow_ = overlay_ = nullptr;
 }
 
+void OverlayCoordinator::releaseSurfaces() {
+    if (!overlay_ && !toolbarWindow_) return;
+    // Windows destroys owned HWNDs with their owner, even if hidden. Let Qt
+    // release each surface first, without creating one for an unused window.
+    const auto toolbar = toolbarWindow_;
+    const auto overlay = overlay_;
+    detach();
+    viewport_.setOverlay(nullptr);
+    if (toolbar && toolbar->handle()) toolbar->destroy();
+    if (overlay && overlay->handle()) overlay->destroy();
+}
+
 void OverlayCoordinator::attach(QWindow* overlay, QWindow* toolbar, QWindow* main) {
     if (overlay_ || mainWindow_ || toolbarWindow_) detach();
     overlay_ = overlay;

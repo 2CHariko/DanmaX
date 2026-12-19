@@ -21,6 +21,7 @@ public:
                        WindowLayerController::Positioner positioner, QObject* parent);
     void attach(QWindow* overlay, QWindow* toolbar, QWindow* main);
     void detach();
+    void releaseSurfaces();
     void setGeometry(bool embedded, int screenIndex, bool onTop);
     bool synchronize(const State& state, bool forceForeground);
     void reset(bool onTop);

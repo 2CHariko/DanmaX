@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QSignalSpy>
 #include <QWindow>
+#include <QPlatformSurfaceEvent>
 #include <QQuickWindow>
 #include <QFile>
 #include <QJsonArray>
@@ -21,6 +22,34 @@
 class OverlayToolbarTests : public QObject {
     Q_OBJECT
 private slots:
+    void closeReleasesOwnedSurfacesInOrder() {
+        struct Recorder : QObject {
+            QList<QObject*> released;
+            bool eventFilter(QObject* object, QEvent* event) override {
+                if (event->type() == QEvent::PlatformSurface &&
+                    static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType() ==
+                        QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed)
+                    released.append(object);
+                return false;
+            }
+        } recorder;
+        QTemporaryDir dir;
+        AppController controller(dir.path(), nullptr, {}, dir.path());
+        QWindow panel, overlay, toolbar;
+        DanmakuItem renderer;
+        controller.attach(&renderer, &overlay, &toolbar, &panel);
+        overlay.setTransientParent(&panel);
+        toolbar.setTransientParent(&overlay);
+        panel.create();
+        overlay.create();
+        toolbar.create();
+        overlay.installEventFilter(&recorder);
+        toolbar.installEventFilter(&recorder);
+        QVERIFY(controller.requestClose());
+        QVERIFY(controller.requestClose());
+        QCOMPARE(recorder.released, (QList<QObject*>{&toolbar, &overlay}));
+        QVERIFY(!toolbar.handle() && !overlay.handle() && panel.handle());
+    }
     void reportWithoutAttachedWindow() {
         QTemporaryDir dir;
         AppController app(dir.path(), nullptr, {}, dir.path());

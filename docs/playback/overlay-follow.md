@@ -7,6 +7,7 @@
 - **子类化挂接**：`VideoViewportController` 在 GUI 线程对本次自有主窗与视频 HWND 调用 Windows SDK `SetWindowSubclass`，先执行 `DefSubclassProc` 保留 Qt / QWindowKit 的消息处理链，再在 `WM_WINDOWPOSCHANGED` 与 `WM_EXITSIZEMOVE` 时同步弹幕覆盖窗。
 - **单一几何写入者**：以实际视频窗口 `GetWindowRect` 为基准：矩形未变直接跳过；发生变化时更新覆盖窗逻辑几何并做有界校验，仍有像素差时最多执行一次 `SetWindowPos`（使用 `SWP_NOACTIVATE` / `SWP_NOZORDER` / `SWP_NOOWNERZORDER`），纯移动不重写尺寸。当原生跟随已接管时，Qt 兜底逻辑不再重复写入，防止逻辑与物理舍入差导致循环重绘。
 - **生命周期安全**：仅在内置视口有效且页面可见时挂接；页面隐藏、任务交接、表面销毁或控制器析构时立即撤销挂接，回调中严格检查对象存活与代次，销毁路径禁止调用可能重建表面的 `winId()`。
+- **应用退出**。等待内置播放器释放视频资源。主窗接受关闭前，断开帧回调和原生跟随，依次调用 Qt 的 `destroy()` 释放已创建的工具栏和覆盖层表面。Qt 对象仍由原所有者管理。重复关闭或未创建表面的场景不调用 `winId()`。
 - **诊断统计**：报告新增 `videoOverlayFollow` 字段（挂接状态、原生事件数、修正数、失败数、重入循环次数、同步前后最大像素差与当前差），仅维护固定计数器，不分配样本数组。
 
 ## 2. 回归与实机验证记录

@@ -147,7 +147,10 @@ bool AppController::requestClose() {
         playback_.presentation().setWatching(false);
         playback_.nowPlaying().endPlayback(); stop(); playback_.monitor().cancelManagedOpen();
     }
-    return !playback_.monitor().embeddedBusy();
+    if (playback_.monitor().embeddedBusy()) return false;
+    frames_.attach(nullptr);
+    windows_.releaseSurfaces();
+    return true;
 }
 QString AppController::localPath(const QString& path) {
     const QUrl url(path);

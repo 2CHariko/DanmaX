@@ -104,7 +104,12 @@ void UiWorkflowTests::realEmbeddedFullscreenDraftAndMenus() {
         QCOMPARE(viewport->followMetrics().value("failures").toULongLong(), 0);
         QCOMPARE(viewport->followMetrics().value("maxAfterEventPx").toInt(), 0);
         qInfo().noquote() << QJsonDocument(QJsonObject::fromVariantMap(viewport->followMetrics())).toJson(QJsonDocument::Compact);
-        backend.requestClose(); QTRY_VERIFY_WITH_TIMEOUT(backend.requestClose(), 10000);
+        window->close();
+        QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 10000);
+        QVERIFY(!viewport->active());
+        QVERIFY(!overlay->isVisible());
+        QVERIFY(!overlay->handle());
+        QVERIFY(backend.requestClose());
         QCOMPARE(warnings.size(), 0);
 #endif
     }
