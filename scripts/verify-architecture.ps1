@@ -16,9 +16,14 @@ $violations = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File 
                 '^platform/windows/(WindowQueries|WindowLayerController|PlaybackPresentationController)\.' {
                     $header -eq 'platform/windows/MediaMonitor.h'
                 }
-                '^renderer/' { $header -match '^(application|infrastructure|platform|app)/' }
-                '^(infrastructure|platform)/' { $header -match '^(application|renderer|app)/' }
-                '^application/(?!AppController)' { $header -match '^(application/AppController\.h|renderer/|QQuick|QQml)' }
+                '^renderer/' { $header -match '^(application|infrastructure|platform|presentation|app)/' }
+                '^(infrastructure|platform)/' { $header -match '^(application|renderer|presentation|app)/' }
+                '^application/(?!AppController)' { $header -match '^(application/AppController\.h|presentation/|renderer/|QQuick|QQml)' }
+                '^presentation/' { $header -match '^(application/AppController\.h|app/)' }
+                '^application/AppController\.' { $header -match '^(QQuickWindow|QSaveFile|QJsonDocument|QNetwork)' }
+                '^(application/DanmakuLibrary|infrastructure/AnimeMetadataService)\.' {
+                    $header -match '^QNetwork(AccessManager|Request|Reply)'
+                }
             }
             if ($denied -contains $true) { "$name($lineNumber) 禁止依赖 $header" }
         }

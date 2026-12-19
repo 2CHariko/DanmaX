@@ -85,9 +85,12 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 
 `Dataset::prepare` 过滤和排序条目。会话与引擎共享不可变原文。转换后的数据集沿用原始索引，切换时重新测量活跃弹幕。视频时间加偏移仍为负时，界面显示零，投放游标保留零秒弹幕。独立任务忽略视频偏移。
 
-### 3.2 应用层与基础设施（`src/application` & `src/infrastructure`）
+### 3.2 应用层、运行时装配与基础设施
 
-- `AnimeMetadataService` 管理请求、订阅和界面状态。网络响应和缓存命中都交给 `AnimeMetadataParser` 解析。该解析器不访问网络、磁盘或界面。
+- `AnimeMetadataService` 管理业务查询、订阅范围和界面状态。`MetadataRequestScheduler` 按资源合并请求，协调缓存有效期、刷新、超时和失败冷却。取消某个范围的订阅时，其他订阅仍可接收结果。网络响应和缓存命中都交给 `AnimeMetadataParser` 解析。该解析器不访问网络、磁盘或界面。
+- `DanmakuLibrary` 校验搜索、剧集和弹幕结果。业务校验失败时可请求切换服务器。`DanmakuRequestScheduler` 按配置顺序访问服务器，负责超时、取消、进度和 64 MiB 响应限制。替换操作后，旧请求失去提交结果的资格。
+- `src/presentation` 负责运行时装配。`PlaybackRuntime` 管理播放器后端、媒体会话、视频视口、定位控制器与播放中心的生命周期。`OverlayFrameDriver` 绑定帧驱动并过滤旧窗口回调。`RuntimeDiagnostics` 采集指标并写入诊断报告。上述组件均不依赖 `AppController`。
+- `src/platform/windows/OverlayCoordinator` 协调覆盖层与工具栏的可见性、窗口层级和几何位置。`AppController` 保留 QML 入口，连接任务、设置和运行时组件。
 - `MetadataEnvelope` 统一版本 1 缓存的字段、文件名和有效性校验。磁盘操作、容量控制与清理仍由 `MetadataCache` 串行执行。
 - **播放中心与互斥任务**：`NowPlayingModel` 按 `MediaSession` 与 `DanmakuSession` 的当前所有者投影状态与控制能力；`PlaybackCoordinator` 负责双任务互斥交接，`AppController` 持有唯一弹幕引擎、帧驱动与覆盖层。详见 [双任务工作流](dual-workflows.md) 与 [播放中心](now-playing.md)。
 - 两个会话通过 `StandalonePlayback` 和 `MediaPlaybackHost` 使用播放能力。播放模型通过构造参数获得会话、任务协调器、媒体监视器、定位控制器和打开服务。模型通过信号请求交接或结束任务。
