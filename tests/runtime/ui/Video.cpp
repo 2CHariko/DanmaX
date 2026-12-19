@@ -373,7 +373,11 @@ void UiWorkflowTests::videoDropWorkflow() {
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()); QVERIFY(window);
         window->show(); QVERIFY(QTest::qWaitForWindowExposed(window)); QTest::qWait(80);
-        auto* drop = window->findChild<QQuickItem*>("videoDropArea"); QVERIFY(drop); QVERIFY(drop->isEnabled());
+        // A cursor left over a navigation button by a previous test opens a tooltip.
+        // Keep it on the empty title bar so this test exercises the unobstructed drop target.
+        QTest::mouseMove(window, QPoint(window->width() / 2, 16));
+        auto* drop = window->findChild<QQuickItem*>("videoDropArea"); QVERIFY(drop);
+        QTRY_VERIFY(drop->isEnabled());
         auto* feedback = window->findChild<QQuickItem*>("videoDropOverlay"); QVERIFY(feedback);
         auto* home = window->findChild<QObject*>("homePage"); QVERIFY(home);
         QVERIFY(!home->findChild<QObject*>("openVideoButton"));
@@ -414,7 +418,11 @@ void UiWorkflowTests::videoDropWorkflow() {
         for (const auto& theme : {QString("light"), QString("dark")}) {
             settings->setValue("theme", theme); QTest::qWait(180);
             if (!evidence.isEmpty()) QVERIFY(window->grabWindow().save(evidence + "/home-" + theme + ".png"));
-            enter(QPoint(20, 120)); QTest::qWait(200);
+            // Wait for transient overlays to close after changing the theme before sending a drag.
+            QTRY_VERIFY(drop->isEnabled());
+            enter(QPoint(20, 120));
+            QVERIFY(feedback->property("dragActive").toBool());
+            QTest::qWait(200);
             if (!evidence.isEmpty()) QVERIFY(window->grabWindow().save(evidence + "/drag-" + theme + ".png"));
             if (feedback->property("blurSupported").toBool()) {
                 auto* snapshot = window->findChild<QObject*>("videoDropSnapshot"); QVERIFY(snapshot);
@@ -430,8 +438,11 @@ void UiWorkflowTests::videoDropWorkflow() {
                 QCOMPARE(window->grabWindow().copy(strip), frozen.copy(strip));
                 heading->setProperty("text", original);
             }
-            window->resize(1080, 760); QTest::qWait(80);
-            QVERIFY(feedback->property("dragActive").toBool()); QCOMPARE(drop->size(), window->size());
+            QVERIFY(feedback->property("dragActive").toBool());
+            window->resize(1080, 760);
+            QTest::qWait(80);
+            QTRY_COMPARE(drop->size(), QSizeF(window->size()));
+            QVERIFY(feedback->property("dragActive").toBool());
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!feedback->property("dragActive").toBool());
             QTRY_VERIFY(!feedback->property("blurLoaded").toBool()); leave();
