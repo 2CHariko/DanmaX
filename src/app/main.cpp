@@ -1,3 +1,4 @@
+#include "platform/windows/WindowQueries.h"
 
 #include "application/AppController.h"
 #include "platform/windows/WindowBackdropController.h"
@@ -281,7 +282,7 @@ int main(int argc, char* argv[]) {
                 controller.setProperty("validationPlayingSamples", *playingSamples);
                 controller.setProperty("validationChecks", *checks);
                 if (*elapsed % 10 == 0 || *elapsed >= seconds) controller.writeReport(parser.value("report"));
-                if (parser.isSet("capture") && *elapsed % 10 == 0 && MediaMonitor::windowOrOwnerForeground(mainWindow->winId())) {
+                if (parser.isSet("capture") && *elapsed % 10 == 0 && WindowQueries::windowOrOwnerForeground(mainWindow->winId())) {
                     mainWindow->screen()->grabWindow(0, mainWindow->x(), mainWindow->y(), mainWindow->width(), mainWindow->height()).save(parser.value("capture"));
                 }
                 if (*elapsed >= seconds) { timer->stop(); mainWindow->close(); }

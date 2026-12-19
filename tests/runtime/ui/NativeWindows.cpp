@@ -1,3 +1,4 @@
+#include "platform/windows/WindowQueries.h"
 #include "../UiWorkflowTests.h"
 
 void UiWorkflowTests::nativeTopmostMaintenance() {
@@ -416,7 +417,7 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
         QVERIFY(dialog.handle);
         SetForegroundWindow(dialog.handle);
         QTRY_VERIFY(GetForegroundWindow() == dialog.handle);
-        QVERIFY(MediaMonitor::windowOrOwnerForeground(panel->winId()));
+        QVERIFY(WindowQueries::windowOrOwnerForeground(panel->winId()));
         QTest::qWait(100);
         QVERIFY(backend.overlayVisible());
         QVERIFY(toolbar->isVisible());
@@ -440,7 +441,7 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
         SetForegroundWindow(nested.handle);
         QTRY_VERIFY(GetForegroundWindow() == nested.handle);
         QTest::qWait(1100);
-        QVERIFY(MediaMonitor::windowOrOwnerForeground(panel->winId()));
+        QVERIFY(WindowQueries::windowOrOwnerForeground(panel->winId()));
         QVERIFY(above(nested.handle, dialog.handle));
         QVERIFY(above(dialog.handle, reinterpret_cast<HWND>(toolbar->winId())));
         QVERIFY(above(dialog.handle, owner));

@@ -1,3 +1,4 @@
+#include "platform/windows/WindowQueries.h"
 #include "core/TimelinePolicy.h"
 #include "application/AppController.h"
 #include "infrastructure/XmlLoader.h"
@@ -30,9 +31,9 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
       seek_(&monitor_, this),
       media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this, seek_, &videoOpen_, &players_, &monitor_),
       nowPlaying_(media_, danmaku_, coordinator_, monitor_, seek_, videoOpen_, this),
-      foregroundQuery_(foregroundQuery ? std::move(foregroundQuery) : ForegroundQuery(MediaMonitor::targetForeground)),
+      foregroundQuery_(foregroundQuery ? std::move(foregroundQuery) : ForegroundQuery(WindowQueries::targetForeground)),
       mainForegroundQuery_(mainForegroundQuery ? std::move(mainForegroundQuery) : MainForegroundQuery([](QWindow* window) {
-          return window && window->handle() && MediaMonitor::windowOrOwnerForeground(window->winId());
+          return window && window->handle() && WindowQueries::windowOrOwnerForeground(window->winId());
       })), toolbarPointer_(this, std::move(cursorQuery)), windowLayers_(this, std::move(positioner)) {
     connect(&logs_, &LogModel::writeFailed, this, [this](const QString& message) {
         error_ = message;
@@ -838,7 +839,7 @@ void AppController::tick() {
     ++performance_.frames;
 }
 void AppController::updateMetrics() {
-    metrics_ = MediaMonitor::processMetrics();
+    metrics_ = WindowQueries::processMetrics();
     metrics_["embeddedPlayback"] = monitor_.embeddedMetrics();
     metrics_["active"] = static_cast<int>(engine_.activeCount());
     metrics_["dropped"] = static_cast<qulonglong>(engine_.dropped());
@@ -927,7 +928,7 @@ void AppController::writeReport(const QString& path) {
         "p95/p99 are GUI tick intervals; presentedPerSecond counts overlay frameSwapped, not optical FPS; CPU normalized across logical processors";
     if (overlay_) {
         metrics_["refreshRate"] = overlay_->screen()->refreshRate();
-        metrics_.insert(MediaMonitor::windowMetrics(overlay_->winId()));
+        metrics_.insert(WindowQueries::windowMetrics(overlay_->winId()));
     }
     QSaveFile file(path);
     if (file.open(QIODevice::WriteOnly)) {
@@ -985,8 +986,8 @@ void AppController::showMatchingWindow(QObject* object, int width, int height) {
     if (!window || closingApplication_ || embeddedVideo() || !media_.active() || !media_.recovery()->active()) return;
     const auto task = media_.taskId();
     const auto session = media_.boundSession();
-    const bool activate = MediaMonitor::playerWindowForeground(session);
-    const auto name = MediaMonitor::playerScreenName(session);
+    const bool activate = WindowQueries::playerWindowForeground(session);
+    const auto name = WindowQueries::playerScreenName(session);
     auto* screen = mainWindow_ && mainWindow_->screen() ? mainWindow_->screen() : qGuiApp->primaryScreen();
     for (auto* candidate : qGuiApp->screens()) if (candidate->name() == name) { screen = candidate; break; }
     if (screen) {
@@ -997,7 +998,7 @@ void AppController::showMatchingWindow(QObject* object, int width, int height) {
         window->setPosition(area.center() - QPoint(size.width() / 2, size.height() / 2));
     }
     windowLayers_.attachMatching(window, [this, task, session](quintptr foreground) {
-        return media_.active() && media_.taskId() == task && MediaMonitor::windowMatchesSession(foreground, session);
+        return media_.active() && media_.taskId() == task && WindowQueries::windowMatchesSession(foreground, session);
     });
     windowLayers_.showMatching(window, activate);
     updatePresentationVisibility(true);

@@ -1,3 +1,4 @@
+#include "platform/windows/WindowQueries.h"
 #include "application/AppController.h"
 #include "infrastructure/SettingsStore.h"
 #include "infrastructure/XmlLoader.h"
@@ -32,7 +33,7 @@ int main(int argc, char** argv) {
     if (argc == 4 && QString::fromLocal8Bit(argv[1]) == "--window-match") {
         bool ok=false;
         const auto handle=QString::fromLocal8Bit(argv[2]).toULongLong(&ok);
-        const bool matched=ok && MediaMonitor::windowMatchesSession(static_cast<quintptr>(handle),QString::fromLocal8Bit(argv[3]));
+        const bool matched=ok && WindowQueries::windowMatchesSession(static_cast<quintptr>(handle),QString::fromLocal8Bit(argv[3]));
         std::cout << (matched ? "matched" : "not matched") << '\n';
         return matched ? 0 : 1;
     }
@@ -55,20 +56,20 @@ int main(int argc, char** argv) {
             value.vt = VT_LPWSTR;
             value.pwszVal = appId;
             check(SUCCEEDED(properties->SetValue(PKEY_AppUserModel_ID, value)), "Set hosted window AUMID");
-            check(!MediaMonitor::windowMatchesSession(reinterpret_cast<quintptr>(window),
+            check(!WindowQueries::windowMatchesSession(reinterpret_cast<quintptr>(window),
                                                      "Test.Player_family!Player"),
                   "AUMID alone cannot claim an application-owned player");
-            check(!MediaMonitor::windowMatchesSession(reinterpret_cast<quintptr>(window),
+            check(!WindowQueries::windowMatchesSession(reinterpret_cast<quintptr>(window),
                                                       "Other.Player_family!Player"),
                   "Reject another hosted application");
-            check(!MediaMonitor::windowMatchesSession(reinterpret_cast<quintptr>(window), "runtime_tests.exe"),
+            check(!WindowQueries::windowMatchesSession(reinterpret_cast<quintptr>(window), "runtime_tests.exe"),
                   "Executable basename alone cannot claim an application-owned player");
             properties->Release();
         } else
             check(false, "Access window property store");
         if (window)
             DestroyWindow(window);
-        check(!MediaMonitor::windowMatchesSession(0, "Test.Player_family!Player"), "Reject missing window");
+        check(!WindowQueries::windowMatchesSession(0, "Test.Player_family!Player"), "Reject missing window");
     }
     auto write = [&](const QString& name, const QByteArray& bytes) {
         QFile f(dir.filePath(name));

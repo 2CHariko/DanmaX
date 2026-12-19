@@ -150,10 +150,11 @@ if(DANMAKU_BUILD_APP)
         src/infrastructure/VlcProtocol.cpp src/infrastructure/VlcProtocol.h
         src/platform/windows/MediaMonitor.cpp src/platform/windows/MediaMonitor.h
         src/platform/windows/PotPlayerBackend.cpp src/platform/windows/PotPlayerBackend.h)
-    target_link_libraries(danmaku_playback_windows PUBLIC danmaku_infrastructure PRIVATE windowsapp psapi shell32 ole32 version iphlpapi ws2_32 comctl32 uuid)
+    target_link_libraries(danmaku_playback_windows PUBLIC danmaku_infrastructure PRIVATE windowsapp shell32 ole32 version iphlpapi ws2_32 comctl32 uuid)
     danmaku_compile_options(danmaku_playback_windows)
 
     add_library(danmaku_windowing_windows STATIC
+        src/platform/windows/WindowQueries.cpp src/platform/windows/WindowQueries.h
         src/platform/windows/WindowBackdropController.cpp src/platform/windows/WindowBackdropController.h
         src/platform/windows/SystemUiPreferences.cpp src/platform/windows/SystemUiPreferences.h
         src/platform/windows/ToolbarInputFilter.cpp src/platform/windows/ToolbarInputFilter.h
@@ -162,7 +163,7 @@ if(DANMAKU_BUILD_APP)
         src/platform/windows/RecoveryXmlPicker.cpp src/platform/windows/RecoveryXmlPicker.h
         src/platform/windows/VideoViewportController.cpp src/platform/windows/VideoViewportController.h
         src/platform/windows/PlaybackPresentationController.cpp src/platform/windows/PlaybackPresentationController.h)
-    target_link_libraries(danmaku_windowing_windows PUBLIC danmaku_playback_windows Qt6::Quick PRIVATE dwmapi comctl32 shell32 ole32 uuid)
+    target_link_libraries(danmaku_windowing_windows PUBLIC danmaku_playback_windows Qt6::Quick PRIVATE psapi dwmapi comctl32 shell32 ole32 uuid)
     danmaku_compile_options(danmaku_windowing_windows)
 
     add_library(danmaku_application STATIC

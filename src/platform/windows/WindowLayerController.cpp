@@ -1,5 +1,5 @@
 #include "platform/windows/WindowLayerController.h"
-#include "platform/windows/MediaMonitor.h"
+#include "platform/windows/WindowQueries.h"
 #include <QGuiApplication>
 #include <QPlatformSurfaceEvent>
 #include <QScopedValueRollback>
@@ -425,7 +425,7 @@ void WindowLayerController::reconcileMatching(quintptr foreground, quintptr lowe
     if (!id) return;
     const bool shown = matching_->isVisible() && matching_->windowState() != Qt::WindowMinimized;
     const bool player = shown && matchingPlayer_ && matchingPlayer_(foreground);
-    const bool relevant = shown && (player || MediaMonitor::windowOrOwnerForeground(id));
+    const bool relevant = shown && (player || WindowQueries::windowOrOwnerForeground(id));
     const bool top = onTop_ && relevant;
     bool success = true;
     const auto move = [&](quintptr target, HWND after) { success = position(target, insertion(after)) && success; };

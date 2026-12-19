@@ -1,5 +1,5 @@
 #include "platform/windows/PlaybackPresentationController.h"
-#include "platform/windows/MediaMonitor.h"
+#include "platform/windows/WindowQueries.h"
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QCursor>
@@ -12,7 +12,7 @@
 
 PlaybackPresentationController::PlaybackPresentationController(QObject* parent, int idleMs, ForegroundQuery foreground, std::function<QPoint()> pointer)
     : QObject(parent), foreground_(foreground ? std::move(foreground) : ForegroundQuery([](QWindow* w) {
-        return w && w->handle() && MediaMonitor::windowOrOwnerForeground(w->winId());
+        return w && w->handle() && WindowQueries::windowOrOwnerForeground(w->winId());
     })), pointerQuery_(pointer ? std::move(pointer) : std::function<QPoint()>([] { return QCursor::pos(); })), idleMs_(idleMs) {
     qGuiApp->installEventFilter(this);
     timer_.setInterval(50);
@@ -95,7 +95,7 @@ bool PlaybackPresentationController::popupOpen() const {
     }
     if (main_ && main_->handle()) {
         const auto fg = GetAncestor(GetForegroundWindow(), GA_ROOT);
-        if (MediaMonitor::windowOrOwnerForeground(main_->winId()) && fg != reinterpret_cast<HWND>(main_->winId())
+        if (WindowQueries::windowOrOwnerForeground(main_->winId()) && fg != reinterpret_cast<HWND>(main_->winId())
             && (!controls_ || fg != reinterpret_cast<HWND>(controls_->winId()))) return true;
     }
     return false;
