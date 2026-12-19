@@ -442,12 +442,18 @@ private slots:
     }
     void onlineUniqueAndAliasConfirmation() {
         QTemporaryDir directory; Server server; server.alias = true;
+        bool prematureChoice = false;
         AutomaticDanmaku automatic(directory.path(), directory.path(), nullptr, 10);
         auto* library = qobject_cast<DanmakuLibrary*>(automatic.library());
         automatic.configure(true, {server.base()});
         QSignalSpy ready(&automatic, &AutomaticDanmaku::sourceReady);
+        connect(&automatic, &AutomaticDanmaku::changed, &automatic, [&] {
+            if (automatic.needsChoice() && library->episodes().isEmpty()) prematureChoice = true;
+        });
         auto sample = media("Alias - 01"); QTimer heartbeat; keepAlive(heartbeat, automatic, sample);
         QTRY_VERIFY(automatic.needsChoice()); QCOMPARE(ready.count(), 0);
+        QVERIFY(!prematureChoice);
+        QCOMPARE(server.count("/bangumi/"), 1);
         library->selectAnime("42"); QTRY_COMPARE(ready.count(), 1);
         auto result = automatic.takeReadyResult(); QVERIFY(result);
         QCOMPARE(result->metadata.value("episodeId").toString(), QString("42001"));

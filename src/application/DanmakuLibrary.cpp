@@ -160,7 +160,7 @@ void DanmakuLibrary::searchAnime(const QString& keyword) {
             requests_->cancel();
             animes_ = std::move(output.list); busy_ = false;
             status_ = QStringLiteral("请选择番剧"); statusHint_ = true; progress_ = -1;
-            emit changed();
+            // Publish a choice only when no automatic detail request will follow.
             if (!requestedEpisode().isEmpty()) {
                 QString match;
                 int count = 0;
@@ -170,10 +170,13 @@ void DanmakuLibrary::searchAnime(const QString& keyword) {
                         match = item.value("id").toString(); ++count;
                     }
                 }
-                if (count == 1) selectAnime(match);
-                else if (count == 0 && animes_.size() == 1)
+                if (count == 1) { selectAnime(match); return; }
+                if (count == 0 && animes_.size() == 1) {
                     selectAnimeChecked(animes_.first().toMap().value("id").toString(), true);
+                    return;
+                }
             }
+            emit changed();
         });
     }); });
 }
