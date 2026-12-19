@@ -33,6 +33,28 @@ pwsh -NoProfile -File scripts/validate-libvlc-playback.ps1 -Video '<本地视频
 - `timeline.json` 汇总缺失采样、播放错误、窗口或会话变化和出帧异常。相邻完整区间的两端均在同一会话播放而显示帧数未变时，记录区间结束秒数。全屏验证还要求连接和窗口标识不变。采样不能排除短时卡顿，工作集也不代表未释放的堆分配。
 - `exit.json` 区分 VLC 原始缩略图失败、应用恢复成功及恢复失败。出现原始错误且未记录恢复，或应用调用失败时，实播验证失败。系统任务栏预览外观仍需实机查看。
 
+### 1.1 测量系统输出端的音画时间差
+
+使用已声明的 MSVC、Windows SDK 和项目内已有的 `.tools/av-fixture/ffmpeg.exe`。采样仅用于开发验证，FFmpeg 与探针均不进入播放器分发包。脚本不会下载依赖。请在安静的音频环境运行，停止其他声音，保持系统音量与静音设置不变。样本含周期短音，Windows 可能显示捕获边框。
+
+```powershell
+./scripts/prepare-av-fixtures.ps1
+foreach ($case in 'delay.mp4','h264.mp4','hevc.mp4','vp9.webm','av1.mp4') {
+    $run = 'av-' + $case.Split('.')[0] + '-' + (Get-Date -Format yyyyMMdd-HHmmss)
+    ./scripts/validate-libvlc-playback.ps1 -Video "out/validation/av-fixtures/$case" -Seconds 120 -AvMarkers -NoBuild -RunName $run
+}
+```
+
+已有样本时使用 `-ProbeOnly` 重新编译探针，或用 `-Cases` 选择尚未生成的样本。生成器使用 1280 × 720、30 fps、48 kHz 单声道。每个奇数秒出现持续 9 帧的绿色标记和 100 毫秒的 1200 Hz 短音。`delay.mp4` 的短音故意晚 200 毫秒，先用它检查测量方向。
+
+探针从首次报告取得本次进程和视频窗口标识。通过 Windows Graphics Capture 读取该宿主窗口视频区域中心的颜色，使用 WASAPI 回环检测默认多媒体输出的短音。回环可能包含其他程序的声音。探针只写入时间与采样跨度，不写入原始音频或捕获帧。实播验证脚本仍按原有逻辑另存合成截图。
+
+- `markers.csv` 保存视频和音频标记。两者按性能计数器时间对齐，单位为毫秒。
+- `pairs.csv` 保存互相唯一且相距不足 500 毫秒的标记。隐藏视频页、定位或暂停可能留下未配对标记，报告须同时核对数量。少于 3 对时测量失败。
+- `av-sync.json` 中正值表示声音晚于画面，负值表示声音早于画面。P95 使用绝对差。可以用 `./scripts/measure-av-markers.ps1 -Report <报告目录>` 重算。
+
+时间差取首次检测到色块的帧和首次检测到短音的音频包，精度受帧周期与音频包长度限制。此方法不能测量扬声器、蓝牙设备或显示面板的物理延迟，也不能排除配对范围以外的异常。脚本检查数据是否可用，不自动判定主观同步质量。
+
 ## 2. 架构与窗口规则
 
 `LibVlcBackend` 先将打开或关闭操作加入工作线程队列，再发出活动状态通知。这样，即使订阅方在打开通知中同步取消，关闭操作也会排在对应的打开操作之后。新会话会清空上一会话的统计值，已进入关闭流程的会话不再发布打开错误。

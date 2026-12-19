@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string] $Video,
       [ValidateRange(60,7200)][int] $Seconds = 1800,
       [ValidatePattern('^[a-zA-Z0-9-]+$')][string] $RunName = (Get-Date -Format 'yyyyMMdd-HHmmss'),
-      [switch] $NoBuild, [switch] $Opaque, [switch] $Fullscreen, [ValidateRange(1,3)][double] $Scale = 1,
+      [switch] $NoBuild, [switch] $Opaque, [switch] $Fullscreen, [switch] $AvMarkers, [ValidateRange(1,3)][double] $Scale = 1,
       [ValidateSet('system','light','dark')][string] $Theme = 'system')
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/deployment.ps1"
@@ -13,6 +13,11 @@ Invoke-ProjectEnvironment {
     if ($videoFile.PSIsContainer) { throw 'Video must be a local file.' }
     $preset = 'windows-libvlc-release'
     $tools = Initialize-Toolchain
+    if ($AvMarkers) {
+        $probeExe = Get-ProjectPath 'out/validation/av-fixtures/probe.exe'
+        if (!(Test-Path -LiteralPath $probeExe)) { throw 'Compile AvMarkerProbe first.' }
+        $probe = $null
+    }
     $build = Get-ProjectPath "out/build/$preset"
     if (-not $NoBuild) { & "$PSScriptRoot/build.ps1" -Preset $preset }
     $cacheText = Get-Content -LiteralPath (Join-Path $build 'CMakeCache.txt') -Raw
@@ -80,6 +85,9 @@ Invoke-ProjectEnvironment {
         $lastWrite = $write
         if ($sample.validationElapsedSeconds -le $lastSecond) { continue }
         $lastSecond = $sample.validationElapsedSeconds
+        if ($AvMarkers -and !$probe -and !$exited -and [long]$sample.videoHandle) {
+            $probe = Start-Process -FilePath $probeExe -ArgumentList @($process.Id,$sample.videoHandle) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $report 'markers.csv') -RedirectStandardError (Join-Path $report 'markers.err')
+        }
         [pscustomobject]@{
             seconds=$lastSecond; observedUtc=[DateTime]::UtcNow.ToString('o')
             position=$sample.videoPosition; playing=$sample.videoPlaying
@@ -91,8 +99,9 @@ Invoke-ProjectEnvironment {
     } until ($exited)
     [IO.File]::WriteAllText((Join-Path $report 'stdout.txt'), $stdout.Result)
     [IO.File]::WriteAllText((Join-Path $report 'stderr.txt'), $stderr.Result)
+    if ($AvMarkers -and $probe) { $probe.WaitForExit() }
     # FFmpeg can report decoder errors during shutdown even when the player exits successfully.
-    $decodeErrors = [regex]::Matches($stderr.Result, '(?im)^.*(?:\b(?:thread_)?get_buffer\(\) failed|decode_slice_header error|\[h264[^\]]*\]\s+no frame!).*$')
+    $decodeErrors = [regex]::Matches($stderr.Result, '(?im)^.*(?:\b(?:thread_)?get_buffer\(\) failed|decode_slice_header error|\[(?:h264|hevc|av1|vp9)[^\]]*\]\s+(?:no frame!|Failed to allocate space for current frame|Get current frame error)).*$')
     # Read after process exit to include native window teardown. Normal VLC
     # WinProc WM_DESTROY messages do not indicate external Qt surface loss.
     $appLog = [IO.File]::ReadAllText((Join-Path $report 'app.log'))
@@ -107,6 +116,14 @@ Invoke-ProjectEnvironment {
     if (!(Test-Path -LiteralPath $timeline)) { throw "No playback samples recorded. Inspect $report/app.log" }
     $summary = Measure-PlaybackTimeline -Samples @(Import-Csv -LiteralPath $timeline) -Seconds $Seconds
     $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $report 'timeline.json') -Encoding utf8
+    $result = Get-Content -LiteralPath (Join-Path $report 'result.json') -Raw | ConvertFrom-Json
+    if ($AvMarkers) {
+        Write-Host "Pictures displayed=$($result.embeddedPlayback.displayedPictures) lost=$($result.embeddedPlayback.lostPictures)"
+        if (!$probe -or $probe.ExitCode -ne 0 -or $result.embeddedPlayback.playedAudioBuffers -le 0) {
+            throw "Audio/video measurement failed. Inspect $report/markers.err"
+        }
+        & "$PSScriptRoot/measure-av-markers.ps1" -Report $report | Out-Host
+    }
     if ($summary.sampleGaps.Count -or $summary.errorSamples.Count -or $summary.unchangedFrameIntervals.Count -or
         ($Fullscreen -and $summary.identityChanges.Count)) {
         throw "Playback timeline check failed. Inspect $report/timeline.json"
@@ -116,7 +133,6 @@ Invoke-ProjectEnvironment {
     }
     if ($decodeErrors.Count -gt 0) { throw "Decoder errors detected. Inspect $report/stderr.txt" }
     if ($externalDestroy -or $alphaMismatch) { throw "Window lifecycle or alpha warnings detected. Inspect $report/app.log" }
-    $result = Get-Content -LiteralPath (Join-Path $report 'result.json') -Raw | ConvertFrom-Json
     # The fullscreen driver deliberately pauses for four seconds every five
     # minutes, in addition to the initial contract checks covered by the margin.
     $pauseAllowance = 20
