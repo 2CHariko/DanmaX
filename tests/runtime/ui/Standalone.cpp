@@ -35,6 +35,14 @@ void UiWorkflowTests::standaloneMenusControlsAndTaskDialogs() {
         QVariant formatted;
         QVERIFY(QMetaObject::invokeMethod(bar, "time", Q_RETURN_ARG(QVariant, formatted), Q_ARG(QVariant, 3661)));
         QCOMPARE(formatted.toString(), QString("1:01:01"));
+        // A late replacement result must not navigate back to the player.
+        auto* replacement = window->findChild<QObject*>("playbackXmlPicker");
+        QVERIFY(replacement);
+        QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
+        QVERIFY(replacement->setProperty("selectedFile", QUrl::fromLocalFile(xml)));
+        QVERIFY(QMetaObject::invokeMethod(replacement, "accepted"));
+        QCOMPARE(window->property("selectedPage").toInt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 1)));
         for (const int width : {800, 1080, 1600}) {
             window->resize(width, 760); QTest::qWait(40);
             auto* toggle = find(bar, "nowPlayingToggle"); QVERIFY(toggle);

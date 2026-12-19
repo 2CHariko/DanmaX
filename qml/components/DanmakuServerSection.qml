@@ -34,154 +34,23 @@ SettingsSection {
             addServerButton.forceActiveFocus()
         }
     }
-    ListModel { id: serverModel }
-    QtObject {
+    readonly property var serverModel: serverEditor.model
+    DanmakuServerEditor {
         id: serverEditor
-        property bool committing: false
-        property string initialSnapshot: ""
-        property int revision: 0
-
-        function currentEncoded() {
-            const list = []
-            for (let i = 0; i < serverModel.count; ++i)
-                list.push(serverModel.get(i).address.trim())
-            return JSON.stringify(list)
-        }
-
-        readonly property bool isDirty: {
-            revision
-            return currentEncoded() !== initialSnapshot
-        }
-
-        function reload() {
-            initialSnapshot = JSON.stringify(page.values.danmakuServers)
-            serverModel.clear()
-            for (const address of page.values.danmakuServers)
-                serverModel.append({address: address, saved: address, issue: ""})
-            revision++
-        }
-
-        function syncLiveInputs() {
-            for (let i = 0; i < serverRows.count; ++i) {
-                const row = serverRows.itemAt(i)
-                if (row && row.input && i < serverModel.count) {
-                    const text = row.input.text
-                    if (serverModel.get(i).address !== text)
-                        serverModel.setProperty(i, "address", text)
-                }
-            }
-        }
-        function canonicalAddress(raw) {
-            let s = raw.trim().toLowerCase()
-            while (s.endsWith("/")) s = s.slice(0, -1)
-            return s
-        }
-
-        function validateAddress(raw) {
-            const trimmed = raw.trim()
-            if (!trimmed.length)
-                return I18n.settings.serverEmptyIssue
-            if (trimmed.length > 4096)
-                return I18n.settings.serverSaveIssue
-            const lower = trimmed.toLowerCase()
-            if (!lower.startsWith("http://") && !lower.startsWith("https://"))
-                return I18n.settings.serverInvalidProtocolIssue
-            if (trimmed.includes("?") || trimmed.includes("#") || trimmed.includes(" ") || trimmed.includes("@"))
-                return I18n.settings.serverInvalidHostIssue
-            const afterScheme = trimmed.substring(trimmed.indexOf("://") + 3)
-            const slashPos = afterScheme.indexOf("/")
-            const hostPort = (slashPos >= 0 ? afterScheme.substring(0, slashPos) : afterScheme).trim()
-            if (!hostPort.length)
-                return I18n.settings.serverInvalidHostIssue
-            return ""
-        }
-
-        function save() {
-            syncLiveInputs()
-            const seen = []
-            let firstFailedIndex = -1
-
-            for (let i = 0; i < serverModel.count; ++i) {
-                const text = serverModel.get(i).address.trim()
-                const err = validateAddress(text)
-                if (err.length > 0) {
-                    serverModel.setProperty(i, "issue", err)
-                    if (firstFailedIndex < 0) firstFailedIndex = i
-                    continue
-                }
-                const canon = canonicalAddress(text)
-                if (seen.indexOf(canon) >= 0) {
-                    serverModel.setProperty(i, "issue", I18n.settings.serverDuplicateIssue)
-                    if (firstFailedIndex < 0) firstFailedIndex = i
-                    continue
-                }
-                seen.push(canon)
-                serverModel.setProperty(i, "issue", "")
-            }
-
-            if (firstFailedIndex >= 0) {
-                if (serverRows.itemAt(firstFailedIndex))
-                    serverRows.itemAt(firstFailedIndex).input.forceActiveFocus()
-                return false
-            }
-
-            const addresses = []
-            for (let i = 0; i < serverModel.count; ++i) {
-                const addr = serverModel.get(i).address.trim()
-                if (addr.length) addresses.push(addr)
-            }
-            committing = true
-            const ok = page.backend.settings.setDanmakuServers(addresses)
-            committing = false
-            if (!ok) {
-                for (let i = 0; i < serverModel.count; ++i)
-                    serverModel.setProperty(i, "issue", I18n.settings.serverSaveIssue)
-                return false
-            }
-            initialSnapshot = JSON.stringify(page.values.danmakuServers)
-            reload()
-            return true
-        }
-        function edit(index, text) {
-            if (index < 0 || index >= serverModel.count) return
-            serverModel.setProperty(index, "address", text)
-            if (!text.trim().length) {
-                serverModel.setProperty(index, "issue", I18n.settings.serverEmptyIssue)
-            } else {
-                serverModel.setProperty(index, "issue", "")
-            }
-            revision++
-        }
-
-        function move(index, destination) {
-            syncLiveInputs()
-            serverModel.move(index, destination, 1)
-            revision++
-        }
-
-        function remove(index) {
-            if (index < 0 || index >= serverModel.count) return
-            syncLiveInputs()
-            const next = Math.min(index, serverModel.count - 2)
-            serverModel.remove(index)
-            revision++
-            if (next >= 0 && serverRows.itemAt(next)) serverRows.itemAt(next).input.forceActiveFocus()
+        settings: page.backend.settings
+        onFocusRequested: index => {
+            const row = index >= 0 ? serverRows.itemAt(index) : null
+            if (row) row.input.forceActiveFocus()
             else addServerButton.forceActiveFocus()
         }
-
-        function add() {
-            syncLiveInputs()
-            serverModel.append({address: "", saved: "", issue: ""})
-            revision++
-            Qt.callLater(() => {
-                if (serverRows.count > 0 && serverRows.itemAt(serverModel.count - 1)) {
-                    serverRows.itemAt(serverModel.count - 1).input.forceActiveFocus()
-                }
-            })
+        onSyncRequested: {
+            for (let i = 0; i < serverRows.count; ++i) {
+                const row = serverRows.itemAt(i)
+                if (row && row.input && i < page.serverModel.count && page.serverModel.get(i).address !== row.input.text)
+                    page.serverModel.setProperty(i, "address", row.input.text)
+            }
         }
     }
-    Component.onCompleted: serverEditor.reload()
-    Connections { target: page.backend.settings; function onChanged() { serverEditor.reload() } }
     Connections {
         target: page
         function onVisibleChanged() {

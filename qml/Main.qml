@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import QWindowKit 1.0
 import "components"
 import "pages"
@@ -238,8 +237,8 @@ ApplicationWindow {
                         id: playerPage
                         objectName: "playerPage"
                         backend: root.backend
-                        onOpenVideo: playbackVideoPicker.open()
-                        onOpenStandalone: { standaloneXmlPicker.context = root.backend.nowPlaying.contextId; standaloneXmlPicker.open() }
+                        onOpenVideo: pickers.openVideo()
+                        onOpenStandalone: pickers.openStandalone()
                     }
                     LogsPage {
                         backend: root.backend
@@ -270,12 +269,9 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             backend: root.backend
-            onOpenVideo: playbackVideoPicker.open()
-            onOpenStandalone: { standaloneXmlPicker.context = root.backend.nowPlaying.contextId; standaloneXmlPicker.open() }
-            onReplaceXml: {
-                const target = root.backend.nowPlaying.sourceSession
-                if (target.canSelectSource) { playbackXmlPicker.workflow = target; playbackXmlPicker.task = target.taskId; playbackXmlPicker.open() }
-            }
+            onOpenVideo: pickers.openVideo()
+            onOpenStandalone: pickers.openStandalone()
+            onReplaceXml: pickers.replaceXml()
             onShowSources: cachedDanmakuDialog.choose()
             onShowSettings: root.navigate(3)
             onShowPlaying: root.navigate(1)
@@ -304,7 +300,7 @@ ApplicationWindow {
         enabled: root.visible && root.visibility !== Window.Minimized
             && !root.Overlay.overlay.children.some(item => item.visible)
             && !(matchingWindow.item && matchingWindow.item.visible)
-            && !missingPlayerDialog.visible
+            && !pickers.choosingPlayer
     }
 
     Window {
@@ -354,45 +350,10 @@ ApplicationWindow {
     }
     DanmakuSearchDialog { backend: root.backend.standalone; onOpenSettings: root.navigate(3) }
     CachedDanmakuDialog { id: cachedDanmakuDialog; player: root.backend.nowPlaying }
-    FileDialog {
-        id: standaloneXmlPicker
-        objectName: "standaloneXmlPicker"
-        property double context: -1
-        title: I18n.nowPlaying.openStandalone
-        fileMode: FileDialog.OpenFile
-        nameFilters: [I18n.common.xmlFileFilter]
-        onAccepted: if (context === root.backend.nowPlaying.contextId) root.backend.nowPlaying.openStandalone(selectedFile)
-    }
-    FileDialog {
-        id: playbackVideoPicker
-        title: I18n.videoOpen.chooseVideoTitle
-        nameFilters: [I18n.common.videoFileFilter]
-        onAccepted: root.backend.media.openVideo(selectedFile)
-    }
-    FileDialog {
-        id: playbackXmlPicker
-        property double task: -1
-        property QtObject workflow: null
-        title: root.backend.nowPlaying.count > 0 ? I18n.nowPlaying.replaceXml : I18n.nowPlaying.loadXml
-        nameFilters: [I18n.common.xmlFileFilter]
-        onAccepted: {
-            if (workflow && workflow === root.backend.nowPlaying.sourceSession && task === workflow.taskId && workflow.canSelectSource)
-                root.backend.nowPlaying.replaceDanmaku(selectedFile)
-            root.navigate(1)
-        }
-    }
-    FileDialog {
-        id: missingPlayerDialog
-        objectName: "missingPlayerDialog"
-        title: I18n.joinName(I18n.videoOpen.choosePlayerPrefix, root.backend.videoOpen.playerName, I18n.videoOpen.choosePlayerSuffix)
-        fileMode: FileDialog.OpenFile
-        nameFilters: [root.backend.videoOpen.executableFilter]
-        onAccepted: root.backend.videoOpen.choosePlayer(selectedFile)
-        onRejected: root.backend.videoOpen.cancel()
-    }
-    Connections {
-        target: root.backend.videoOpen
-        function onPlayerRequired() { missingPlayerDialog.open() }
+    PlaybackFileDialogs {
+        id: pickers
+        backend: root.backend
+        onPlayerPageRequested: root.navigate(1)
     }
     OverlayWindow { id: overlay; backend: root.backend; visible: root.backend.overlayVisible }
     ToolbarWindow { id: toolbarWindow; backend: root.backend; overlayWindow: overlay }

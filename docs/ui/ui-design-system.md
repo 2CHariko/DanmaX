@@ -33,10 +33,16 @@
 
 ## 5. 原生系统文件对话框与 Fluent SVG 图标资产
 
+`PlaybackFileDialogs.qml` 管理主窗口的视频、独立 XML、替换 XML 和播放器程序选择。独立 XML 绑定播放上下文，替换 XML 绑定来源会话与任务编号。请求失效时关闭选择器，迟到的结果不能替换弹幕或触发导航。
+
 - **Windows 原生文件选择器**：本地文件与目录的打开/保存必须使用系统原生对话框，**严禁设置 `DontUseNativeDialog` 或在原生创建失败时回退 Qt 绘制的非原生对话框**。绑定任务的对话框在任务失效、换片或所属匹配窗关闭时立即作废请求并请求关窗，迟到结果一律拒绝；无法满足窗口归属或关闭契约时使用 Windows SDK 原生适配并在失败时报告错误。
 - **官方 Fluent System Icons SVG**：严禁在 QML 中使用 Canvas 或几何拼凑手绘功能图标。应用图标与标题栏按钮统一采用微软官方 Fluent System Icons SVG（集中管理于 `resources/fluent/`，通过 `resources/fluent/manifest.json` 锁定来源提交与 SHA-256，由 `scripts/verify-fluent-assets.ps1` 校验，`scripts/prepare-fluent-assets.ps1 -Offline` 离线重建深色改色稿）。通过 `Ui.icon(name)` 与 `FluentIcon` 按 `逻辑尺寸 × DPR` 栅格化调用；`QtSvg` 必须随包锁定与部署（静态方案显式包含 `QSvgPlugin` 与 `QSvgIconPlugin`）。品牌 Logo、番剧封面与 Qt 官方控件内部图形不强制转 SVG。
 
 ## 6. 首页搜索、异步占位与快捷交互组件
+
+- `AnimeDetailDialog` 分帧准备剧集模型，`AnimeEpisodeSection` 展示分页和选集按钮。选集与翻页操作通过信号传回弹窗。
+- `DanmakuServerEditor` 管理服务器草稿、排序、校验与保存。`DanmakuServerSection` 负责输入框同步、焦点与弹窗交互。
+- `ToolbarActions` 管理快捷操作与按钮按压状态。`DanmakuToolbar` 控制自动收起、固定状态，以及定位与透明度弹窗的互斥。
 
 - **首页顶部搜索与番剧详情**：使用官方 `SearchField`（512 字符上限、`Ctrl+F` 聚焦、回车/按钮触发手动搜索、最多 20 条相关性结果）。详情弹窗先打开再异步请求并保留 `CachedCoverImage` 与 `LoadingPlaceholder`（延迟 150 ms 显示共享脉冲骨架，遵循 `SystemUiPreferences` 减少动画/高对比度开关）；剧集每组最多 100 项，通过单个 `FrameAnimation` 每帧最多追加 8 项（超过 2 ms 让出）。
 - **全局视频拖放反馈**：仅在无弹窗打开时接受单视频拖放，使用 `QtQuick.Effects.MultiEffect` 捕获一次背景（最长边不超过 1600 px、模糊上限 40、深/浅底色遮罩 75%/80%），退出时通过 `Loader` 销毁纹理；软件渲染与高对比度回退纯色。

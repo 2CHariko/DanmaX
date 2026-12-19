@@ -40,13 +40,13 @@ Dialog {
 
     readonly property var sourceEpisodes: (detail && detail.episodes) || []
     property var episodeSnapshot: []
-    readonly property int preparedEpisodeCount: episodeModel.count
+    readonly property int preparedEpisodeCount: preparedModel.count
     readonly property bool preparingEpisodes: episodesAvailable && preparedEpisodeCount < sourceEpisodes.length
     onSourceEpisodesChanged: syncEpisodes()
     onEpisodesAvailableChanged: syncEpisodes()
     function resetEpisodes() {
         episodeSnapshot = []
-        episodeModel.clear()
+        preparedModel.clear()
     }
     function syncEpisodes() {
         if (!opened || !ownerVisible || !episodesAvailable) {
@@ -61,21 +61,21 @@ Dialog {
             same = a.id === b.id && a.sort === b.sort && a.title === b.title && a.airDate === b.airDate
         }
         if (!same) {
-            episodeModel.clear()
+            preparedModel.clear()
             episodeSnapshot = sourceEpisodes
         }
     }
-    ListModel { id: episodeModel }
+    ListModel { id: preparedModel }
     FrameAnimation {
         objectName: "animeEpisodePreparation"
         running: dialogRoot.opened && dialogRoot.ownerVisible
-            && episodeModel.count < dialogRoot.episodeSnapshot.length
+            && preparedModel.count < dialogRoot.episodeSnapshot.length
         onTriggered: {
             // Bound both the work count and its time. Appending preserves already
             // created delegates instead of resetting the Repeater's whole model.
             const start = Date.now()
-            for (let n = 0; n < 8 && episodeModel.count < dialogRoot.episodeSnapshot.length; ++n) {
-                episodeModel.append({ entry: dialogRoot.episodeSnapshot[episodeModel.count] })
+            for (let n = 0; n < 8 && preparedModel.count < dialogRoot.episodeSnapshot.length; ++n) {
+                preparedModel.append({ entry: dialogRoot.episodeSnapshot[preparedModel.count] })
                 if (Date.now() - start >= 2) break
             }
         }
@@ -145,7 +145,6 @@ Dialog {
     Binding { target: dialogRoot.enter; property: "enabled"; value: Ui.motionEnabled }
     Binding { target: dialogRoot.exit; property: "enabled"; value: Ui.motionEnabled }
     ContentReveal { id: headerReveal; target: detailHeader }
-    ContentReveal { id: episodesReveal; target: episodesFlow }
 
     contentItem: ScrollView {
         id: detailScroll
@@ -218,196 +217,22 @@ Dialog {
             }
 
             // 分集选集区
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 8
+            AnimeEpisodeSection {
                 visible: dialogRoot.hasValidDetail
-
-                // 选集标题与话数提示
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Label {
-                        text: I18n.home.episodesSectionTitle
-                        font.pixelSize: Ui.sectionHeaderSize
-                        font.weight: Font.DemiBold
-                        color: Ui.textColor
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    Label {
-                        objectName: "animeEpisodeCount"
-                        text: dialogRoot.episodesAvailable || dialogRoot.episodeTotal > 0
-                            ? I18n.format(I18n.home.episodesCountFormat, dialogRoot.episodeTotal)
-                            : (dialogRoot.loadingEpisodes ? I18n.common.loading : "")
-                        font.pixelSize: Ui.captionSize
-                        color: Ui.secondaryText
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
-
-                    // 紧凑分页控制器（靠右对齐，与标题同行，消除纵向冗余与横向过度拉伸）
-                    RowLayout {
-                        visible: dialogRoot.episodePageCount > 1
-                        spacing: 4
-                        Layout.alignment: Qt.AlignVCenter
-
-                        Button {
-                            id: prevRangeBtn
-                            objectName: "animeEpisodesPrevious"
-                            icon.source: Ui.icon("chevron-left")
-                            icon.width: 16
-                            icon.height: 16
-                            display: AbstractButton.IconOnly
-                            Accessible.name: I18n.home.previousEpisodeRange
-                            ToolTip.visible: hovered
-                            ToolTip.text: Accessible.name
-                            enabled: dialogRoot.episodePage > 0
-                            implicitWidth: implicitHeight
-                            implicitHeight: episodeRangeCombo.implicitHeight
-                            onClicked: dialogRoot.episodePageRequested(dialogRoot.episodePage - 1)
-                        }
-
-                        AppComboBox {
-                            id: episodeRangeCombo
-                            objectName: "animeEpisodeRange"
-                            implicitWidth: Math.round(136 * Ui.textScale)
-                            Accessible.name: I18n.home.episodeRange
-                            model: {
-                                const ranges = []
-                                for (let i = 0; i < dialogRoot.episodePageCount; ++i)
-                                    ranges.push(I18n.format(I18n.home.episodeRangeFormat, i * 100 + 1,
-                                        Math.min((i + 1) * 100, dialogRoot.episodeTotal)))
-                                return ranges
-                            }
-                            currentIndex: dialogRoot.episodePage
-                            onActivated: index => dialogRoot.episodePageRequested(index)
-                        }
-
-                        Button {
-                            id: nextRangeBtn
-                            objectName: "animeEpisodesNext"
-                            icon.source: Ui.icon("chevron-right")
-                            icon.width: 16
-                            icon.height: 16
-                            display: AbstractButton.IconOnly
-                            Accessible.name: I18n.home.nextEpisodeRange
-                            ToolTip.visible: hovered
-                            ToolTip.text: Accessible.name
-                            enabled: dialogRoot.episodePage + 1 < dialogRoot.episodePageCount
-                            implicitWidth: implicitHeight
-                            implicitHeight: episodeRangeCombo.implicitHeight
-                            onClicked: dialogRoot.episodePageRequested(dialogRoot.episodePage + 1)
-                        }
-                    }
-                }
-
-                // Reserve the complete grid height while its controls are prepared.
-                Item {
-                    Layout.fillWidth: true
-                    visible: (dialogRoot.loadingEpisodes && !dialogRoot.episodesAvailable)
-                        || dialogRoot.sourceEpisodes.length > 0
-                    readonly property real cellWidth: Math.round(52 * Ui.textScale)
-                    readonly property real cellHeight: Math.round(36 * Ui.textScale)
-                    readonly property int columns: Math.max(1, Math.floor((width + 8) / (cellWidth + 8)))
-                    implicitHeight: dialogRoot.episodesAvailable && dialogRoot.sourceEpisodes.length > 0
-                        ? Math.ceil(dialogRoot.sourceEpisodes.length / columns) * (cellHeight + 8) - 8
-                        : episodesPlaceholder.implicitHeight
-                    LoadingPlaceholder {
-                        id: episodesPlaceholder
-                        anchors.fill: parent
-                        objectName: "animeEpisodesSkeleton"
-                        appearance: "episodes"
-                        loading: dialogRoot.opened && (dialogRoot.loadingEpisodes || dialogRoot.preparingEpisodes)
-                        hasContent: dialogRoot.preparedEpisodeCount > 0
-                            || (dialogRoot.episodesAvailable && !dialogRoot.preparingEpisodes)
-                        onContentReady: episodesReveal.restart()
-                    }
-                    Flow {
-                        id: episodesFlow
-                        objectName: "animeEpisodesContent"
-                        visible: dialogRoot.episodesAvailable && dialogRoot.preparedEpisodeCount > 0
-                        width: parent.width
-                        spacing: 8
-
-                        Repeater {
-                            model: episodeModel
-                            delegate: Item {
-                                id: episodeDelegate
-                                required property var entry
-                                readonly property var modelData: entry
-                                implicitWidth: epBtn.implicitWidth
-                                implicitHeight: epBtn.implicitHeight
-                                HoverHandler {
-                                    id: episodeHover
-                                    objectName: "animeEpisodeHover" + episodeDelegate.modelData.sort
-                                }
-                                // 悬停提示完整信息（集数 + 详细标题 + 播出时间）
-                                ToolTip.visible: episodeHover.hovered
-                                ToolTip.delay: 200
-                                ToolTip.text: {
-                                    var numStr = I18n.format(I18n.home.episodeNumberFormat, modelData.sort)
-                                    var titleStr = String(modelData.title || "").trim()
-                                    var res = numStr
-                                    if (titleStr.length > 0 && titleStr !== numStr) {
-                                        res += "  " + titleStr
-                                    }
-                                    if (modelData.airDate && modelData.airDate.length > 0) {
-                                        res += "（" + modelData.airDate + "）"
-                                    }
-                                    return res
-                                }
-
-                                Button {
-                                    id: epBtn
-                                    anchors.fill: parent
-                                    readonly property var modelData: episodeDelegate.modelData
-                                    objectName: "animeEpisode" + modelData.sort
-                                    enabled: !dialogRoot.isFutureEpisode(modelData.airDate)
-
-                                    readonly property real sortNum: Number(modelData.sort) || 0
-                                    readonly property string displayNum: {
-                                        if (sortNum <= 0) return String(modelData.sort || "")
-                                        if (Math.floor(sortNum) === sortNum) {
-                                            return sortNum < 10 ? ("0" + sortNum) : String(sortNum)
-                                        }
-                                        return String(sortNum)
-                                    }
-
-                                    text: displayNum
-                                    font.pixelSize: Math.round(13 * Ui.textScale)
-                                    font.weight: Font.DemiBold
-
-                                    // 统一规整方块尺寸，内部居中对齐，彻底根除省略号截断
-                                    implicitWidth: Math.round(52 * Ui.textScale)
-                                    implicitHeight: Math.round(36 * Ui.textScale)
-                                    leftPadding: 4
-                                    rightPadding: 4
-
-                                    Accessible.name: I18n.format(I18n.home.episodeLoadDanmaku, modelData.sort) +
-                                        (modelData.title && modelData.title.length > 0 ? (" · " + modelData.title) : "")
-
-                                    onClicked: dialogRoot.episodeSelected(
-                                        (dialogRoot.detail && dialogRoot.detail.title) || "",
-                                        modelData.title || "",
-                                        Number(modelData.sort)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Label {
-                    visible: dialogRoot.episodesAvailable && !dialogRoot.loadingEpisodes && ((dialogRoot.detail && dialogRoot.detail.episodes) || []).length === 0
-                    text: I18n.home.noEpisodes
-                    color: Ui.secondaryText
-                    font.pixelSize: Ui.captionSize
-                }
+                episodeModel: preparedModel
+                detail: dialogRoot.detail
+                episodesAvailable: dialogRoot.episodesAvailable
+                episodeTotal: dialogRoot.episodeTotal
+                episodePage: dialogRoot.episodePage
+                episodePageCount: dialogRoot.episodePageCount
+                loadingEpisodes: dialogRoot.loadingEpisodes
+                preparingEpisodes: dialogRoot.preparingEpisodes
+                preparedEpisodeCount: dialogRoot.preparedEpisodeCount
+                sourceEpisodes: dialogRoot.sourceEpisodes
+                opened: dialogRoot.opened
+                isFutureEpisode: dialogRoot.isFutureEpisode
+                onEpisodePageRequested: page => dialogRoot.episodePageRequested(page)
+                onEpisodeSelected: (title, episode, number) => dialogRoot.episodeSelected(title, episode, number)
             }
 
             AnimeDetailTags {
