@@ -90,6 +90,13 @@ void UiWorkflowTests::realEmbeddedFullscreenDraftAndMenus() {
         QVERIFY(bar->property("keyboardFocus").toBool());
         auto* toggle = bar->findChild<QQuickItem*>("nowPlayingToggle"); QVERIFY(toggle);
         QVERIFY(toggle->hasFocus());
+        // A transient hover exit after a menu closes must not release keyboard controls.
+        QTest::mouseMove(controls, QPoint(4, 4));
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(controls, &leave);
+        QCoreApplication::processEvents();
+        QVERIFY(bar->property("keyboardFocus").toBool());
+        QVERIFY(bar->property("interacting").toBool());
         if (controls->isActive()) QCOMPARE(controls->activeFocusItem(), toggle);
         else qInfo() << "OS foreground activation was not granted; keyboard focus intent checked, physical focus requires desktop validation.";
         QVERIFY(presentation->handleKey(Qt::Key_Escape)); QTRY_VERIFY(!presentation->fullscreen()); QCOMPARE(bar->window(), window);

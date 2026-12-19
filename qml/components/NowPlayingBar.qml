@@ -34,7 +34,8 @@ Control {
             : Math.floor(seconds / 60) + ":" + rest
     }
     Keys.onPressed: function(event) { keyboardFocus = true; presentation.interact(); event.accepted = false }
-    HoverHandler { onHoveredChanged: if (!hovered) bar.keyboardFocus = false }
+    // Popup and host changes can synthesize hover exits. Only an explicit
+    // pointer interaction or a host change ends keyboard interaction.
     padding: 12
     implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
     palette.window: watchingTheme ? Ui.playbackSurface : Ui.colors.window
