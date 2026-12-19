@@ -1,14 +1,12 @@
 #pragma once
 #include "infrastructure/OnlineDanmakuData.h"
 #include <QObject>
-#include <QNetworkAccessManager>
-#include <QPointer>
-#include <QTimer>
 #include <QThreadPool>
 #include <functional>
 #include <memory>
 #include <stop_token>
 
+class DanmakuRequestScheduler;
 class DanmakuLibrary final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList servers READ servers NOTIFY changed)
@@ -85,9 +83,6 @@ class DanmakuLibrary final : public QObject {
     void begin(const QString& status, bool sourceLoad = false, Operation operation = Operation::Other);
     void fail(const QString& error);
     void startAttempts(std::function<void()> attempt);
-    void nextAttempt(const QString& reason = {});
-    void request(const QString& path, const QString& query,
-                 std::function<void(QByteArray)> completed);
     void work(std::function<Work(std::stop_token)> action, std::function<void(Work)> completed);
     void fetchEpisode(QVariantMap metadata);
     void acceptResult(std::shared_ptr<OnlineDanmakuResult> result);
@@ -98,15 +93,11 @@ class DanmakuLibrary final : public QObject {
     QString searchKeyword_, requestedEpisodeTitle_;
     double requestedEpisodeNumber_{};
     QString directory_, server_, animeId_, episodeId_, status_, error_;
-    QStringList servers_, attemptErrors_;
-    qsizetype attemptIndex_{-1};
+    QStringList servers_;
     QString operationStatus_;
-    std::function<void()> attempt_;
     QVariantList animes_, episodes_, entries_;
-    QNetworkAccessManager network_;
-    QPointer<QNetworkReply> reply_;
-    QTimer deadline_;
-    int timeoutMs_, progress_{-1};
+    DanmakuRequestScheduler* requests_;
+    int progress_{-1};
     bool busy_{}, scanning_{}, statusHint_{};
     quint64 generation_{}, scanGeneration_{};
     QThreadPool worker_, scanner_;

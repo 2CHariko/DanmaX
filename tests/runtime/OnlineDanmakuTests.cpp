@@ -1,3 +1,4 @@
+#include "infrastructure/DanmakuRequestScheduler.h"
 #include "../fixtures/PlayerExecutableFixture.h"
 #include "application/AppController.h"
 #include "application/DanmakuLibrary.h"
@@ -90,6 +91,23 @@ void writeBytes(const QString& path, const QByteArray& bytes) {
 class OnlineDanmakuTests final : public QObject {
     Q_OBJECT
   private slots:
+    void replacingAttemptFromStatusSignal() {
+        DanmakuRequestScheduler scheduler(500);
+        int obsolete = 0, current = 0;
+        QSignalSpy failures(&scheduler, &DanmakuRequestScheduler::exhausted);
+        connect(&scheduler, &DanmakuRequestScheduler::attempting, this, [&](const QString& server) {
+            if (server == "old") scheduler.start({"new"}, [&] { ++current; });
+        });
+        scheduler.start({"old", "unused"}, [&] { ++obsolete; });
+        QCOMPARE(obsolete, 0);
+        QCOMPARE(current, 1);
+        scheduler.retry("invalid");
+        QCOMPARE(failures.size(), 1);
+        QVERIFY(failures.first().first().toString().contains("new"));
+        scheduler.cancel();
+        scheduler.retry("late");
+        QCOMPARE(failures.size(), 1);
+    }
     void distinctLoadingOperations() {
         QTemporaryDir root;
         FakeServer server;

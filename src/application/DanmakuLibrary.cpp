@@ -9,15 +9,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include "infrastructure/DanmakuRequestScheduler.h"
 #include <QRunnable>
 #include <QUrlQuery>
-#include <cmath>
 #include <utility>
 
 namespace {
-constexpr qint64 responseLimit = 64LL * 1024 * 1024;
 QString identifier(const QJsonValue& value) {
     if (value.isString()) {
         bool ok{}; const auto id = value.toString().toLongLong(&ok);
@@ -26,43 +23,24 @@ QString identifier(const QJsonValue& value) {
     const auto id = value.toInteger(-1);
     return id > 0 ? QString::number(id) : QString();
 }
-QString friendlyNetworkError(const QNetworkReply* reply) {
-    if (!reply) return QStringLiteral("网络请求失败，请检查网络连接后重试");
-    qWarning().noquote() << QStringLiteral("在线弹幕网络请求失败（%1）：%2").arg(int(reply->error())).arg(reply->errorString());
-    switch (reply->error()) {
-    case QNetworkReply::TimeoutError:
-    case QNetworkReply::OperationCanceledError:
-        return QStringLiteral("网络请求超时，请重试");
-    case QNetworkReply::ConnectionRefusedError:
-        return QStringLiteral("服务器拒绝连接，请稍后重试或切换其他服务器");
-    case QNetworkReply::RemoteHostClosedError:
-        return QStringLiteral("服务器意外断开连接，请稍后重试");
-    case QNetworkReply::HostNotFoundError:
-        return QStringLiteral("无法解析服务器地址，请检查网络或服务器配置");
-    case QNetworkReply::SslHandshakeFailedError:
-        return QStringLiteral("安全连接（TLS）握手失败，请检查服务器证书或系统时间");
-    case QNetworkReply::TemporaryNetworkFailureError:
-    case QNetworkReply::NetworkSessionFailedError:
-    case QNetworkReply::UnknownNetworkError:
-        return QStringLiteral("网络连接中断或不可用，请检查网络后重试");
-    default:
-        return QStringLiteral("网络请求失败，请检查网络连接或切换其他服务器");
-    }
-}
 } // namespace
 
 DanmakuLibrary::DanmakuLibrary(QString cacheRoot, QObject* parent, int timeoutMs, bool scanOnStart)
-    : QObject(parent), directory_(QDir(cacheRoot).filePath("danmaku")), network_(this), timeoutMs_(timeoutMs) {
+    : QObject(parent), directory_(QDir(cacheRoot).filePath("danmaku")), requests_(new DanmakuRequestScheduler(timeoutMs, this)) {
     worker_.setMaxThreadCount(1);
     scanner_.setMaxThreadCount(1);
-    deadline_.setSingleShot(true);
-    connect(&deadline_, &QTimer::timeout, this, [this] {
-        if (!reply_) return;
-        auto* reply = reply_.data();
-        reply_ = nullptr;
-        disconnect(reply, nullptr, this, nullptr);
-        reply->abort(); reply->deleteLater();
-        nextAttempt(QStringLiteral("请求超时，请重试"));
+    connect(requests_, &DanmakuRequestScheduler::exhausted, this, &DanmakuLibrary::fail);
+    connect(requests_, &DanmakuRequestScheduler::progressChanged, this, [this](int percent) {
+        progress_ = percent;
+        emit changed();
+    });
+    connect(requests_, &DanmakuRequestScheduler::attempting, this,
+            [this](const QString& server, qsizetype index, qsizetype count) {
+        server_ = server;
+        progress_ = -1;
+        statusHint_ = false;
+        status_ = operationStatus_ + QStringLiteral("（%1/%2）\n%3").arg(index).arg(count).arg(server);
+        emit changed();
     });
     if (scanOnStart) refreshCache();
 }
@@ -75,13 +53,7 @@ DanmakuLibrary::~DanmakuLibrary() {
 }
 void DanmakuLibrary::invalidate() {
     ++generation_;
-    attempt_ = {}; attemptErrors_.clear(); attemptIndex_ = -1;
-    deadline_.stop();
-    if (reply_) {
-        auto* reply = reply_.data(); reply_ = nullptr;
-        disconnect(reply, nullptr, this, nullptr);
-        reply->abort(); reply->deleteLater();
-    }
+    requests_->cancel();
     workerStop_.request_stop(); worker_.clear();
     pending_.reset(); ready_.reset();
     busy_ = false; progress_ = -1;
@@ -121,75 +93,8 @@ void DanmakuLibrary::setServers(const QStringList& addresses) {
     emit changed(); emit cacheChanged();
 }
 void DanmakuLibrary::startAttempts(std::function<void()> attempt) {
-    attempt_ = std::move(attempt); attemptIndex_ = -1; attemptErrors_.clear();
     operationStatus_ = status_;
-    nextAttempt();
-}
-void DanmakuLibrary::nextAttempt(const QString& reason) {
-    if (!attempt_ || !busy_) return;
-    if (!reason.isEmpty()) attemptErrors_.append(server_ + QStringLiteral("：") + reason);
-    if (++attemptIndex_ >= servers_.size()) {
-        attempt_ = {};
-        fail(attemptErrors_.isEmpty() ? QStringLiteral("请先在设置中配置在线弹幕服务器")
-                                     : attemptErrors_.join('\n'));
-        return;
-    }
-    server_ = servers_[attemptIndex_]; progress_ = -1;
-    statusHint_ = false;
-    status_ = operationStatus_ + QStringLiteral("（%1/%2）\n%3").arg(attemptIndex_ + 1).arg(servers_.size()).arg(server_);
-    const auto generation = generation_;
-    emit changed();
-    if (generation != generation_ || !busy_ || !attempt_) return;
-    // Copy before invoking: a synchronous failure may release the stored callback.
-    const auto attempt = attempt_;
-    attempt();
-}
-void DanmakuLibrary::request(const QString& path, const QString& query,
-                            std::function<void(QByteArray)> completed) {
-    if (server_.isEmpty()) { fail(QStringLiteral("请先在设置中配置在线弹幕服务器")); return; }
-    QUrl url(server_ + path);
-    url.setQuery(query);
-    QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, "DanmaX/0.2");
-    request.setRawHeader("Accept", "application/json");
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
-    request.setTransferTimeout(timeoutMs_);
-    auto* reply = network_.get(request);
-    reply_ = reply;
-    reply->setReadBufferSize(256 * 1024);
-    const auto generation = generation_;
-    auto bytes = std::make_shared<QByteArray>();
-    auto exceeded = std::make_shared<bool>(false);
-    const auto consume = [reply, bytes, exceeded] {
-        const auto chunk = reply->readAll();
-        if (bytes->size() + chunk.size() > responseLimit ||
-            reply->header(QNetworkRequest::ContentLengthHeader).toLongLong() > responseLimit) {
-            *exceeded = true; reply->abort();
-        } else bytes->append(chunk);
-    };
-    connect(reply, &QIODevice::readyRead, this, consume);
-    connect(reply, &QNetworkReply::downloadProgress, this, [this, generation](qint64 received, qint64 total) {
-        if (generation != generation_) return;
-        progress_ = total > 0 ? static_cast<int>(std::min<qint64>(100, 100 * received / total)) : -1;
-        emit changed();
-    });
-    connect(reply, &QNetworkReply::finished, this,
-        [this, reply, generation, bytes, exceeded, consume, completed = std::move(completed)]() mutable {
-            if (generation != generation_) { reply->deleteLater(); return; }
-            deadline_.stop(); consume(); reply_ = nullptr;
-            const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            QString error;
-            if (*exceeded) error = QStringLiteral("响应超过 64 MiB 限制");
-            else if (status == 401 || status == 403)
-                error = QStringLiteral("服务需要认证；当前版本未提供账号登录，请选择允许匿名访问的兼容服务");
-            else if (status != 200 && status != 0) error = QStringLiteral("服务返回 HTTP %1，请重试").arg(status);
-            else if (reply->error() != QNetworkReply::NoError) error = friendlyNetworkError(reply);
-            else if (status != 200) error = QStringLiteral("服务未返回有效响应，请重试");
-            reply->deleteLater();
-            if (!error.isEmpty()) { nextAttempt(error); return; }
-            completed(std::move(*bytes));
-        });
-    deadline_.start(timeoutMs_);
+    requests_->start(servers_, std::move(attempt));
 }
 void DanmakuLibrary::work(std::function<Work(std::stop_token)> action, std::function<void(Work)> completed) {
     workerStop_.request_stop(); worker_.clear(); workerStop_ = std::stop_source{};
@@ -224,7 +129,7 @@ void DanmakuLibrary::searchAnime(const QString& keyword) {
     // 弹弹play 兼容服务的番剧库以简体中文为主；将关键词自动归一化为简体，可确保繁体搜索词精准命中
     const auto queryKeyword = danmax::toSimplified(trimmed);
     QUrlQuery query; query.addQueryItem("keyword", queryKeyword);
-    startAttempts([this, query] { request("/api/v2/search/anime", query.query(QUrl::FullyEncoded), [this](QByteArray bytes) {
+    startAttempts([this, query] { requests_->request("/api/v2/search/anime", query.query(QUrl::FullyEncoded), [this](QByteArray bytes) {
         work([bytes = std::move(bytes)](std::stop_token stop) {
             Work output;
             const auto doc = QJsonDocument::fromJson(bytes);
@@ -250,9 +155,9 @@ void DanmakuLibrary::searchAnime(const QString& keyword) {
             }
             return output;
         }, [this](Work output) {
-            if (!output.error.isEmpty()) { nextAttempt(output.error); return; }
-            if (output.list.isEmpty()) { nextAttempt(QStringLiteral("没有可用结果")); return; }
-            attempt_ = {};
+            if (!output.error.isEmpty()) { requests_->retry(output.error); return; }
+            if (output.list.isEmpty()) { requests_->retry(QStringLiteral("没有可用结果")); return; }
+            requests_->cancel();
             animes_ = std::move(output.list); busy_ = false;
             status_ = QStringLiteral("请选择番剧"); statusHint_ = true; progress_ = -1;
             emit changed();
@@ -324,7 +229,7 @@ void DanmakuLibrary::selectAnimeChecked(const QString& id, bool verifyTitle) {
     if (!found) return;
     begin(QStringLiteral("正在读取剧集…"), false, Operation::Episodes); animeId_ = id; episodeId_.clear(); episodes_.clear();
     emit changed(); emit cacheChanged();
-    startAttempts([this, id, verifyTitle] { request("/api/v2/bangumi/" + id, {}, [this, verifyTitle](QByteArray bytes) {
+    startAttempts([this, id, verifyTitle] { requests_->request("/api/v2/bangumi/" + id, {}, [this, verifyTitle](QByteArray bytes) {
         work([bytes = std::move(bytes)](std::stop_token stop) {
             Work output;
             const auto doc = QJsonDocument::fromJson(bytes); const auto object = doc.object();
@@ -350,9 +255,9 @@ void DanmakuLibrary::selectAnimeChecked(const QString& id, bool verifyTitle) {
             }
             return output;
         }, [this, verifyTitle](Work output) {
-            if (!output.error.isEmpty()) { nextAttempt(output.error); return; }
-            if (output.list.isEmpty()) { nextAttempt(QStringLiteral("没有可用结果")); return; }
-            attempt_ = {};
+            if (!output.error.isEmpty()) { requests_->retry(output.error); return; }
+            if (output.list.isEmpty()) { requests_->retry(QStringLiteral("没有可用结果")); return; }
+            requests_->cancel();
             episodes_ = std::move(output.list); busy_ = false;
             status_ = QStringLiteral("请选择剧集"); statusHint_ = true; progress_ = -1;
             emit changed();
@@ -436,7 +341,7 @@ void DanmakuLibrary::downloadEpisode(bool refresh) {
     });
 }
 void DanmakuLibrary::fetchEpisode(QVariantMap metadata) {
-    request("/api/v2/comment/" + metadata.value("episodeId").toString(), "withRelated=true&chConvert=0",
+    requests_->request("/api/v2/comment/" + metadata.value("episodeId").toString(), "withRelated=true&chConvert=0",
         [this, metadata](QByteArray bytes) {
             work([bytes = std::move(bytes), metadata, directory = directory_](std::stop_token stop) {
                 Work output; output.result = std::make_shared<OnlineDanmakuResult>(parseOnlineDanmaku(bytes, stop));
@@ -448,8 +353,8 @@ void DanmakuLibrary::fetchEpisode(QVariantMap metadata) {
                 return output;
             }, [this](Work output) {
                 if (!output.result || output.result->cancelled) return;
-                if (!output.result->error.isEmpty()) { nextAttempt(output.result->error); return; }
-                attempt_ = {};
+                if (!output.result->error.isEmpty()) { requests_->retry(output.result->error); return; }
+                requests_->cancel();
                 acceptResult(std::move(output.result)); refreshCache();
             });
         });
