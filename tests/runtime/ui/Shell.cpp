@@ -42,6 +42,13 @@ void UiWorkflowTests::mainShellLayoutAndVectorIcons() {
                     target->forceActiveFocus(Qt::TabFocusReason); QTest::keyClick(window, Qt::Key_Space);
                     QTRY_COMPARE(window->property("selectedPage").toInt(), page);
                     QVERIFY(target->property("highlighted").toBool());
+                    const QStringList names{"home", "player", "logs", "settings", "about", "media"};
+                    QCOMPARE(window->property("currentPageName").toString(), names.at(page));
+                    QCOMPARE(window->property("lastBrowsePage").toInt(), page == 1 ? 0 : page);
+                }
+                for (const int invalid : {-1, 6}) {
+                    QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, invalid)));
+                    QCOMPARE(window->property("selectedPage").toInt(), 3);
                 }
                 logs->forceActiveFocus(Qt::TabFocusReason); QTest::keyClick(window, Qt::Key_Tab);
                 QTRY_VERIFY(about->hasActiveFocus());

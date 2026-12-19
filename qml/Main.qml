@@ -15,14 +15,11 @@ ApplicationWindow {
     Binding { target: root.backdrop; property: "compatibilityOpaque"; value: root.backend.videoViewport.active; when: root.backdrop !== null }
     Binding { target: Ui; property: "micaActive"; value: root.backdrop ? root.backdrop.effectiveMica : false }
     Binding { target: Ui; property: "systemAnimationsEnabled"; value: root.backend.uiPreferences.animationsEnabled }
-    property int selectedPage: 0
-    property int lastBrowsePage: 0
+    property alias selectedPage: pages.currentIndex
+    property alias lastBrowsePage: pages.lastBrowsePage
     readonly property QtObject presentation: backend.presentation
     readonly property bool watching: presentation.watching
-    onSelectedPageChanged: {
-        if (selectedPage !== 1) lastBrowsePage = selectedPage
-        nowPlayingBar.closeMenus()
-    }
+    onSelectedPageChanged: nowPlayingBar.closeMenus()
     Binding { target: root.presentation; property: "watching"; value: root.backend.embeddedVideo && root.selectedPage === 1 }
     Binding { target: root.presentation; property: "playing"; value: root.backend.nowPlaying.playing }
     Binding { target: root.presentation; property: "blocked"; value: root.backend.nowPlaying.busy || root.backend.nowPlaying.completed || root.backend.nowPlaying.seekPending || root.backend.nowPlaying.error.length > 0 || root.backend.videoViewport.releaseStatus.length > 0 || nowPlayingBar.interacting }
@@ -33,9 +30,9 @@ ApplicationWindow {
         function onPointerInteraction() { nowPlayingBar.keyboardFocus = false }
         function onKeyboardInteraction() { nowPlayingBar.keyboardFocus = true }
     }
-    readonly property string currentPageName: ["home", "player", "logs", "settings", "about", "media"][selectedPage] || ""
+    readonly property string currentPageName: pages.pageName
     readonly property bool compact: width < Ui.expandedNavigationWidth
-    readonly property real pageContentInset: pages.children[selectedPage].contentInset
+    readonly property real pageContentInset: pages.contentInset
     visible: false
     width: 1080; height: 760
     readonly property QtObject sizingScreen: backend.screenForName(screen ? screen.name : "")
@@ -62,16 +59,13 @@ ApplicationWindow {
             root.raise()
             root.requestActivate()
         }
-        function onRequestNavigateToPage(page, tab) {
-            root.navigate(page)
-        }
     }
     // Keep the swapchain alpha-capable across live material preference changes.
     color: root.backdrop && root.backdrop.compatibilityOpaque ? Ui.windowSurface : "transparent"
     background: Rectangle {
         color: root.watching ? Ui.playbackSurface : Ui.windowSurface
     }
-    function navigate(page) { selectedPage = page; pages.children[page].focusHeading() }
+    function navigate(page) { pages.navigate(page) }
 
     Item {
         id: mainScene
@@ -169,8 +163,8 @@ ApplicationWindow {
                         visible: root.selectedPage === 0
                         anchors.centerIn: parent
                         width: Math.max(0, Math.min(440, parent.width))
-                        onFirstResultRequested: homePage.focusFirstSearchResult()
-                        onSubmitted: homePage.contentItem.contentY = 0
+                        onFirstResultRequested: pages.focusFirstSearchResult()
+                        onSubmitted: pages.resetHomeScroll()
                     }
                 }
 
@@ -219,44 +213,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                StackLayout {
+                MainPageStack {
                     id: pages
                     anchors.fill: parent
-                    currentIndex: root.selectedPage
-
-                    HomePage {
-                        id: homePage
-                        objectName: "homePage"
-                        backend: root.backend
-                        searchField: homeSearch
-                        onOpenDanmakuForAnime: (title, episodeTitle, episodeNumber) => {
-                            root.backend.showOnlineDanmakuForAnime(title, episodeTitle, episodeNumber)
-                        }
-                    }
-                    PlayerPage {
-                        id: playerPage
-                        objectName: "playerPage"
-                        backend: root.backend
-                        onOpenVideo: pickers.openVideo()
-                        onOpenStandalone: pickers.openStandalone()
-                    }
-                    LogsPage {
-                        backend: root.backend
-                    }
-                    SettingsPage {
-                        id: settingsPage
-                        backdrop: root.backdrop
-                        objectName: "settingsPage"
-                        backend: root.backend
-                    }
-                    AboutPage {
-                        id: aboutPage
-                        objectName: "aboutPage"
-                    }
-                    MediaLibraryPage {
-                        objectName: "mediaLibraryPage"
-                        backend: root.backend
-                    }
+                    backend: root.backend
+                    backdrop: root.backdrop
+                    searchField: homeSearch
+                    onOpenVideo: pickers.openVideo()
+                    onOpenStandalone: pickers.openStandalone()
                 }
             }
             }
