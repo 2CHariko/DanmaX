@@ -1,5 +1,6 @@
 #include "application/AppController.h"
 #include "infrastructure/LibVlcBackend.h"
+#include "platform/windows/VideoCachePolicy.h"
 #include "infrastructure/ExternalPlayerDraft.h"
 #include <QGuiApplication>
 #include <QSignalSpy>
@@ -13,6 +14,13 @@
 class LibVlcPlaybackTests final : public QObject {
     Q_OBJECT
 private slots:
+    void codecCachePolicy() {
+        QCOMPARE(VideoCachePolicy::forCompression("{43564548-0000-0010-8000-00aa00389b71}"), 200);
+        QCOMPARE(VideoCachePolicy::forCompression("{34363248-0000-0010-8000-00AA00389B71}"), 100);
+        QCOMPARE(VideoCachePolicy::forCompression("{31305641-0000-0010-8000-00AA00389B71}"), 100);
+        QCOMPARE(VideoCachePolicy::forCompression({}), 100);
+        QCOMPARE(VideoCachePolicy::localFileCacheMs("//invalid/test.hevc"), 100);
+    }
     void presetsPreserveDefaultAndRequireNoExecutable() {
         QTemporaryDir data;
         ExternalPlayerStore store(data.path());

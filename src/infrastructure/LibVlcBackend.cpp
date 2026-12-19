@@ -1,4 +1,5 @@
 #include "infrastructure/LibVlcBackend.h"
+#include "platform/windows/VideoCachePolicy.h"
 #include "platform/windows/MediaMonitor.h"
 #include <vlc/vlc.h>
 #include <QCoreApplication>
@@ -96,10 +97,11 @@ public:
         launch = QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded);
         try {
             api.load();
-            // Bound local-file read-ahead. A deeper queue reproduced H.264 buffer
-            // failures on stop after pause/seek with the pinned VLC 3 runtime.
+            const int cacheMs = VideoCachePolicy::localFileCacheMs(file);
+            const auto cacheOption = QByteArray("--file-caching=") + QByteArray::number(cacheMs);
+            qInfo() << "libVLC local file cache (ms)" << cacheMs;
             const char* args[]{"--ignore-config", "--no-media-library", "--no-metadata-network-access", "--no-lua",
-                "--no-video-title-show", "--no-osd", "--no-plugins-cache", "--avcodec-hw=any", "--file-caching=100",
+                "--no-video-title-show", "--no-osd", "--no-plugins-cache", "--avcodec-hw=any", cacheOption.constData(),
                 "--vout=direct3d11", "--verbose=1"};
             instance = api.libvlc_new(int(std::size(args)), args);
             if (!instance) throw std::runtime_error("初始化内置播放器失败");

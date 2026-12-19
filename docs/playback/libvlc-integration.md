@@ -63,7 +63,7 @@ foreach ($case in 'delay.mp4','h264.mp4','hevc.mp4','vp9.webm','av1.mp4') {
 - **定位与呈现分离**：暂停/恢复由 `NowPlayingModel` 编排，定位经 `SeekController` 确认（首轮精度 `Unspecified`）；呈现能力区分 `DesktopOverlay` 与 `EmbeddedViewport`。
 - **视频视口与透明覆盖层**：`VideoViewportController` 在 GUI 线程持有原生视频 `QWindow` 并由 `WindowContainer` 管理嵌入几何；弹幕覆盖层由主窗拥有，保持穿透且不激活，随页面隐藏/最小化同步隐藏而不补发隐藏期弹幕。
 - **Mica 黑边回退**：针对透明 Mica 主窗下视频黑边无法保持纯黑的问题，在内置资源存续期间启用不透明主窗回退（不改写用户 `micaEnabled` 偏好，释放后自动恢复）。主窗清屏颜色切换到不透明时保留至少 8 位 Alpha 的表面请求，避免全屏往返时与交换链格式不一致。
-- **本地文件缓存**。内置播放器使用 `--file-caching=100`，保留自动硬件解码和 D3D11 输出。在本机 H.264 样本上，此设置缓解了暂停或定位后停止播放时的缓冲区申请失败。慢速存储与其他编码仍需单独验证。
+- **本地文件缓存**。内置播放器默认使用 `--file-caching=100`，保留自动硬件解码和 D3D11 输出。打开固定磁盘上的文件时，播放工作线程通过 Windows 属性存储读取 `System.Video.Compression`。仅当属性明确为 HEVC 子类型时，使用 `--file-caching=200` 缓解丢帧。其他编码、属性读取失败、UNC 路径和非固定盘均保持 100 毫秒。可在应用日志中搜索 `libVLC local file cache` 核实实际值。慢速存储和其他封装仍需单独验证。
 - **任务栏预览**。VLC 3.0.23 在[销毁视频输出](https://github.com/videolan/vlc/blob/3.0.23/modules/video_output/win32/common.c#L355-L361)时尝试清除任务栏裁剪。内置播放资源释放后，GUI 线程仅对自有顶层窗口调用 [SetThumbnailClip](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setthumbnailclip) 清除裁剪。若系统拒绝空矩形指针，改用整个客户区，并在尺寸变化后同步。恢复默认预览或开始新会话后停止更新。
 - **释放顺序**：停止、交接或退出时先使旧控制失效并等待后台释放 libVLC 资源，超时（8 秒）报告真实状态，严禁强制 `terminate` 工作线程。
 
@@ -83,7 +83,7 @@ foreach ($case in 'delay.mp4','h264.mp4','hevc.mp4','vp9.webm','av1.mp4') {
 > **尚未验收与发布边界**：
 > - 默认发布构建禁止启用 `DANMAKU_ENABLE_LIBVLC`，`package.ps1` 会显式拒绝内置构建。
 > - 开发版携带完整 libVLC 归档及许可文件（LGPL-2.1-or-later 与部分 GPL 插件），可分发插件最小集尚未审定，单文件分发可行性见 [libVLC 单文件分发可行性](../release/libvlc-single-file.md)。
-> - 真实资源管理器向原生视频区拖放、真实混合 DPI、系统高对比度、扬声器实听与音画同步、4K/HDR 与异常媒体释放上限尚待专项验收。
+> - 真实资源管理器向原生视频区拖放、真实混合 DPI、系统高对比度、扬声器实听与物理输出端音画同步、4K/HDR 与异常媒体释放上限尚待专项验收。
 
 ## 相关内容
 
