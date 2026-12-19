@@ -49,6 +49,11 @@ private:
     bool active_{}, shown_{};
     bool synchronizePending_{}, synchronizing_{};
     QString releaseStatus_;
+#ifdef DANMAKU_ENABLE_LIBVLC
+    void restoreThumbnail(bool resizeOnly);
+    QPointer<QWindow> thumbnailHost_;
+    QSize thumbnailSize_;
+#endif
     bool dragging_{};
     QString dragName_;
 };

@@ -114,6 +114,57 @@ private slots:
         QCOMPARE(latest().position, latest().duration);
         backend.cancelOpen(); QTRY_COMPARE_WITH_TIMEOUT(releases.size(), 2, 10000); QVERIFY(!backend.busy());
     }
+    void realThumbnailRestoredAfterStop() {
+        const auto video = qEnvironmentVariable("DANMAKU_REAL_LIBVLC_VIDEO");
+        if (video.isEmpty()) QSKIP("Explicit real video not supplied.");
+        if (QGuiApplication::platformName() != "windows") QSKIP("Requires the Windows taskbar.");
+        QTemporaryDir data;
+        // A local source keeps automatic matching from pausing the fixture.
+        const auto xml = data.filePath("source.xml");
+        {
+            QFile source(xml);
+            QVERIFY(source.open(QIODevice::WriteOnly));
+            source.write("<i><d p=\"0,1,25,16777215\">first</d></i>");
+            RecentVideoStore recent(data.path());
+            recent.opened(video);
+            recent.checkpoint(video, 0, 120, {{"kind", "xml"}, {"path", xml}});
+        }
+        QQuickWindow host, overlay;
+        host.resize(640, 400);
+        QQuickItem item(host.contentItem());
+        item.setSize(QSizeF(600, 320));
+        DanmakuItem renderer(overlay.contentItem());
+        AppController app(data.path());
+        qobject_cast<SettingsStore*>(app.settings())->setDanmakuServers({});
+        app.attach(&renderer, &overlay, nullptr, &host);
+        auto* viewport = qobject_cast<VideoViewportController*>(app.videoViewport());
+        viewport->videoWindow()->setParent(&host);
+        viewport->videoWindow()->setGeometry(0, 0, 600, 320);
+        viewport->attach(&item);
+        host.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&host));
+        const auto original = host.winId();
+        auto* monitor = app.findChild<MediaMonitor*>();
+        QVERIFY(monitor);
+        auto* logs = qobject_cast<LogModel*>(app.logs());
+        const auto resetCount = [&] {
+            int count = 0;
+            for (int i = 0; i < logs->count(); ++i) {
+                const auto text = logs->data(logs->index(i), LogModel::MessageRole).toString();
+                if (text.startsWith("Taskbar thumbnail reset: ")) ++count;
+            }
+            return count;
+        };
+        qobject_cast<MediaSession*>(app.media())->openVideo(video);
+        QTRY_VERIFY_WITH_TIMEOUT(monitor->embeddedMetrics().value("displayedPictures").toInt() > 0, 15000);
+        QCOMPARE(resetCount(), 0);
+        qobject_cast<NowPlayingModel*>(app.nowPlaying())->endPlayback();
+        QTRY_VERIFY_WITH_TIMEOUT(!monitor->embeddedBusy(), 10000);
+        QTRY_COMPARE(resetCount(), 1);
+        QVERIFY(host.isVisible());
+        QCOMPARE(host.winId(), original);
+        QVERIFY(app.requestClose());
+    }
     void realApplicationRestoreAndTaskHandoff() {
         const auto video = qEnvironmentVariable("DANMAKU_REAL_LIBVLC_VIDEO");
         if (video.isEmpty()) QSKIP("Explicit real video not supplied.");

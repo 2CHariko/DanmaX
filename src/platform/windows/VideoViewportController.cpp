@@ -18,6 +18,11 @@
 #include <algorithm>
 #include <windows.h>
 #include <commctrl.h>
+#ifdef DANMAKU_ENABLE_LIBVLC
+#include <shobjidl.h>
+#include <QScopeGuard>
+#include <wrl/client.h>
+#endif
 
 // GUI-thread adapter for our own windows only. The SDK subclass preserves both
 // Qt's and QWindowKit's procedure chain, including the native move/resize loop.
@@ -198,8 +203,52 @@ void VideoViewportController::setOverlay(QWindow* overlay) {
 }
 void VideoViewportController::setActive(bool active) {
     if (active_ == active) return;
-    active_ = active; if (active) releaseStatus_.clear(); synchronize(); emit changed();
+    active_ = active;
+    if (active) releaseStatus_.clear();
+#ifdef DANMAKU_ENABLE_LIBVLC
+    thumbnailHost_.clear();
+    thumbnailSize_ = {};
+    if (!active) restoreThumbnail(false);
+#endif
+    synchronize();
+    emit changed();
 }
+#ifdef DANMAKU_ENABLE_LIBVLC
+// VLC clears its taskbar clip during vout teardown. Some Windows builds
+// reject the documented null RECT. Use the host client area in that case.
+void VideoViewportController::restoreThumbnail(bool resizeOnly) {
+    if (active_ || !host_ || !host_->handle() || !host_->isTopLevel()) return;
+    const HWND hwnd = reinterpret_cast<HWND>(host_->winId());
+    if (!hwnd || GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) return;
+    RECT client{};
+    if (!GetClientRect(hwnd, &client)) return;
+    const QSize size(client.right, client.bottom);
+    if (resizeOnly && (thumbnailHost_ != host_ || thumbnailSize_ == size)) return;
+    thumbnailHost_ = host_;
+    if (size.isEmpty() || IsIconic(hwnd)) return;
+
+    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE) return;
+    const auto cleanup = qScopeGuard([initialized] { if (SUCCEEDED(initialized)) CoUninitialize(); });
+    Microsoft::WRL::ComPtr<ITaskbarList3> taskbar;
+    HRESULT hr = CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar));
+    if (SUCCEEDED(hr)) hr = taskbar->HrInit();
+    if (SUCCEEDED(hr)) {
+        if (!resizeOnly && taskbar->SetThumbnailClip(hwnd, nullptr) == S_OK) {
+            thumbnailHost_.clear();
+            qInfo("Taskbar thumbnail reset: default");
+            return;
+        }
+        hr = taskbar->SetThumbnailClip(hwnd, &client);
+    }
+    if (hr == S_OK) {
+        thumbnailSize_ = size;
+        qInfo("Taskbar thumbnail reset: client %dx%d", size.width(), size.height());
+    } else {
+        qWarning("Taskbar thumbnail reset failed: 0x%08lx", static_cast<unsigned long>(hr));
+    }
+}
+#endif
 QVariantMap VideoViewportController::followMetrics() const { return follower_->metrics(); }
 void VideoViewportController::scheduleSynchronize() {
     if (synchronizePending_) return;
@@ -245,6 +294,11 @@ void VideoViewportController::placeDialog(QQuickWindow* dialog) {
     });
 }
 bool VideoViewportController::eventFilter(QObject* object, QEvent* event) {
+#ifdef DANMAKU_ENABLE_LIBVLC
+    if (object == thumbnailHost_ && (event->type() == QEvent::Resize ||
+        event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange))
+        QTimer::singleShot(0, this, [this] { restoreThumbnail(true); });
+#endif
     if (object == host_ || object == video_.get() || object == overlay_) {
         if (event->type() == QEvent::PlatformSurface) {
             auto* surface = static_cast<QPlatformSurfaceEvent*>(event);
