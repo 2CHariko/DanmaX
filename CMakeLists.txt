@@ -184,6 +184,7 @@ if(DANMAKU_BUILD_APP)
     danmaku_compile_options(danmaku_application)
 
     add_library(danmaku_runtime STATIC
+        src/presentation/RuntimeSettings.cpp src/presentation/RuntimeSettings.h
         src/presentation/RuntimeDiagnostics.cpp src/presentation/RuntimeDiagnostics.h
         src/presentation/PlaybackRuntime.cpp src/presentation/PlaybackRuntime.h
         src/presentation/OverlayFrameDriver.cpp src/presentation/OverlayFrameDriver.h

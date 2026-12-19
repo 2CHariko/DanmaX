@@ -12,7 +12,7 @@
 #include "platform/windows/SystemUiPreferences.h"
 #include "infrastructure/ChineseConverter.h"
 #include "renderer/DanmakuItem.h"
-#include "renderer/RenderSettingsController.h"
+#include "presentation/RuntimeSettings.h"
 #include "platform/windows/OverlayCoordinator.h"
 #include "presentation/OverlayFrameDriver.h"
 #include "presentation/PlaybackRuntime.h"
@@ -212,8 +212,6 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QString boundSession() const;
     double sourceTime() const;
     void tick();
-    void configure();
-    void applyRendererSettings(bool remeasure = false);
     void discardLoad();
     void resetPlayback(bool unloadSource);
     void setPlaybackState(PlaybackState state);
@@ -257,9 +255,8 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QVariantList sessions_;
     QStringList fontFamilies_;
     bool fontsLoaded_{};
-    QVariantMap metrics_, lastSettings_;
-    RenderSettingsController renderSettings_;
-    bool rendererSettingsPending_{};
+    QVariantMap metrics_;
+    RuntimeSettings runtimeSettings_;
     QString status_{QStringLiteral("请选择弹幕文件")}, error_, file_, mediaTitle_, mediaIdentity_;
     bool presentationUpdating_{};
     bool loading_{}, running_{}, playing_{}, manual_{}, snapshotDirty_{true}, demo_{}, danmakuVisible_{true};

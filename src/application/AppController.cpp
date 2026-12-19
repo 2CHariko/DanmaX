@@ -31,6 +31,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
       playback_(dataDirectory, cachePath(dataDirectory, cacheDirectory), *this, coordinator_, danmaku_, std::move(videoHooks), this),
       windows_(playback_.videoViewport(), std::move(foregroundQuery), std::move(mainForegroundQuery),
                std::move(cursorQuery), std::move(positioner), this),
+      runtimeSettings_(settings_, playback_.media(), danmaku_, metadata_, logs_, engine_),
       frames_(performance_, [this] {
           return OverlayFrameDriver::State{running_, playing_, windows_.visible(), snapshotDirty_};
       }, [this] { updatePresentationVisibility(); }, [this] { tick(); }) {
@@ -51,7 +52,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&playback_.nowPlaying(), &NowPlayingModel::endRequested, this, [this] {
         handoff(PlaybackCoordinator::None);
         playback_.videoOpen().cancel();
-        configure();
+        runtimeSettings_.refresh();
         connection_.select(playback_.monitor().select(boundSession(), true));
         connection_.reset();
         emit stateChanged();
@@ -59,7 +60,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&windows_, &OverlayCoordinator::invalidated, this, [this] { updatePresentationVisibility(true); });
     connect(&windows_, &OverlayCoordinator::operationFailed, this,
             [this](const QString& message) { logs_.append("WARNING", message); });
-    connect(&windows_, &OverlayCoordinator::resized, this, &AppController::configure);
+    connect(&windows_, &OverlayCoordinator::resized, &runtimeSettings_, &RuntimeSettings::refresh);
     connect(&windows_, &OverlayCoordinator::exposureChanged, this, [this](bool shown) {
         snapshotDirty_ = true;
         if (shown && running_ && windows_.visible() && renderer_ && danmakuVisible_) renderer_->present(engine_);
@@ -77,10 +78,22 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&playback_.videoViewport(), &VideoViewportController::changed, this, [this] { updatePresentationVisibility(true); });
     connect(this, &AppController::stateChanged, &danmaku_, &DanmakuSession::changed);
     connect(this, &AppController::metricsChanged, &danmaku_, &DanmakuSession::changed);
-    connect(&settings_, &SettingsStore::changed, this, &AppController::configure);
-    connect(&settings_, &SettingsStore::errorChanged, this, [this] {
-        if (!settings_.error().isEmpty())
-            logs_.append("ERROR", settings_.error());
+    connect(&runtimeSettings_, &RuntimeSettings::offsetChanged, this, [this] {
+        if (!running_ || manual_) return;
+        if (timeline_.connected()) position_ = timeline_.advance(MediaMonitor::monotonicSeconds());
+        resetDanmakuTimeline();
+        emit metricsChanged();
+    });
+    connect(&runtimeSettings_, &RuntimeSettings::conversionChanged, this, &AppController::applyChineseConversion);
+    connect(&runtimeSettings_, &RuntimeSettings::rendererConfigured, this, [this] {
+        metrics_["active"] = static_cast<int>(engine_.activeCount());
+        metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
+        emit metricsChanged();
+    });
+    connect(&runtimeSettings_, &RuntimeSettings::refreshed, this, [this] {
+        updateWindow();
+        updatePresentationVisibility(true, false);
+        emit stateChanged();
     });
     connect(&playback_.monitor(), &MediaMonitor::sessionsChanged, this, [this](QVariantList list) {
         sessions_ = std::move(list);
@@ -123,7 +136,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     metricsTimer_.setInterval(1000);
     connect(&metricsTimer_, &QTimer::timeout, this, &AppController::updateMetrics);
     metricsTimer_.start();
-    configure();
+    runtimeSettings_.refresh();
     logs_.append("INFO", QStringLiteral("DanmaX 已启动"));
 }
 AppController::~AppController() {
@@ -184,15 +197,15 @@ void AppController::refreshFontFamilies(bool notify) {
     if (notify) emit fontFamiliesChanged();
 }
 void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar, QObject* mainWindow) {
-    renderSettings_ = {};
     renderer_ = qobject_cast<DanmakuItem*>(renderer);
     windows_.attach(qobject_cast<QWindow*>(overlay), qobject_cast<QWindow*>(toolbar), qobject_cast<QWindow*>(mainWindow));
+    runtimeSettings_.attach(renderer_, windows_.overlay());
     frames_.attach(renderer_ ? windows_.overlay() : nullptr);
     if (!renderer_ || !windows_.overlay()) {
         fail(QStringLiteral("弹幕窗口初始化失败"));
         return;
     }
-    configure();
+    runtimeSettings_.refresh();
 }
 void AppController::fail(const QString& message, bool danmaku) {
     if (danmaku) { danmaku_.setLoadStatus(message, message); }
@@ -203,37 +216,6 @@ void AppController::fail(const QString& message, bool danmaku) {
 void AppController::clearError() {
     error_.clear();
     danmaku_.clearError();
-    emit stateChanged();
-}
-void AppController::configure() {
-    const auto s = settings_.values();
-    const auto changedKey = [&](const QString& key) { return s.value(key) != lastSettings_.value(key); };
-    if (changedKey("danmakuServers")) {
-        playback_.media().configure(s["danmakuServers"].toStringList());
-        danmaku_.configure(s["danmakuServers"].toStringList());
-    }
-    if (changedKey("homeShowChineseAnime")) metadata_.setShowChineseAnime(s["homeShowChineseAnime"].toBool());
-    if (changedKey("logToFile") || changedKey("logLevel"))
-        logs_.configure(s["logToFile"].toBool(), s["logLevel"].toString());
-    if (running_ && !manual_ && lastSettings_.value("timeOffset") != s["timeOffset"]) {
-        if (timeline_.connected()) {
-            position_ = timeline_.advance(MediaMonitor::monotonicSeconds());
-        }
-        resetDanmakuTimeline();
-        emit metricsChanged();
-    }
-    if (lastSettings_.value("chineseConversion") != s["chineseConversion"]) {
-        applyChineseConversion();
-    }
-    if (renderer_ && !rendererSettingsPending_ && renderSettings_.needsUpdate(s, windows_.overlay())) {
-        rendererSettingsPending_ = true;
-        QTimer::singleShot(0, this, [this] {
-            if (rendererSettingsPending_) applyRendererSettings();
-        });
-    }
-    lastSettings_ = s;
-    updateWindow();
-    updatePresentationVisibility(true, false);
     emit stateChanged();
 }
 bool AppController::updatePresentationVisibility(bool forceForeground, bool notify) {
@@ -247,14 +229,6 @@ bool AppController::updatePresentationVisibility(bool forceForeground, bool noti
     if (changed) snapshotDirty_ = true;
     if (changed && notify) emit stateChanged();
     return changed;
-}
-void AppController::applyRendererSettings(bool remeasure) {
-    rendererSettingsPending_ = false;
-    if (!renderer_) return;
-    renderSettings_.apply(settings_.values(), windows_.overlay(), *renderer_, engine_, remeasure);
-    metrics_["active"] = static_cast<int>(engine_.activeCount());
-    metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
-    emit metricsChanged();
 }
 void AppController::updateWindow() {
     const auto settings = settings_.values();
@@ -327,7 +301,7 @@ void AppController::start(bool manual) {
         if (engine_.items().empty()) commitItems(danmaku_.dataset(), danmaku_.sourceTitle());
     }
     if (running_) return;
-    if (rendererSettingsPending_) applyRendererSettings();
+    runtimeSettings_.flush();
     if (loading_ || engine_.items().empty() || !renderer_) {
         fail(QStringLiteral("请先载入有效弹幕文件"), true);
         return;
@@ -442,7 +416,7 @@ void AppController::applyChineseConversion() {
             QThreadPool::globalInstance()->start([retired = std::move(previous)]() mutable { retired.clear(); });
         if (renderer_) {
             renderer_->invalidateLayoutCache();
-            applyRendererSettings(true);
+            runtimeSettings_.flush(true);
         }
     };
     if (mode == danmax::ChineseConversion::Off) {
@@ -626,7 +600,7 @@ void AppController::tick() {
     if (!running_ || !renderer_)
         return;
     const bool visibilityChanged = updatePresentationVisibility();
-    if (rendererSettingsPending_) applyRendererSettings();
+    runtimeSettings_.flush();
     const auto interval = frames_.elapsedSeconds();
     if (!interval) return;
     const double elapsed = *interval;
@@ -689,7 +663,7 @@ void AppController::beginDemo(int count) {
     if (!renderer_ || !windows_.overlay())
         return;
     handoff(PlaybackCoordinator::Danmaku); startup_ = false;
-    if (rendererSettingsPending_) applyRendererSettings();
+    runtimeSettings_.flush();
     const auto s = settings_.values();
     engine_.configure({s["speed"].toDouble(), s["fixedSeconds"].toDouble(), renderer_->trackHeight(),
                        s["maxTracks"].toInt(), std::clamp(count, 50, 5000), true},
