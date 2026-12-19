@@ -1,6 +1,8 @@
 #include "renderer/DanmakuItem.h"
 #include "renderer/TextTextureCache.h"
+#include <QElapsedTimer>
 #include <QQuickWindow>
+#include <atomic>
 #include <QSGRendererInterface>
 #include <QTest>
 
@@ -8,9 +10,29 @@ class RendererTests : public QObject {
     Q_OBJECT
   private slots:
     void denseSceneSwitchKeepsLiveItems() {
+        QElapsedTimer sync;
+        std::atomic<int> target{};
+        std::atomic<qint64> firstSync{}, peakSync{};
+        std::atomic<int> initialImages{};
         QQuickWindow window;
+        connect(&window, &QQuickWindow::beforeSynchronizing, &window, [&] { sync.start(); }, Qt::DirectConnection);
+
         window.resize(800, 600);
         DanmakuItem renderer(window.contentItem());
+        connect(&window, &QQuickWindow::afterSynchronizing, &renderer, [&] {
+            if (!target.load() || renderer.sceneEntries() != target.load()) return;
+            const auto ns = sync.nsecsElapsed();
+            if (!firstSync.load()) {
+                initialImages.store(renderer.imageNodeCount());
+                firstSync.store(ns);
+            }
+            peakSync.store(std::max(peakSync.load(), ns));
+        }, Qt::DirectConnection);
+        const auto watch = [&](int count) {
+            target = 0;
+            firstSync = peakSync = 0;
+            target = count;
+        };
         renderer.setSize(QSizeF(window.size()));
         renderer.configure({{"fontFamily", "Microsoft YaHei"}, {"fontSize", 24},
                             {"strokeWidth", 1}, {"lineSpacing", .2}, {"opacity", 1.0}});
@@ -31,16 +53,28 @@ class RendererTests : public QObject {
         const auto backend = qEnvironmentVariable("DANMAKU_RENDER_BACKEND");
         const bool denseText = backend == "text" || ((backend.isEmpty() || backend == "auto") &&
             window.rendererInterface()->graphicsApi() == QSGRendererInterface::Direct3D11);
+        const bool switching = denseText && backend != "text";
+        watch(1600);
         engine.tick(.1, .1, true, measure);
         renderer.present(engine);
         QTRY_COMPARE(renderer.sceneEntries(), 1600);
         QCOMPARE(renderer.imageBackend(), !denseText);
-        if (denseText) QCOMPARE(renderer.textureBytes(), 0);
+        if (denseText) QTRY_COMPARE(renderer.textureBytes(), 0);
+        QTRY_VERIFY(firstSync.load() > 0);
+        if (switching) QCOMPARE(initialImages.load(), 1599 - 192);
+        qInfo() << "enter first/peak ns" << firstSync.load() << peakSync.load() << initialImages.load();
         for (int count : {1000, 999}) {
+            watch(count);
             options.maxActive = count;
             engine.reconfigure(options, window.width(), window.height());
             renderer.present(engine);
             QTRY_COMPARE(renderer.sceneEntries(), count);
+            if (count == 999 && backend != "text") QTRY_COMPARE(renderer.imageNodeCount(), 999);
+            if (count == 999) {
+                QTRY_VERIFY(firstSync.load() > 0);
+                if (switching) QCOMPARE(initialImages.load(), 192);
+                qInfo() << "exit first/peak ns" << firstSync.load() << peakSync.load() << initialImages.load();
+            }
             QCOMPARE(renderer.firstSnapshotId(), first);
             QCOMPARE(renderer.imageBackend(), count == 1000 ? !denseText : backend != "text");
         }

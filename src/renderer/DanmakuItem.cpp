@@ -38,6 +38,7 @@ class Root final : public QSGNode {
     TextureBudget budget;
     QElapsedTimer budgetTime;
     qint64 demand{};
+    bool images{};
     void clearContent() {
         while (firstChild()) {
             auto* child = firstChild();
@@ -203,10 +204,7 @@ void DanmakuItem::present(const danmaku::Engine& engine) {
         const bool eligible = stroke_ == 1 && textureBudgetAuto_ && window() &&
             window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Direct3D11;
         const bool preferImages = !eligible || engine.activeCount() < (imageBackend_ ? 1600u : 1000u);
-        if (preferImages != imageBackend_) {
-            imageBackend_ = preferImages;
-            ++generation_;
-        }
+        imageBackend_ = preferImages;
     }
     const auto& active = engine.activeSlots();
     // Retire references before reusing slots; only live slots enter the scene snapshot.
@@ -260,7 +258,9 @@ QSGNode* DanmakuItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     renderScene_ = root->state;
     ++root->frame;
     // Update membership without rebuilding keys or estimating text on steady frames.
-    bool membershipChanged = false;
+    bool membershipChanged = root->images != imageBackend_;
+    root->images = imageBackend_;
+    if (!imageBackend_) root->demand = 0;
     for (const auto& visual : visuals_)
         if (auto it = root->entries.find(visual.id); it != root->entries.end())
             it->second.frame = root->frame;
@@ -281,16 +281,16 @@ QSGNode* DanmakuItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         entry.node = group;
         entry.layout = visual.layout;
         entry.color = visual.color;
-        if (imageBackend_)
-            entry.description = TextTextureCache::describe(*visual.layout, visual.color, stroke_, dpr);
         root->entries.emplace(visual.id, std::move(entry));
         membershipChanged = true;
     }
     if (membershipChanged && imageBackend_) {
         root->demand = 0;
         QSet<QString> unique;
-        for (const auto& [id, entry] : root->entries) {
+        for (auto& [id, entry] : root->entries) {
             Q_UNUSED(id);
+            if (entry.description.key.isEmpty())
+                entry.description = TextTextureCache::describe(*entry.layout, entry.color, stroke_, dpr);
             if (entry.description.ineligible != TextTextureCache::Reason::None ||
                 unique.contains(entry.description.key)) continue;
             unique.insert(entry.description.key);
@@ -298,7 +298,7 @@ QSGNode* DanmakuItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         }
     }
     const qint64 budget = imageBackend_ ? root->budget.update(root->demand, textureBudgetAuto_,
-        textureBudgetLimitMiB_ * TextureBudget::MiB, root->budgetTime.elapsed()) : 0;
+        textureBudgetLimitMiB_ * TextureBudget::MiB, root->budgetTime.elapsed()) : root->textures.bytes();
     root->textures.setBudget(budget);
     if (root->textures.bytes() > budget) {
         // Preserve the earliest live textures. Destroy borrowing image nodes before
@@ -322,14 +322,29 @@ QSGNode* DanmakuItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     }
     root->textures.beginFrame();
     int images = 0, capacity = 0, preparation = 0, size = 0, allocation = 0;
+    // Keep transforms and existing fallback nodes. Bound conversions even on
+    // cache hits, where the texture upload budget alone does not limit work.
+    constexpr int conversionLimit = 192;
+    int conversionsLeft = conversionLimit;
+    bool pending = false;
     for (const auto& visual : visuals_) {
         if (!visual.id) continue;
         auto& entry = root->entries.at(visual.id);
-        if (imageBackend_ && !entry.texture) {
+        if (!imageBackend_ && entry.texture) {
+            if (conversionsLeft > 0) {
+                addText(entry, window(), stroke_);
+                entry.texture.reset();
+                --conversionsLeft;
+            } else pending = true;
+        } else if (imageBackend_ && !entry.texture && !conversionsLeft && entry.node->firstChild()) {
+            pending = true;
+        } else if (imageBackend_ && !entry.texture) {
             const auto result = root->textures.acquire(window(), *entry.layout, entry.description,
                                                        entry.color, stroke_, dpr);
-            if (result.texture) addImage(entry, result.texture);
-            else entry.reason = result.reason;
+            if (result.texture) {
+                if (entry.node->firstChild()) --conversionsLeft;
+                addImage(entry, result.texture);
+            } else entry.reason = result.reason;
         }
         if (!entry.node->firstChild()) addText(entry, window(), stroke_);
         entry.frame = root->frame;
@@ -348,10 +363,13 @@ QSGNode* DanmakuItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
             }
         }
     }
+    if (!imageBackend_ && budget) root->textures.retireUnused();
+    // A paused scene may have no new snapshot to finish the transition.
+    if (pending) QMetaObject::invokeMethod(this, &QQuickItem::update, Qt::QueuedConnection);
     imageNodes_.store(images);
     sceneEntries_.store(static_cast<int>(root->entries.size()));
     textureBytes_.store(root->textures.bytes());
-    textureBudgetBytes_.store(budget);
+    textureBudgetBytes_.store(imageBackend_ ? budget : root->textures.bytes());
     textureDemandBytes_.store(root->demand);
     capacityFallbacks_.store(capacity);
     preparationFallbacks_.store(preparation);
