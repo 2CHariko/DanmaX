@@ -1,4 +1,4 @@
-#include "platform/windows/WindowQueries.h"
+#include "presentation/RuntimeDiagnostics.h"
 #include "core/TimelinePolicy.h"
 #include "application/AppController.h"
 #include "infrastructure/XmlLoader.h"
@@ -7,10 +7,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QQmlEngine>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QElapsedTimer>
-#include <QSaveFile>
 #include <QScreen>
 #include <QScopedValueRollback>
 #include <QUrl>
@@ -683,35 +680,8 @@ void AppController::tick() {
     ++performance_.frames;
 }
 void AppController::updateMetrics() {
-    metrics_ = WindowQueries::processMetrics();
-    metrics_["embeddedPlayback"] = playback_.monitor().embeddedMetrics();
-    metrics_["active"] = static_cast<int>(engine_.activeCount());
-    metrics_["dropped"] = static_cast<qulonglong>(engine_.dropped());
-    metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
-    metrics_["suppressedWhileHidden"] = static_cast<qulonglong>(engine_.suppressedWhileHidden());
-    metrics_["danmakuPosition"] = danmakuPosition();
-    metrics_["mediaGeneration"] = static_cast<qulonglong>(connection_.generation());
-    metrics_["playbackState"] = static_cast<int>(playbackState_);
-    performance_.collect(metrics_);
-    if (renderer_) {
-        metrics_["cacheEntries"] = renderer_->cacheEntries();
-        metrics_["cacheHits"] = static_cast<qulonglong>(renderer_->cacheHits());
-        metrics_["cacheMisses"] = static_cast<qulonglong>(renderer_->cacheMisses());
-        metrics_["renderBackend"] = renderer_->imageBackend() ? "cached-raster" : "qt-text";
-        metrics_["snapshotCount"] = renderer_->snapshotCount();
-        metrics_["imageNodes"] = renderer_->imageNodeCount();
-        metrics_["textFallbackNodes"] = renderer_->sceneEntries() - renderer_->imageNodeCount();
-        metrics_["sceneEntries"] = renderer_->sceneEntries();
-        metrics_["textureEstimatedBytes"] = renderer_->textureBytes();
-        metrics_["textureBudgetBytes"] = renderer_->textureBudgetBytes();
-        metrics_["textureDemandBytes"] = renderer_->textureDemandBytes();
-        metrics_["textureFallbackReasons"] = renderer_->textureFallbackReasons();
-    }
-    if (windows_.overlay()) {
-        metrics_["width"] = windows_.overlay()->width();
-        metrics_["height"] = windows_.overlay()->height();
-        metrics_["dpr"] = windows_.overlay()->devicePixelRatio();
-    }
+    metrics_ = RuntimeDiagnostics::collect(engine_, renderer_, windows_.overlay(), performance_,
+        playback_.monitor().embeddedMetrics(), danmakuPosition(), connection_.generation(), static_cast<int>(playbackState_));
     updatePresentationVisibility();
     emit metricsChanged();
 }
@@ -743,42 +713,8 @@ void AppController::beginDemo(int count) {
 }
 void AppController::writeReport(const QString& path) {
     updateMetrics();
-    metrics_["sessions"] = sessions_;
-    metrics_["mediaTitle"] = mediaTitle_;
-    metrics_["position"] = position_;
-    metrics_["duration"] = duration_;
-    metrics_["playing"] = playing_;
-    metrics_["status"] = status_;
-    metrics_["qtVersion"] = qVersion();
-    metrics_["requestedCount"] = total();
-    metrics_["videoPosition"] = playback_.nowPlaying().position();
-    metrics_["videoDuration"] = playback_.nowPlaying().duration();
-    metrics_["videoPlaying"] = playback_.nowPlaying().playing();
-    metrics_["videoActive"] = playback_.nowPlaying().active();
-    metrics_["videoViewportShown"] = playback_.videoViewport().shown();
-    metrics_["videoOverlayFollow"] = playback_.videoViewport().followMetrics();
-    metrics_["videoHandle"] = QString::number(playback_.videoViewport().nativeHandle());
-    metrics_["videoConnection"] = playback_.media().boundSession();
-    metrics_["presentation"] = playback_.presentation().diagnostics();
-    metrics_["fullscreen"] = playback_.presentation().fullscreen();
-    metrics_["fullscreenControlsVisible"] = playback_.presentation().controlsVisible();
-    metrics_["videoError"] = playback_.nowPlaying().error();
-    metrics_["validationElapsedSeconds"] = property("validationElapsedSeconds");
-    metrics_["validationFullscreenSamples"] = property("validationFullscreenSamples");
-    metrics_["validationQmlWarning"] = property("validationQmlWarning");
-    metrics_["validationPlayingSamples"] = property("validationPlayingSamples");
-    metrics_["validationChecks"] = property("validationChecks");
-    metrics_["metricNote"] =
-        "p95/p99 are GUI tick intervals; presentedPerSecond counts overlay frameSwapped, not optical FPS; CPU normalized across logical processors";
-    if (windows_.overlay()) {
-        metrics_["refreshRate"] = windows_.overlay()->screen()->refreshRate();
-        metrics_.insert(WindowQueries::windowMetrics(windows_.overlay()->winId()));
-    }
-    QSaveFile file(path);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(QJsonObject::fromVariantMap(metrics_)).toJson());
-        file.commit();
-    }
+    RuntimeDiagnostics::writeReport(path, metrics_, playback_, windows_.overlay(), *this,
+        {sessions_, mediaTitle_, position_, duration_, playing_, status_, total()});
 }
 void AppController::setDanmakuVisible(bool visible) {
     if (danmakuVisible_ == visible)

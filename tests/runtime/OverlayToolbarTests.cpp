@@ -21,6 +21,22 @@
 class OverlayToolbarTests : public QObject {
     Q_OBJECT
 private slots:
+    void reportWithoutAttachedWindow() {
+        QTemporaryDir dir;
+        AppController app(dir.path(), nullptr, {}, dir.path());
+        app.setProperty("validationElapsedSeconds", 7);
+        const auto path = dir.filePath("metrics.json");
+        app.writeReport(path);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto json = QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(json.value("validationElapsedSeconds").toInt(), 7);
+        QCOMPARE(json.value("requestedCount").toInt(-1), app.total());
+        QCOMPARE(json.value("videoActive").toBool(true), false);
+        QVERIFY(json.contains("mediaGeneration"));
+        QVERIFY(json.contains("presentation"));
+        QVERIFY(!json.contains("refreshRate"));
+    }
     void frameCallbacksBelongToCurrentBinding() {
         PerformanceMonitor metrics;
         OverlayFrameDriver driver(metrics, [] { return OverlayFrameDriver::State{}; }, [] {}, [] {});
