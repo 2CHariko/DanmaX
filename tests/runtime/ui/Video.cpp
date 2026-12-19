@@ -439,10 +439,24 @@ void UiWorkflowTests::videoDropWorkflow() {
                 heading->setProperty("text", original);
             }
             QVERIFY(feedback->property("dragActive").toBool());
+            // A shared tooltip can appear under a stationary pointer while
+            // resizing. It must not behave like an interactive popup.
+            QQmlExpression tip(qmlContext(feedback), feedback, "ToolTip.show('resize', 5000)");
+            tip.evaluate();
+            QVERIFY2(!tip.hasError(), qPrintable(tip.error().toString()));
+            QQmlExpression tipVisible(qmlContext(feedback), feedback, "ToolTip.toolTip.visible");
+            QTRY_VERIFY(tipVisible.evaluate().toBool());
             window->resize(1080, 760);
             QTest::qWait(80);
             QTRY_COMPARE(drop->size(), QSizeF(window->size()));
-            QVERIFY(feedback->property("dragActive").toBool());
+            QQmlExpression layers(qmlContext(feedback), feedback,
+                "Overlay.overlay.children.filter(item => item.visible).map(item => String(item)).join(', ')");
+            QVERIFY2(feedback->property("dragActive").toBool(),
+                qPrintable(QString("enabled=%1 engaged=%2 layers=%3").arg(drop->isEnabled())
+                    .arg(feedback->property("engaged").toBool()).arg(layers.evaluate().toString())));
+            QQmlExpression hideTip(qmlContext(feedback), feedback, "ToolTip.hide()");
+            hideTip.evaluate();
+            QVERIFY(!hideTip.hasError());
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY(!feedback->property("dragActive").toBool());
             QTRY_VERIFY(!feedback->property("blurLoaded").toBool()); leave();

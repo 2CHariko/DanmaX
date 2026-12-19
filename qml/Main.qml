@@ -262,7 +262,10 @@ ApplicationWindow {
         paintFeedback: !root.backend.embeddedVideo
         // This is a sibling of the captured UI, outside the popup overlay.
         enabled: root.visible && root.visibility !== Window.Minimized
-            && !root.Overlay.overlay.children.some(item => item.visible)
+            // The shared tooltip can open during a resize. Its popup item is
+            // passive, while menus and dialogs must still block file drops.
+            && !root.Overlay.overlay.children.some(item => item.visible
+                && item !== dropFeedback.ToolTip.toolTip.contentItem?.parent)
             && !(matchingWindow.item && matchingWindow.item.visible)
             && !pickers.choosingPlayer
     }
