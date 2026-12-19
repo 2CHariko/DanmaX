@@ -61,9 +61,17 @@ Invoke-ProjectEnvironment {
     [IO.File]::WriteAllText((Join-Path $report 'stderr.txt'), $stderr.Result)
     # FFmpeg can report decoder errors during shutdown even when the player exits successfully.
     $decodeErrors = [regex]::Matches($stderr.Result, '(?im)^.*(?:\b(?:thread_)?get_buffer\(\) failed|decode_slice_header error|\[h264[^\]]*\]\s+no frame!).*$')
-    @{exitCode=$process.ExitCode; decodeErrorLines=$decodeErrors.Count; exitedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json |
+    # Read after process exit to include native window teardown. Normal VLC
+    # WinProc WM_DESTROY messages do not indicate external Qt surface loss.
+    $appLog = [IO.File]::ReadAllText((Join-Path $report 'app.log'))
+    $externalDestroy = [regex]::Matches($appLog, 'External WM_DESTROY received').Count
+    $alphaMismatch = [regex]::Matches($appLog, 'Swapchain says surface has alpha').Count
+    $thumbnailFailures = [regex]::Matches($appLog, 'SetThumbNailClip failed').Count
+    @{exitCode=$process.ExitCode; decodeErrorLines=$decodeErrors.Count; externalDestroyWarnings=$externalDestroy;
+        alphaMismatchWarnings=$alphaMismatch; thumbnailFailures=$thumbnailFailures; exitedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json |
         Set-Content -LiteralPath (Join-Path $report 'exit.json') -Encoding utf8
     if ($decodeErrors.Count -gt 0) { throw "Decoder errors detected. Inspect $report/stderr.txt" }
+    if ($externalDestroy -or $alphaMismatch) { throw "Window lifecycle or alpha warnings detected. Inspect $report/app.log" }
     $result = Get-Content -LiteralPath (Join-Path $report 'result.json') -Raw | ConvertFrom-Json
     # The fullscreen driver deliberately pauses for four seconds every five
     # minutes, in addition to the initial contract checks covered by the margin.
