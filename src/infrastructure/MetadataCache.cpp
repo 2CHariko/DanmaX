@@ -1,5 +1,5 @@
 #include "infrastructure/MetadataCache.h"
-#include <QCryptographicHash>
+#include "infrastructure/MetadataEnvelope.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,10 +10,8 @@
 #include <QDebug>
 #include <algorithm>
 
-namespace {
-constexpr qint64 maxJson = 16LL * 1024 * 1024;
-constexpr qint64 maxCover = 8LL * 1024 * 1024;
-}
+using MetadataEnvelope::maxJson;
+using MetadataEnvelope::maxCover;
 MetadataCache::MetadataCache(QString root, QObject* parent)
     : MetadataCache(std::move(root), Policy{}, parent) {}
 MetadataCache::MetadataCache(QString root, Policy policy, QObject* parent)
@@ -23,7 +21,7 @@ MetadataCache::MetadataCache(QString root, Policy policy, QObject* parent)
 }
 MetadataCache::~MetadataCache() { queue_.waitForDone(); ++epoch_; }
 QString MetadataCache::digest(const QByteArray& value) {
-    return QString::fromLatin1(QCryptographicHash::hash(value, QCryptographicHash::Sha256).toHex());
+    return MetadataEnvelope::digest(value);
 }
 QString MetadataCache::directory(bool cover) const { return QDir(root_).filePath(cover ? "covers" : "json"); }
 bool MetadataCache::safeDirectory(const QString& path) const {
@@ -59,14 +57,10 @@ MetadataCache::Record MetadataCache::readFile(const QString& path, const QString
     const auto doc = QJsonDocument::fromJson(file.readAll());
     file.close();
     auto object = doc.object();
-    if (!doc.isObject() || object.value("version").toInt() != 1 || object.value("key").toString() != key
-        || object.value("cover").toBool() != cover) return record;
-    record.fetchedAt = QDateTime::fromString(object.value("fetchedAt").toString(), Qt::ISODateWithMs).toUTC();
+    record.fetchedAt = MetadataEnvelope::validate(object, key, cover);
     if (!record.fetchedAt.isValid()) return {};
     if (cover) {
         const auto blob = object.value("blob").toString();
-        if (blob != digest(key.toUtf8()) + '-' + object.value("contentHash").toString() + ".img"
-            || object.value("contentHash").toString().size() != 64 || blob.contains('/') || blob.contains('\\')) return {};
         const auto blobPath = QDir(directory(true)).filePath(blob);
         QFile image(blobPath);
         if (QFileInfo(blobPath).isSymLink() || !image.open(QIODevice::ReadOnly) || image.size() > maxCover) return {};
@@ -75,7 +69,6 @@ MetadataCache::Record MetadataCache::readFile(const QString& path, const QString
         record.localUrl = QUrl::fromLocalFile(blobPath);
     } else {
         const auto payload = object.value("payload");
-        if (!payload.isArray() && !payload.isObject()) return {};
         record.data = (payload.isArray() ? QJsonDocument(payload.toArray()) : QJsonDocument(payload.toObject())).toJson(QJsonDocument::Compact);
         if (record.data.size() > maxJson) return {};
     }
@@ -104,13 +97,13 @@ void MetadataCache::write(const QString& key, bool cover, QByteArray data, QDate
         Record record{data, fetchedAt, {}, true};
         const auto dir = directory(cover);
         bool saved = safeDirectory(dir) && QDir().mkpath(dir);
-        QJsonObject object{{"version", 1}, {"key", key}, {"cover", cover},
-            {"fetchedAt", fetchedAt.toUTC().toString(Qt::ISODateWithMs)}, {"lastUsed", now().toString(Qt::ISODateWithMs)}};
+        auto object = MetadataEnvelope::create(key, cover, fetchedAt, now());
         const auto path = QDir(dir).filePath(digest(key.toUtf8()) + ".json");
         QString blobPath;
         if (cover) {
-            object["contentHash"] = digest(data);
-            const auto name = digest(key.toUtf8()) + '-' + digest(data) + ".img";
+            const auto hash = digest(data);
+            object["contentHash"] = hash;
+            const auto name = MetadataEnvelope::blobName(key, hash);
             object["blob"] = name;
             blobPath = QDir(dir).filePath(name);
             saved = saved && data.size() <= maxCover;
@@ -168,10 +161,8 @@ void MetadataCache::maintain(const QSet<QString>& pins, const QSet<QString>& cov
             const auto obj = QJsonDocument::fromJson(file.readAll()).object();
             file.close();
             const auto key = obj.value("key").toString();
-            if (obj.value("version").toInt() != 1 || obj.value("cover").toBool() != (kind != 0)
-                || !QDateTime::fromString(obj.value("fetchedAt").toString(), Qt::ISODateWithMs).isValid()
-                || info.fileName() != digest(key.toUtf8()) + ".json"
-                || (!kind && !obj.value("payload").isArray() && !obj.value("payload").isObject())) {
+            if (!MetadataEnvelope::validate(obj, key, kind != 0).isValid()
+                || info.fileName() != digest(key.toUtf8()) + ".json") {
                 if (!QFile::remove(info.filePath())) totals[kind] += info.size();
                 continue;
             }
@@ -179,11 +170,8 @@ void MetadataCache::maintain(const QSet<QString>& pins, const QSet<QString>& cov
             qint64 size = info.size();
             if (kind) {
                 blob = obj.value("blob").toString();
-                const auto hash = obj.value("contentHash").toString();
                 const QFileInfo blobInfo(QDir(dir).filePath(blob));
-                if (hash.size() != 64 || blob != digest(key.toUtf8()) + '-' + hash + ".img"
-                    || blob.contains('/') || blob.contains('\\') || !blobInfo.isFile() || blobInfo.isSymLink()
-                    || blobInfo.size() > maxCover) {
+                if (!blobInfo.isFile() || blobInfo.isSymLink() || blobInfo.size() > maxCover) {
                     if (!QFile::remove(info.filePath())) totals[kind] += info.size();
                     continue;
                 }

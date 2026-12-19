@@ -1,5 +1,6 @@
 #pragma once
 #include "infrastructure/MetadataCache.h"
+#include "infrastructure/AnimeMetadataParser.h"
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -12,7 +13,6 @@
 #include <QDate>
 #include <memory>
 #include <algorithm>
-#include <stop_token>
 
 class CoverCache;
 class AnimeMetadataService final : public QObject {
@@ -108,20 +108,8 @@ signals:
     void searchChanged();
     void cacheChanged();
 private:
-    struct CalendarParsed {
-        QVariantList weeklyCalendar, airingToday, topRated;
-        QVariantMap heroAnime;
-        QString error;
-    };
-    enum class Kind { Calendar, Subject, Episodes, Search };
-    struct Result {
-        QVariant value;
-        QDateTime fetchedAt;
-        bool available = false;
-        bool refreshing = false;
-        bool stale = false;
-        QString error;
-    };
+    using Kind = AnimeMetadataParser::Kind;
+    using Result = AnimeMetadataParser::Result;
     struct Watch { QString scope; std::function<void(Result)> callback; };
     struct Job {
         QString key, identity;
@@ -133,9 +121,6 @@ private:
         bool active = true;
         bool force = false;
     };
-    static CalendarParsed parseCalendarJson(const QByteArray&, int weekday, std::stop_token stop = {});
-    static QVariantMap parseSubjectDetail(const QByteArray&, const QByteArray& episodes = {}, std::stop_token stop = {});
-    static Result parseResource(Kind kind, const QString& identity, const QByteArray& data, int weekday);
     QString resourceKey(Kind kind, const QString& identity) const;
     void request(Kind kind, QString identity, QString scope, bool force, std::function<void(Result)> callback);
     void cached(const std::shared_ptr<Job>& job, MetadataCache::Record record, bool legacy = false);
