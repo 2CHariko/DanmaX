@@ -20,7 +20,9 @@ $violations = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File 
                 '^(infrastructure|platform)/' { $header -match '^(application|renderer|presentation|app)/' }
                 '^application/(?!AppController)' { $header -match '^(application/AppController\.h|presentation/|renderer/|QQuick|QQml)' }
                 '^presentation/' { $header -match '^(application/AppController\.h|app/)' }
-                '^application/AppController\.' { $header -match '^(QQuickWindow|QSaveFile|QJsonDocument|QNetwork)' }
+                '^application/AppController\.' {
+                    $header -match '^(QQuickWindow|QSaveFile|QJsonDocument|QNetwork|application/playback/MediaConnection\.h|core/MediaTimeline\.h|renderer/RenderSettingsController\.h)'
+                }
                 '^(application/DanmakuLibrary|infrastructure/AnimeMetadataService)\.' {
                     $header -match '^QNetwork(AccessManager|Request|Reply)'
                 }

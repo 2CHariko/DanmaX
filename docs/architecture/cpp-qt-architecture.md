@@ -94,7 +94,9 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 - `MetadataEnvelope` 统一版本 1 缓存的字段、文件名和有效性校验。磁盘操作、容量控制与清理仍由 `MetadataCache` 串行执行。
 - **播放中心与互斥任务**：`NowPlayingModel` 按 `MediaSession` 与 `DanmakuSession` 的当前所有者投影状态与控制能力；`PlaybackCoordinator` 负责双任务互斥交接，`AppController` 持有唯一弹幕引擎、帧驱动与覆盖层。详见 [双任务工作流](dual-workflows.md) 与 [播放中心](now-playing.md)。
 - 两个会话通过 `StandalonePlayback` 和 `MediaPlaybackHost` 使用播放能力。播放模型通过构造参数获得会话、任务协调器、媒体监视器、定位控制器和打开服务。模型通过信号请求交接或结束任务。
-- `MediaConnection` 检查会话、连接代次和采样时间。连接超时与帧时钟超时分别处理，统计计时器不再负责判定连接失效。
+- `RuntimeSettings` 比较设置快照，更新两类任务的服务器、首页筛选和日志设置。偏移与繁简转换通过信号触发。连续渲染设置变更合并到下一次事件循环，启动或绘制前可立即应用。更换渲染器时取消旧更新并重新计算布局。
+- `MediaSampling` 分别维护 `MediaConnection` 与 `MediaTimeline` 的采样时间。前者在未加载弹幕时仍检查连接，后者允许换源后重放当前采样。播放中心先接收原始位置，弹幕时钟再根据采样时间和倍速推算展示位置。同步通知可能触发换片，返回后须复核会话与代次。
+- 连接过期检查与帧时钟超时分别处理。断连后延迟 1.5 秒清理活跃弹幕，保留数据源。重连或重置时间轴时取消待执行的清理。
 - 每个 XML 入口各自持有 `SourcePreparationService`。每个队列最多运行一个任务。换源时请求协作取消，清除待执行工作并撤销旧结果的提交资格。仅在销毁时等待工作结束。繁简转换通过独立队列处理。
 - **视频打开与后端契约**：`VideoOpenService` 通过 `IExternalPlayerAdapter` 与 `ExternalPlayerRegistry` 接入 PotPlayer x64、VLC 3.x x64（及开发版内置 libVLC）；`MediaPlaybackBackend` 统一采样、控制与生命周期能力。详见 [外部播放器预设与契约](../playback/external-players.md)。
 - **定位事务**：视频定位与历史续播统一经由唯一 `SeekController` 编排，严格区分 `Rejected`、`Submitted` 与 `Unknown` 状态。详见 [公共定位事务](seek-transactions.md)。

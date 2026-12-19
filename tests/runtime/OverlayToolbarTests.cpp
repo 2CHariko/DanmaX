@@ -137,6 +137,69 @@ private slots:
         QVERIFY(controller.sourceTitle().isEmpty());
     }
 
+    void coalescedSettingsFollowCurrentRenderer() {
+        QTemporaryDir dir;
+        AppController app(dir.path(), nullptr, {}, dir.path());
+        QQuickWindow overlay;
+        overlay.resize(800, 600);
+        DanmakuItem previous, current;
+        auto* settings = qobject_cast<SettingsStore*>(app.settings());
+        QVERIFY(settings);
+        app.attach(&previous, &overlay);
+        settings->setValue("opacity", 0.65);
+        app.attach(&current, &overlay);
+        QSignalSpy changes(&current, &QQuickItem::opacityChanged);
+        settings->setValue("opacity", 0.6);
+        settings->setValue("opacity", 0.5);
+        QCOMPARE(changes.size(), 0);
+        QTRY_COMPARE(current.opacity(), 0.5);
+        QCOMPARE(changes.size(), 1);
+        QCOMPARE(previous.opacity(), 1.0);
+    }
+
+    void sessionSwitchDuringHealthNotification() {
+        QTemporaryDir dir;
+        AppController app(dir.path(), nullptr, {}, dir.path());
+        auto* monitor = app.findChild<MediaMonitor*>();
+        QVERIFY(monitor);
+        QObject::disconnect(monitor, nullptr, &app, nullptr);
+        QQuickWindow overlay;
+        overlay.resize(800, 600);
+        DanmakuItem renderer;
+        renderer.setParentItem(overlay.contentItem());
+        app.attach(&renderer, &overlay);
+        app.beginDemo(10);
+        app.stop();
+        app.setRenderTestSession("before");
+        app.start(false);
+        bool switched = false;
+        connect(&app, &AppController::stateChanged, &overlay, [&] {
+            if (switched || !app.targetSessionConnected()) return;
+            switched = true;
+            app.setRenderTestSession("after");
+        });
+        MediaSample sample;
+        sample.found = true;
+        sample.duration = 120;
+        sample.position = 15;
+        sample.playback = MediaSample::Playback::Paused;
+        const auto send = [&](const QString& id) {
+            sample.id = sample.identity = sample.title = id;
+            sample.generation = monitor->generation();
+            sample.observedAt = MediaMonitor::monotonicSeconds();
+            QVERIFY(QMetaObject::invokeMethod(&app, "onSample", Qt::DirectConnection, Q_ARG(MediaSample, sample)));
+        };
+        send("before");
+        QVERIFY(switched);
+        QVERIFY(!app.targetSessionConnected());
+        QCOMPARE(app.position(), 0.0);
+        QCOMPARE(app.playbackState(), AppController::WaitingForPlayer);
+        send("after");
+        QVERIFY(app.targetSessionConnected());
+        QCOMPARE(app.position(), 15.0);
+        QCOMPARE(app.mediaTitle(), QStringLiteral("after"));
+    }
+
     void syncStateFreshnessAndOffset() {
         QTemporaryDir dir;
         AppController controller(dir.path(), nullptr, {}, dir.path());
