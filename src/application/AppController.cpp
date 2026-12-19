@@ -299,9 +299,8 @@ void AppController::configure() {
     if (changedKey("logToFile") || changedKey("logLevel"))
         logs_.configure(s["logToFile"].toBool(), s["logLevel"].toString());
     if (running_ && !manual_ && lastSettings_.value("timeOffset") != s["timeOffset"]) {
-        if (syncConnected_) {
-            mediaClock_.advance(MediaMonitor::monotonicSeconds());
-            position_ = mediaClock_.position();
+        if (timeline_.connected()) {
+            position_ = timeline_.advance(MediaMonitor::monotonicSeconds());
         }
         resetDanmakuTimeline();
         emit metricsChanged();
@@ -471,9 +470,7 @@ void AppController::start(bool manual) {
     manual_ = manual;
     position_ = 0;
     duration_ = manual ? loadedDuration_ : 0;
-    mediaClock_ = {};
-    syncConnected_ = false;
-    lastSampleObservedAt_ = 0;
+    timeline_ = {};
     connection_.select(monitor_.select(boundSession(), !automaticCommit_));
     awaitingInitialExposure_ = manual && overlay_ && !overlay_->isExposed();
     if (auto* quick = qobject_cast<QQuickWindow*>(overlay_.data())) {
@@ -485,7 +482,6 @@ void AppController::start(bool manual) {
     snapshotDirty_ = true;
     rate_ = 1;
     mediaIdentity_.clear();
-    sampleTime_.invalidate();
     engine_.seek(danmakuPosition());
     renderer_->present(engine_);
     updatePresentationVisibility(true, false);
@@ -623,9 +619,7 @@ void AppController::resetPlayback(bool unloadSource) {
         quick->hide();
         quick->releaseResources();
     } else if (overlay_) overlay_->hide();
-    mediaClock_ = {};
-    syncConnected_ = false;
-    lastSampleObservedAt_ = 0;
+    timeline_ = {};
     connection_.select(monitor_.select(boundSession(), !automaticSource_));
     mediaIdentity_.clear();
     mediaTitle_.clear();
@@ -633,7 +627,6 @@ void AppController::resetPlayback(bool unloadSource) {
     duration_ = loadedDuration_;
     rate_ = 1;
     frameTime_.invalidate();
-    sampleTime_.invalidate();
     foregroundTime_.invalidate();
     foreground_ = true;
     performance_.resetWindow();
@@ -673,8 +666,8 @@ void AppController::setRenderTestSession(const QString& id) {
     renderTestSession_ = id; connection_.select(monitor_.select(id, true));
     connection_.reset();
     if (!manual_) {
-        syncConnected_ = false; mediaClock_ = {}; lastSampleObservedAt_ = 0;
-        position_ = 0; duration_ = 0; mediaIdentity_.clear(); sampleTime_.invalidate();
+        timeline_ = {};
+        position_ = 0; duration_ = 0; mediaIdentity_.clear();
         if (running_) {
             playing_ = false; resetDanmakuTimeline(); setPlaybackState(WaitingForPlayer);
             updatePresentationVisibility(true, false); emit stateChanged(); emit metricsChanged();
@@ -702,7 +695,7 @@ double AppController::sourceTime() const {
 }
 void AppController::resetDanmakuTimeline() {
     engine_.seek(danmakuPosition());
-    mediaClock_.takeMotion();
+    timeline_.takeMotion();
     snapshotDirty_ = true;
     if (renderer_) {
         if (danmakuVisible_) renderer_->present(engine_);
@@ -735,20 +728,16 @@ void AppController::onSample(const MediaSample& s) {
         nowPlaying_.observe(s);
     }
     if (!running_ || manual_ || s.generation != connection_.generation() ||
-        s.id != boundSession() ||
-        !std::isfinite(s.observedAt) || s.observedAt <= lastSampleObservedAt_)
+        s.id != boundSession())
         return;
     const double receivedAt = MediaMonitor::monotonicSeconds();
-    const double age = receivedAt - s.observedAt;
-    if (!danmaku::TimelinePolicy::fresh(age)) return;
-    lastSampleObservedAt_ = s.observedAt;
+    if (!timeline_.acceptObservation(s.observedAt, receivedAt)) return;
     ++performance_.mediaSamples;
     if (!s.usableTimeline() && s.playback != MediaSample::Playback::Stopped) {
-        mediaClock_.freeze(receivedAt);
-        if (syncConnected_) position_ = mediaClock_.position();
-        syncConnected_ = false;
+        const bool wasConnected = timeline_.connected();
+        timeline_.disconnect(receivedAt);
+        if (wasConnected) position_ = timeline_.position();
         playing_ = false;
-        sampleTime_.invalidate();
         if (playbackState_ != WaitingForPlayer) {
             setPlaybackState(WaitingForPlayer);
             emit stateChanged();
@@ -766,22 +755,20 @@ void AppController::onSample(const MediaSample& s) {
     const bool stopped = s.playback == MediaSample::Playback::Stopped;
     const auto identity = coordinator_.owner() == PlaybackCoordinator::Media
         ? boundSession() + ':' + QString::number(media_.taskId()) : s.identity;
-    const bool changed = !syncConnected_ || mediaIdentity_ != identity ||
+    const bool changed = !timeline_.connected() || mediaIdentity_ != identity ||
                          (stopped && playbackState_ != PlayerStopped);
-    const bool reset = mediaClock_.synchronize(actual, rate, samplePlaying, s.observedAt, receivedAt, changed);
+    const bool reset = timeline_.synchronize(actual, rate, samplePlaying, receivedAt, changed);
     if (reset) {
         ++performance_.sampleResets;
     }
     mediaIdentity_ = identity;
     mediaTitle_ = s.title;
     duration_ = s.duration;
-    position_ = s.duration > 0 ? std::min(mediaClock_.position(), s.duration) : mediaClock_.position();
+    position_ = timeline_.position(s.duration);
     rate_ = rate;
     playing_ = samplePlaying;
-    syncConnected_ = true;
     if (reset) resetDanmakuTimeline();
     if (playing_ && renderer_) renderer_->update();
-    sampleTime_.start();
     setPlaybackState(stopped ? PlayerStopped : playing_ ? Playing : Paused);
     updatePresentationVisibility(true, false);
     emit stateChanged();
@@ -802,21 +789,17 @@ void AppController::tick() {
     awaitingInitialExposure_ = false;
     frameTime_.restart();
     performance_.recordInterval(elapsed);
-    if (!manual_ && syncConnected_ && sampleTime_.isValid() &&
-        MediaMonitor::monotonicSeconds() - lastSampleObservedAt_ > danmaku::TimelinePolicy::maxSampleAge) {
-        mediaClock_.freeze(MediaMonitor::monotonicSeconds());
-        playing_ = false;
-        position_ = mediaClock_.position();
-        syncConnected_ = false;
-        setPlaybackState(SyncTimeout);
-        emit stateChanged();
-    }
-    if (playing_) {
-        if (manual_)
-            position_ += elapsed;
-        else if (sampleTime_.isValid()) {
-            mediaClock_.advance(MediaMonitor::monotonicSeconds());
-            position_ = duration_ > 0 ? std::min(mediaClock_.position(), duration_) : mediaClock_.position();
+    if (manual_) {
+        if (playing_) position_ += elapsed;
+    } else if (timeline_.connected()) {
+        const double now = MediaMonitor::monotonicSeconds();
+        if (timeline_.expire(now)) {
+            playing_ = false;
+            position_ = timeline_.position();
+            setPlaybackState(SyncTimeout);
+            emit stateChanged();
+        } else if (playing_) {
+            position_ = timeline_.advance(now, duration_);
         }
     }
     if (manual_ && demo_ && position_ > duration_) {
@@ -824,7 +807,7 @@ void AppController::tick() {
         engine_.seek(0);
     }
     const bool renderable = visible_ && overlay_ && overlay_->isVisible() && overlay_->isExposed();
-    const double motion = manual_ ? elapsed : mediaClock_.takeMotion();
+    const double motion = manual_ ? elapsed : timeline_.takeMotion();
     QElapsedTimer stage;
     stage.start();
     engine_.tick(sourceTime(), motion, playing_,

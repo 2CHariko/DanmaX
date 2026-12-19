@@ -4,7 +4,7 @@
 #include "application/diagnostics/PerformanceMonitor.h"
 #include "infrastructure/AnimeMetadataService.h"
 #include "core/DanmakuEngine.h"
-#include "core/MediaClock.h"
+#include "core/MediaTimeline.h"
 #include "application/DanmakuLibrary.h"
 #include "application/AutomaticDanmaku.h"
 #include "application/VideoOpenService.h"
@@ -265,7 +265,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     danmaku::Engine engine_;
     danmaku::Dataset rawItems_;
     LatestPreparation<danmaku::Dataset> conversion_;
-    danmaku::MediaClock mediaClock_;
+    danmaku::MediaTimeline timeline_;
     QPointer<DanmakuItem> renderer_;
     QPointer<QWindow> overlay_;
     QPointer<QWindow> toolbarWindow_;
@@ -274,11 +274,9 @@ class AppController final : public QObject, private StandalonePlayback, private 
     ToolbarPointerMonitor toolbarPointer_;
     WindowLayerController windowLayers_;
     QTimer timer_, connectionTimer_, metricsTimer_, disconnectCleanup_;
-    QElapsedTimer frameTime_, sampleTime_, foregroundTime_;
+    QElapsedTimer frameTime_, foregroundTime_;
     SourcePreparationService loader_;
     quint64 onlineLoadGeneration_{};
-    double lastSampleObservedAt_{};
-    bool syncConnected_{};
     PlaybackState playbackState_{Empty};
     QString sourceTitle_;
     QString renderTestSession_; // Synthetic clock input for C++ renderer tests, never persisted or exposed to QML.

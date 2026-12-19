@@ -1,5 +1,5 @@
 #include "core/PlaybackClock.h"
-#include "core/MediaClock.h"
+#include "core/MediaTimeline.h"
 #include <cmath>
 #include <chrono>
 #include <iostream>
@@ -13,6 +13,20 @@ int main() {
         return condition;
     };
     bool ok = true;
+    danmaku::MediaTimeline timeline;
+    ok &= check(!timeline.acceptObservation(11, 10) && !timeline.acceptObservation(7, 10),
+                "Future and expired samples must not set the watermark");
+    ok &= check(timeline.acceptObservation(10, 10) && timeline.synchronize(3, 2, true, 10, true),
+                "Initial observation must reset the media clock");
+    ok &= check(timeline.advance(11, 4) == 4 && timeline.takeMotion() == 2,
+                "Duration bounds presentation without truncating motion");
+    ok &= check(!timeline.expire(12.5) && timeline.expire(13) && !timeline.expire(14),
+                "Timeout must fire exactly once beyond the freshness boundary");
+    ok &= check(timeline.advance(15) == 9 && !timeline.acceptObservation(10, 10),
+                "Disconnection freezes playback and rejects duplicate observations");
+    ok &= check(timeline.acceptObservation(16, 16) && timeline.synchronize(1, 1, false, 16, true)
+                && timeline.advance(17) == 1 && timeline.takeMotion() == 0,
+                "Paused reconnection must discard old motion");
     clock.advance(20ms);
     ok &= check(clock.position() == 0us, "Initially paused clock must not advance");
     clock.setPaused(false);
