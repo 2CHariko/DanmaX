@@ -21,6 +21,7 @@ signals:
     void failed(const QString& message);
 private:
     struct Request;
+    void startNative(const std::shared_ptr<Request>& request, WId handle);
     std::shared_ptr<Request> request_;
     QMetaObject::Connection ownerDestroyed_;
 };

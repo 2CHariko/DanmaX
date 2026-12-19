@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QPointer>
 #include <QThread>
 #include <QTimer>
 #include <qt_windows.h>
@@ -109,9 +110,24 @@ RecoveryXmlPicker::~RecoveryXmlPicker() {
 
 void RecoveryXmlPicker::open(QWindow* owner) {
     if (request_ || !owner || !owner->isVisible()) return;
-    const auto hwnd = reinterpret_cast<HWND>(owner->winId());
     auto request = request_ = std::make_shared<Request>();
     ownerDestroyed_ = connect(owner, &QObject::destroyed, this, &RecoveryXmlPicker::cancel);
+    // A task handoff can invalidate the request inside the same signal delivery.
+    // Keep busy synchronous but do not enter the Shell for an obsolete request.
+    QTimer::singleShot(0, this, [this, request, window = QPointer<QWindow>(owner)] {
+        if (request->invalid.load() || !window || !window->isVisible()) {
+            disconnect(ownerDestroyed_);
+            request_.reset();
+            emit busyChanged();
+            return;
+        }
+        startNative(request, window->winId());
+    });
+    emit busyChanged();
+}
+
+void RecoveryXmlPicker::startNative(const std::shared_ptr<Request>& request, WId handle) {
+    const auto hwnd = reinterpret_cast<HWND>(handle);
     auto* thread = QThread::create([request, hwnd] {
         const auto hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         request->result = hr;
@@ -135,7 +151,6 @@ void RecoveryXmlPicker::open(QWindow* owner) {
         }
         emit busyChanged();
     });
-    emit busyChanged();
     thread->start();
 }
 
