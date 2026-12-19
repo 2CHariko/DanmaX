@@ -24,6 +24,8 @@
 
 ### 1.3 草稿提交与配置文件（`player-presets.json`）
 
+`ExternalPlayerPane` 显示当前配置摘要并持有 `ExternalPlayerDraft`。`ExternalPlayerDialog` 管理编辑周期、原生程序选择器与错误焦点。`ExternalPlayerCard` 展示一项预设，负责路径输入、默认选择与候选操作。保存时先提交尚未失焦的输入，再由草稿模型统一校验和写入。关闭弹窗时清除待处理的路径选择并恢复草稿。
+
 路径编辑先进入草稿状态：保存后原子提交（`QSaveFile`，上限 64 KiB），取消、`Escape` 或离开页面丢弃草稿。输入回车或失焦后触发校验；粘贴路径自动清理成对双引号与首尾空白，清空路径恢复自动发现。生效路径变更会取消旧的打开事务。
 
 ```json
