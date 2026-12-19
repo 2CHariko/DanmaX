@@ -1,5 +1,5 @@
 #requires -Version 7.0
-param([string] $Baseline = '19c69bc')
+param([string] $Baseline = '19c69bc', [switch] $Test)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath("$PSScriptRoot/..")
 $base = git -C $root rev-parse --verify --end-of-options "$Baseline^{commit}"
@@ -21,3 +21,19 @@ foreach ($scope in @('qml','src/application/AppController.h','src/application/No
     if ($missing) { throw "$scope 缺少基线名称 $($missing.InputObject -join ', ')" }
 }
 Write-Host "已核对 $Baseline 的静态对象名、播放属性与命令名称。"
+
+if ($Test) {
+    . "$PSScriptRoot/common.ps1"
+    Invoke-ProjectEnvironment {
+        $runner = Join-Path (Get-ToolPaths).Qt 'bin/qmltestrunner.exe'
+        $env:QT_QPA_PLATFORM = 'offscreen'
+        $env:QT_QUICK_BACKEND = 'software'
+        $result = Get-ProjectPath ("out/validation/qml-" + [Guid]::NewGuid().ToString('N') + ".txt")
+        New-Item -ItemType Directory -Force (Split-Path -Parent $result) | Out-Null
+        try {
+            Invoke-Checked $runner @('-input', (Get-ProjectPath 'tests/qml'), '-o', "$result,txt")
+        } finally {
+            if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result | Out-Host }
+        }
+    }
+}

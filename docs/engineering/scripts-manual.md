@@ -18,7 +18,7 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `prepare-qwindowkit.ps1` | `[-Offline]` | 准备并校验 `toolchain/qwindowkit.lock.json` 锁定的 QWindowKit 源码 |
 | `prepare-fluent-assets.ps1` | `[-Offline]` | 生成并更新 Fluent System Icons 深色改色 SVG 派生稿 |
 | `verify-architecture.ps1` | — | 静态检查核心、渲染、平台和会话的直接依赖 |
-| `verify-qml-contracts.ps1` | `[-Baseline 19c69bc]` | 比较本地 Git 提交中的静态对象名和主要播放属性、命令名称。不能替代运行时绑定和交互测试 |
+| `verify-qml-contracts.ps1` | `[-Baseline 19c69bc] [-Test]` | 比较静态对象名和主要播放属性、命令名称。指定 `-Test` 时使用项目内动态 Qt 离屏运行 `tests/qml` 中的组件测试。真实窗口交互仍由 `ui_workflow` 等测试覆盖 |
 | `verify-settings.ps1` | `[-Executable <路径>]` | 用隔离目录首次运行，逐行核对默认配置模板 |
 | `test-repeat.ps1` | `[-Target <测试程序名>] [-Case <用例名>] [-Count 30]` | 离屏重复执行动态 Release 的 Qt Test 用例。默认验证同步超时，跳过也计为失败 |
 | `validate-refactor.ps1` | `[-Repeat] [-IncludeUi]` | 依次检查依赖、图标和界面契约，构建并测试核心与动态 Release，再检查默认配置。可选重复测试与界面截图 |
