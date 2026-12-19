@@ -1,4 +1,5 @@
 #include "application/AppController.h"
+#include "presentation/OverlayFrameDriver.h"
 #include "platform/windows/ToolbarInputFilter.h"
 #include "platform/windows/ToolbarPointerMonitor.h"
 #include "infrastructure/SettingsStore.h"
@@ -20,6 +21,25 @@
 class OverlayToolbarTests : public QObject {
     Q_OBJECT
 private slots:
+    void frameCallbacksBelongToCurrentBinding() {
+        PerformanceMonitor metrics;
+        OverlayFrameDriver driver(metrics, [] { return OverlayFrameDriver::State{}; }, [] {}, [] {});
+        QQuickWindow first, second;
+        driver.attach(&first);
+        driver.prepare(true);
+        QVERIFY(!driver.elapsedSeconds().has_value());
+        QVERIFY(QMetaObject::invokeMethod(&first, "frameSwapped", Qt::DirectConnection));
+        driver.attach(&second);
+        QCoreApplication::sendPostedEvents(&driver, QEvent::MetaCall);
+        QCOMPARE(metrics.renderedFrames, quint64(0));
+        driver.attach(&second);
+        QVERIFY(QMetaObject::invokeMethod(&second, "frameSwapped", Qt::DirectConnection));
+        QCoreApplication::sendPostedEvents(&driver, QEvent::MetaCall);
+        QCOMPARE(metrics.renderedFrames, quint64(1));
+        driver.attach(nullptr);
+        QVERIFY(QMetaObject::invokeMethod(&second, "afterAnimating", Qt::DirectConnection));
+        QCOMPARE(metrics.animationCallbacks, quint64(0));
+    }
     void internalRendererLifecycleAndRetainedSource() {
         QTemporaryDir dir;
         AppController controller(dir.path(), nullptr, {}, dir.path());

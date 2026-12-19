@@ -9,7 +9,7 @@
 #include <QQmlEngine>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QQuickWindow>
+#include <QElapsedTimer>
 #include <QSaveFile>
 #include <QScreen>
 #include <QScopedValueRollback>
@@ -32,7 +32,10 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
       media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this, seek_, &videoOpen_, &players_, &monitor_),
       nowPlaying_(media_, danmaku_, coordinator_, monitor_, seek_, videoOpen_, this),
       windows_(videoViewport_, std::move(foregroundQuery), std::move(mainForegroundQuery),
-               std::move(cursorQuery), std::move(positioner), this) {
+               std::move(cursorQuery), std::move(positioner), this),
+      frames_(performance_, [this] {
+          return OverlayFrameDriver::State{running_, playing_, windows_.visible(), snapshotDirty_};
+      }, [this] { updatePresentationVisibility(); }, [this] { tick(); }) {
     connect(&logs_, &LogModel::writeFailed, this, [this](const QString& message) {
         error_ = message;
         emit stateChanged();
@@ -135,25 +138,9 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(qGuiApp, &QGuiApplication::fontDatabaseChanged, this, [this] {
         if (fontsLoaded_) refreshFontFamilies();
     });
-    timer_.setTimerType(Qt::PreciseTimer);
-    timer_.setInterval(33);
     disconnectCleanup_.setSingleShot(true);
     disconnectCleanup_.setInterval(1500);
     connect(&disconnectCleanup_, &QTimer::timeout, this, &AppController::clearDisconnectedContent);
-    // Hidden/paused windows have no continuous frame callbacks. Keep media and
-    // foreground tracking alive without driving a second visible animation loop.
-    connect(&timer_, &QTimer::timeout, this, [this] {
-        updatePresentationVisibility();
-        if (!windows_.overlay() || !windows_.overlay()->isVisible() || !windows_.overlay()->isExposed() || !windows_.visible() || !playing_) {
-            ++performance_.maintenanceTicks;
-            tick();
-        } else if (frameTime_.isValid() && frameTime_.elapsed() > 100) {
-            // Recovery after exposure/device scheduling changes: request a frame,
-            // never advance a second animation clock from this timer.
-            if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay()))
-                quick->update();
-        }
-    });
     connectionTimer_.setInterval(1000);
     connect(&connectionTimer_, &QTimer::timeout, this, [this] {
         if (connection_.expire(MediaMonitor::monotonicSeconds())) {
@@ -178,6 +165,8 @@ AppController::~AppController() {
     seek_.cancelAll();
     danmaku_.deactivate();
     media_.deactivate();
+    frames_.stop();
+    frames_.attach(nullptr);
     windows_.detach();
     settings_.flushPending();
     discardLoad();
@@ -230,30 +219,13 @@ void AppController::refreshFontFamilies(bool notify) {
     if (notify) emit fontFamiliesChanged();
 }
 void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar, QObject* mainWindow) {
-    if (windows_.overlay()) disconnect(windows_.overlay(), nullptr, this, nullptr);
     renderSettings_ = {};
     renderer_ = qobject_cast<DanmakuItem*>(renderer);
     windows_.attach(qobject_cast<QWindow*>(overlay), qobject_cast<QWindow*>(toolbar), qobject_cast<QWindow*>(mainWindow));
+    frames_.attach(renderer_ ? windows_.overlay() : nullptr);
     if (!renderer_ || !windows_.overlay()) {
         fail(QStringLiteral("弹幕窗口初始化失败"));
         return;
-    }
-    if (auto* quick = qobject_cast<QQuickWindow*>(overlay)) {
-        connect(quick, &QQuickWindow::afterAnimating, this, [this, quick] {
-            ++performance_.animationCallbacks;
-            if (running_ && windows_.visible() && quick->isVisible() && quick->isExposed() && (playing_ || snapshotDirty_)) {
-                if (playing_) ++performance_.frameTicks;
-                tick();
-            }
-        });
-        connect(
-            quick, &QQuickWindow::frameSwapped, this, [this, quick] {
-                ++performance_.renderedFrames;
-                // Item::update during afterAnimating can be consumed by the current
-                // sync. Request the NEXT frame after presentation, on the GUI thread.
-                if (running_ && playing_ && windows_.visible() && quick->isExposed())
-                    quick->update();
-            }, Qt::QueuedConnection);
     }
     configure();
 }
@@ -401,11 +373,7 @@ void AppController::start(bool manual) {
     duration_ = manual ? loadedDuration_ : 0;
     timeline_ = {};
     connection_.select(monitor_.select(boundSession(), !automaticCommit_));
-    awaitingInitialExposure_ = manual && windows_.overlay() && !windows_.overlay()->isExposed();
-    if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay())) {
-        quick->setPersistentSceneGraph(true);
-        quick->setPersistentGraphics(true);
-    }
+    frames_.prepare(manual);
     running_ = true;
     playing_ = manual;
     snapshotDirty_ = true;
@@ -415,8 +383,7 @@ void AppController::start(bool manual) {
     renderer_->present(engine_);
     updatePresentationVisibility(true, false);
     setPlaybackState(manual ? Playing : WaitingForPlayer);
-    frameTime_.start();
-    timer_.start();
+    frames_.start();
     emit stateChanged();
     emit metricsChanged();
 }
@@ -525,10 +492,9 @@ void AppController::applyChineseConversion() {
 void AppController::resetPlayback(bool unloadSource) {
     disconnectCleanup_.stop();
     disconnectedContentCleared_ = false;
-    timer_.stop();
+    frames_.stop();
     running_ = playing_ = demo_ = false;
     windows_.reset(settings_.values()["onTop"].toBool());
-    awaitingInitialExposure_ = false;
     snapshotDirty_ = true;
     if (unloadSource) {
         engine_.unload();
@@ -538,14 +504,7 @@ void AppController::resetPlayback(bool unloadSource) {
         loadedDuration_ = 0;
     } else engine_.seek(0);
     if (renderer_) renderer_->clearContent();
-    if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay())) {
-        // Hiding alone retains Qt's scene graph. Release it on its own render thread,
-        // also when foreground tracking has already hidden the overlay.
-        quick->setPersistentSceneGraph(false);
-        quick->setPersistentGraphics(false);
-        quick->hide();
-        quick->releaseResources();
-    } else if (windows_.overlay()) windows_.overlay()->hide();
+    frames_.release();
     timeline_ = {};
     connection_.select(monitor_.select(boundSession(), !automaticSource_));
     mediaIdentity_.clear();
@@ -553,7 +512,6 @@ void AppController::resetPlayback(bool unloadSource) {
     position_ = 0;
     duration_ = loadedDuration_;
     rate_ = 1;
-    frameTime_.invalidate();
     performance_.resetWindow();
     setPlaybackState(engine_.items().empty() ? Empty : Ready);
     updateMetrics();
@@ -569,7 +527,7 @@ void AppController::togglePause() {
     }
     playing_ = !playing_;
     if (playing_ && renderer_) renderer_->update();
-    frameTime_.restart();
+    frames_.restart();
     setPlaybackState(playing_ ? Playing : Paused);
     emit stateChanged();
     emit metricsChanged();
@@ -579,7 +537,7 @@ void AppController::seek(double position) {
         return;
     position_ = std::clamp(position, 0.0, std::max(0.0, duration_));
     resetDanmakuTimeline();
-    frameTime_.restart();
+    frames_.restart();
     if (playbackState_ == Completed) {
         setPlaybackState(Paused);
         emit stateChanged();
@@ -704,15 +662,9 @@ void AppController::tick() {
         return;
     const bool visibilityChanged = updatePresentationVisibility();
     if (rendererSettingsPending_) applyRendererSettings();
-    // Independent playback begins on first exposure. Before that, the hidden-window
-    // maintenance path must not consume time-zero comments. Later hides still advance.
-    if (awaitingInitialExposure_ && (!windows_.overlay() || !windows_.overlay()->isVisible() || !windows_.overlay()->isExposed())) {
-        frameTime_.restart();
-        return;
-    }
-    const double elapsed = awaitingInitialExposure_ ? 0 : frameTime_.nsecsElapsed() * 1e-9;
-    awaitingInitialExposure_ = false;
-    frameTime_.restart();
+    const auto interval = frames_.elapsedSeconds();
+    if (!interval) return;
+    const double elapsed = *interval;
     performance_.recordInterval(elapsed);
     if (manual_) {
         if (playing_) position_ += elapsed;
@@ -731,7 +683,7 @@ void AppController::tick() {
         position_ = 0;
         engine_.seek(0);
     }
-    const bool renderable = windows_.visible() && windows_.overlay() && windows_.overlay()->isVisible() && windows_.overlay()->isExposed();
+    const bool renderable = windows_.visible() && frames_.exposed();
     const double motion = manual_ ? elapsed : timeline_.takeMotion();
     QElapsedTimer stage;
     stage.start();
@@ -870,10 +822,7 @@ void AppController::setDanmakuVisible(bool visible) {
     } else if (danmakuVisible_ && renderer_) {
         renderer_->present(engine_);
     }
-    if (windows_.overlay()) {
-        if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay()))
-            quick->update();
-    }
+    frames_.requestFrame();
     emit danmakuVisibleChanged();
 }
 void AppController::clearActiveDanmaku() {
@@ -884,10 +833,7 @@ void AppController::clearActiveDanmaku() {
     metrics_["active"] = 0;
     emit metricsChanged();
     snapshotDirty_ = true;
-    if (windows_.overlay()) {
-        if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay()))
-            quick->update();
-    }
+    frames_.requestFrame();
 }
 void AppController::stepTimeOffset(double delta) {
     const double cur = settings_.values().value(QStringLiteral("timeOffset")).toDouble();

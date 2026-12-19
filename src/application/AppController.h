@@ -24,7 +24,7 @@
 #include "platform/windows/OverlayCoordinator.h"
 #include "platform/windows/VideoViewportController.h"
 #include "platform/windows/PlaybackPresentationController.h"
-#include <QElapsedTimer>
+#include "presentation/OverlayFrameDriver.h"
 #include <QPointer>
 #include <QTimer>
 #include <QWindow>
@@ -264,8 +264,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     LatestPreparation<danmaku::Dataset> conversion_;
     danmaku::MediaTimeline timeline_;
     QPointer<DanmakuItem> renderer_;
-    QTimer timer_, connectionTimer_, metricsTimer_, disconnectCleanup_;
-    QElapsedTimer frameTime_;
+    QTimer connectionTimer_, metricsTimer_, disconnectCleanup_;
     SourcePreparationService loader_;
     quint64 onlineLoadGeneration_{};
     PlaybackState playbackState_{Empty};
@@ -279,9 +278,9 @@ class AppController final : public QObject, private StandalonePlayback, private 
     bool rendererSettingsPending_{};
     QString status_{QStringLiteral("请选择弹幕文件")}, error_, file_, mediaTitle_, mediaIdentity_;
     bool presentationUpdating_{};
-    bool awaitingInitialExposure_{};
     bool loading_{}, running_{}, playing_{}, manual_{}, snapshotDirty_{true}, demo_{}, danmakuVisible_{true};
     int progress_{};
     double position_{}, duration_{}, loadedDuration_{}, rate_{1};
     PerformanceMonitor performance_;
+    OverlayFrameDriver frames_;
 };
