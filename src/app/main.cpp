@@ -211,13 +211,14 @@ int main(int argc, char* argv[]) {
             auto elapsed = std::make_shared<int>(0);
             auto checks = std::make_shared<QVariantMap>();
             auto playingSamples = std::make_shared<int>(0);
+            auto forwardTarget = std::make_shared<double>(0);
             auto hiddenPosition = std::make_shared<double>(0);
             auto videoHandle = std::make_shared<quintptr>(0);
             auto connection = std::make_shared<QString>();
             auto windowGeometry = std::make_shared<QRect>();
             auto fullscreenSize = std::make_shared<QSize>();
             auto fullscreenSamples = std::make_shared<int>(0);
-            QObject::connect(timer, &QTimer::timeout, &controller, [&, elapsed, seconds, timer, checks, playingSamples, hiddenPosition, videoHandle, connection, windowGeometry, fullscreenSize, fullscreenSamples] {
+            QObject::connect(timer, &QTimer::timeout, &controller, [&, elapsed, seconds, timer, checks, playingSamples, forwardTarget, hiddenPosition, videoHandle, connection, windowGeometry, fullscreenSize, fullscreenSamples] {
                 ++*elapsed;
                 // This C++ validation driver is deliberately absent from QML.
                 auto* player = qobject_cast<NowPlayingModel*>(controller.nowPlaying());
@@ -225,10 +226,19 @@ int main(int argc, char* argv[]) {
                 if (*elapsed == 14) (*checks)["media-ready"] = player->playing() && player->position() > 1;
                 if (*elapsed == 17) (*checks)["pause-readback"] = !player->playing() && !player->busy();
                 if (*elapsed == 22) (*checks)["resume-readback"] = player->playing();
-                if (*elapsed == 30) (*checks)["forward-seek-readback"] = !player->seekPending() && player->position() >= 59 && player->position() < 72;
+                if (*elapsed == 30) {
+                    // The driver requests half the duration for shorter clips. Keep the same
+                    // tolerance around the dispatched target, including seven seconds of playback.
+                    const double delta = player->position() - *forwardTarget;
+                    (*checks)["forward-seek-readback"] = *forwardTarget > 0 && !player->seekPending()
+                        && delta >= -1.25 && delta < 11.75;
+                }
                 if (*elapsed == 46) (*checks)["backward-seek-readback"] = !player->seekPending() && player->position() >= 4 && player->position() < 14;
                 if (*elapsed == 15 || *elapsed == 18) player->togglePlayback();
-                if (*elapsed == 23 && player->canSeek()) player->seek(std::min(60.25, player->duration() / 2));
+                if (*elapsed == 23 && player->canSeek()) {
+                    *forwardTarget = std::min(60.25, player->duration() / 2);
+                    player->seek(*forwardTarget);
+                }
                 if (*elapsed == 40 && player->canSeek()) player->seek(5);
                 if (*elapsed == 50) { *hiddenPosition = player->position(); mainWindow->setProperty("selectedPage", 0); }
                 if (*elapsed == 54) (*checks)["hidden-page-continues"] = !qobject_cast<VideoViewportController*>(controller.videoViewport())->shown()
