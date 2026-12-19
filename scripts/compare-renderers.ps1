@@ -2,11 +2,11 @@
 param([ValidateRange(1,30)][int] $Seconds = 8,
       [ValidateSet('windows-release','windows-static-release')][string] $Preset = 'windows-static-release',
       [int[]] $Counts = @(600,2000), [ValidateRange(1,10)][int] $Rounds = 1,
-      [string] $Xml = '')
+      [string] $Xml = '', [string] $Executable = '')
 . "$PSScriptRoot/common.ps1"
 Invoke-ProjectEnvironment {
     $tools = Initialize-Toolchain -StaticQt:($Preset -eq 'windows-static-release')
-    $exe = Get-ProjectPath "out/build/$Preset/bin/DanmaX.exe"
+    $exe = if ($Executable) { Get-ProjectPath $Executable } else { Get-ProjectPath "out/build/$Preset/bin/DanmaX.exe" }
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Build the selected Release preset first.' }
     foreach ($count in $Counts) {
         if ($count -lt 50 -or $count -gt 5000) { throw 'Counts must be between 50 and 5000.' }

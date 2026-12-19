@@ -80,12 +80,15 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 - **核心组件**（均位于 `src/core/`，与 `src/renderer/DanmakuItem` Qt Quick 渲染项严格分离）：
   - `danmaku::Item` / `danmaku::Options` / `danmaku::Active`（`DanmakuEngine.h`）：弹幕媒体时间（`double` 秒）、模式、RGB 颜色、字号与文本，以及在屏活动对象的位置、速度、轨道索引、剩余寿命与丢弃/回收统计。
   - `danmaku::Engine`（`DanmakuEngine.h/.cpp`）：统一封装排序索引、投放游标、物理防重叠轨道调度（根据渲染层回传的真实文本宽高、速度与行距分配，不依赖固定 `0.8` 系数提前释放；滚动弹幕允许末行向上取整并局部裁剪，固定弹幕保持完整锚定）、跳转/换片重置以及 `reconfigure()` 热更新重排。
+  - `MediaTimeline` 管理视频采样的时间顺序、有效期和断连冻结。调用方提供单调时间，断连后保留最后一次采样时间，切换会话时重置。
   - `PlaybackClock` / `MediaClock` / `MediaSession`（`PlaybackClock.h/.cpp`、`MediaClock.h`、`MediaSession.h`）：单调时钟步进、媒体位置外推与播放状态切换语义，保证暂停冻结与跳转重置。
 
 `Dataset::prepare` 过滤和排序条目。会话与引擎共享不可变原文。转换后的数据集沿用原始索引，切换时重新测量活跃弹幕。视频时间加偏移仍为负时，界面显示零，投放游标保留零秒弹幕。独立任务忽略视频偏移。
 
 ### 3.2 应用层与基础设施（`src/application` & `src/infrastructure`）
 
+- `AnimeMetadataService` 管理请求、订阅和界面状态。网络响应和缓存命中都交给 `AnimeMetadataParser` 解析。该解析器不访问网络、磁盘或界面。
+- `MetadataEnvelope` 统一版本 1 缓存的字段、文件名和有效性校验。磁盘操作、容量控制与清理仍由 `MetadataCache` 串行执行。
 - **播放中心与互斥任务**：`NowPlayingModel` 按 `MediaSession` 与 `DanmakuSession` 的当前所有者投影状态与控制能力；`PlaybackCoordinator` 负责双任务互斥交接，`AppController` 持有唯一弹幕引擎、帧驱动与覆盖层。详见 [双任务工作流](dual-workflows.md) 与 [播放中心](now-playing.md)。
 - 两个会话通过 `StandalonePlayback` 和 `MediaPlaybackHost` 使用播放能力。播放模型通过构造参数获得会话、任务协调器、媒体监视器、定位控制器和打开服务。模型通过信号请求交接或结束任务。
 - `MediaConnection` 检查会话、连接代次和采样时间。连接超时与帧时钟超时分别处理，统计计时器不再负责判定连接失效。
@@ -98,6 +101,7 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 
 ### 3.3 Windows 平台适配（`src/platform/windows`）
 
+- `MediaMonitor` 调度播放器后端。`WindowQueries` 负责前台窗口及所有者链、播放器所在屏幕和原生窗口指标。会话匹配仍通过 `PlayerProcessIdentity` 验证。
 - **受控实例识别**：通过进程句柄、PID、创建时间、程序路径与所属主窗口绑定校验受控播放器，禁止按进程名、窗口标题、枚举次序或 AUMID 猜测或接管已有普通播放器窗口。
 - **层级协调与置顶维护**：`WindowLayerController` 在 GUI 线程集中维护“面板所属对话框 > 工具栏所属浮层 > 工具栏 > 主面板 > 弹幕覆盖层”的次序；置顶仅保留 `0`/`1`，通过进程外 WinEvent（16 ms 合并）与 100 ms 周期兜底检查异常并整组恢复 `HWND_TOPMOST`，不激活窗口。
 - **原生文件对话框**：在 Windows 上使用系统原生文件对话框并绑定所属窗口与任务代次，任务失效时立即作废请求并关闭对话框。

@@ -10,6 +10,12 @@ $violations = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File 
             $header = $Matches[1].Replace('\','/')
             $denied = switch -Regex ($name) {
                 '^core/' { $header -cnotmatch '^(core/|[a-z][a-z0-9_]*$)' -or $header -cmatch '^(Q[A-Z]|windows\.h)' }
+                '^infrastructure/(AnimeMetadataParser|MetadataEnvelope)\.' {
+                    $header -match '^(QNetwork|QFile|QDir|QQuick|QQml|infrastructure/(AnimeMetadataService|MetadataCache|CoverCache))'
+                }
+                '^platform/windows/(WindowQueries|WindowLayerController|PlaybackPresentationController)\.' {
+                    $header -eq 'platform/windows/MediaMonitor.h'
+                }
                 '^renderer/' { $header -match '^(application|infrastructure|platform|app)/' }
                 '^(infrastructure|platform)/' { $header -match '^(application|renderer|app)/' }
                 '^application/(?!AppController)' { $header -match '^(application/AppController\.h|renderer/|QQuick|QQml)' }
