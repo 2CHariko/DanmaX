@@ -7,24 +7,15 @@
 #include "core/MediaTimeline.h"
 #include "application/DanmakuLibrary.h"
 #include "application/AutomaticDanmaku.h"
-#include "application/VideoOpenService.h"
-#include "application/PlaybackCoordinator.h"
-#include "application/DanmakuSession.h"
-#include "application/MediaSession.h"
-#include "application/NowPlayingModel.h"
-#include "application/SeekController.h"
-#include "infrastructure/ExternalPlayerStore.h"
 #include "infrastructure/LogModel.h"
 #include "infrastructure/SettingsStore.h"
-#include "platform/windows/MediaMonitor.h"
 #include "platform/windows/SystemUiPreferences.h"
 #include "infrastructure/ChineseConverter.h"
 #include "renderer/DanmakuItem.h"
 #include "renderer/RenderSettingsController.h"
 #include "platform/windows/OverlayCoordinator.h"
-#include "platform/windows/VideoViewportController.h"
-#include "platform/windows/PlaybackPresentationController.h"
 #include "presentation/OverlayFrameDriver.h"
+#include "presentation/PlaybackRuntime.h"
 #include <QPointer>
 #include <QTimer>
 #include <QWindow>
@@ -89,21 +80,21 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QObject* logs() {
         return &logs_;
     }
-    QObject* library() { return media_.library(); }
-    QObject* automatic() { return media_.automatic(); }
-    QObject* videoOpen() { return &videoOpen_; }
+    QObject* library() { return playback_.media().library(); }
+    QObject* automatic() { return playback_.media().automatic(); }
+    QObject* videoOpen() { return &playback_.videoOpen(); }
     QObject* danmaku() { return &danmaku_; }
     QObject* standalone() { return &danmaku_; }
-    QObject* media() { return &media_; }
+    QObject* media() { return &playback_.media(); }
     QObject* coordinator() { return &coordinator_; }
-    QObject* nowPlaying() { return &nowPlaying_; }
-    QObject* players() { return &players_; }
+    QObject* nowPlaying() { return &playback_.nowPlaying(); }
+    QObject* players() { return &playback_.players(); }
     QObject* metadata() { return &metadata_; }
     QObject* uiPreferences() { return &uiPreferences_; }
     QObject* toolbarPointer() { return windows_.toolbarPointer(); }
-    QObject* videoViewport() { return &videoViewport_; }
-    QObject* presentation() { return &presentation_; }
-    bool embeddedVideo() const { return media_.active() && monitor_.embedded(media_.boundSession()); }
+    QObject* videoViewport() { return &playback_.videoViewport(); }
+    QObject* presentation() { return &playback_.presentation(); }
+    bool embeddedVideo() const { return playback_.embedded(); }
     Q_INVOKABLE bool requestClose();
     bool closingApplication() const { return closingApplication_; }
     QString sourceTitle() const { return sourceTitle_; }
@@ -242,17 +233,10 @@ class AppController final : public QObject, private StandalonePlayback, private 
     PlaybackCoordinator coordinator_;
     DanmakuSession danmaku_;
     AnimeMetadataService metadata_;
-    VideoOpenService videoOpen_;
-    ExternalPlayerStore players_;
     bool bindingVideo_{};
     bool automaticCommit_{}, automaticSource_{};
     SystemUiPreferences uiPreferences_;
-    VideoViewportController videoViewport_;
-    PlaybackPresentationController presentation_;
-    MediaMonitor monitor_;
-    SeekController seek_;
-    MediaSession media_;
-    NowPlayingModel nowPlaying_;
+    PlaybackRuntime playback_;
     bool presentingMedia_{};
     bool closingApplication_{};
     bool startup_{true};

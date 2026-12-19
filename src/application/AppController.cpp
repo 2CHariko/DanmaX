@@ -16,6 +16,12 @@
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
+namespace {
+QString cachePath(const QString& data, const QString& cache) {
+    return cache.isEmpty() ? QDir(data).filePath("cache") : cache;
+}
+}
+
 AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQuery foregroundQuery,
                              QString cacheDirectory, MainForegroundQuery mainForegroundQuery,
                              ToolbarPointerMonitor::CursorQuery cursorQuery, WindowLayerController::Positioner positioner,
@@ -23,15 +29,10 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     : QObject(parent), settings_(dataDirectory),
       logs_(dataDirectory),
       coordinator_(this),
-      danmaku_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this),
-      metadata_(cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, this),
-      videoOpen_(this, std::move(videoHooks)),
-      players_(dataDirectory, this),
-      monitor_(this, QDir(cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory).filePath("players/vlc")),
-      seek_(&monitor_, this),
-      media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this, seek_, &videoOpen_, &players_, &monitor_),
-      nowPlaying_(media_, danmaku_, coordinator_, monitor_, seek_, videoOpen_, this),
-      windows_(videoViewport_, std::move(foregroundQuery), std::move(mainForegroundQuery),
+      danmaku_(dataDirectory, cachePath(dataDirectory, cacheDirectory), *this, coordinator_, this),
+      metadata_(cachePath(dataDirectory, cacheDirectory), this),
+      playback_(dataDirectory, cachePath(dataDirectory, cacheDirectory), *this, coordinator_, danmaku_, std::move(videoHooks), this),
+      windows_(playback_.videoViewport(), std::move(foregroundQuery), std::move(mainForegroundQuery),
                std::move(cursorQuery), std::move(positioner), this),
       frames_(performance_, [this] {
           return OverlayFrameDriver::State{running_, playing_, windows_.visible(), snapshotDirty_};
@@ -43,19 +44,18 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     LogModel::install(&logs_);
     const auto navigate = [this] { emit requestNavigateToPage(1, -1); };
     connect(&danmaku_, &DanmakuSession::playerPageRequested, this, navigate);
-    connect(&media_, &MediaSession::playerPageRequested, this, navigate);
-    connect(&media_, &MediaSession::showPanelRequested, this, &AppController::showMainWindow);
-    connect(&media_, &MediaSession::endRequested, &nowPlaying_, &NowPlayingModel::endPlayback);
-    connect(this, &AppController::stateChanged, &nowPlaying_, &NowPlayingModel::refresh);
-    connect(this, &AppController::metricsChanged, &nowPlaying_, &NowPlayingModel::refresh);
-    connect(&nowPlaying_, &NowPlayingModel::standaloneRequested, this, [this](const QString& path) {
+    connect(&playback_.media(), &MediaSession::playerPageRequested, this, navigate);
+    connect(&playback_.media(), &MediaSession::showPanelRequested, this, &AppController::showMainWindow);
+    connect(this, &AppController::stateChanged, &playback_.nowPlaying(), &NowPlayingModel::refresh);
+    connect(this, &AppController::metricsChanged, &playback_.nowPlaying(), &NowPlayingModel::refresh);
+    connect(&playback_.nowPlaying(), &NowPlayingModel::standaloneRequested, this, [this](const QString& path) {
         if (!closingApplication_) danmaku_.openFile(path);
     });
-    connect(&nowPlaying_, &NowPlayingModel::endRequested, this, [this] {
+    connect(&playback_.nowPlaying(), &NowPlayingModel::endRequested, this, [this] {
         handoff(PlaybackCoordinator::None);
-        videoOpen_.cancel();
+        playback_.videoOpen().cancel();
         configure();
-        connection_.select(monitor_.select(boundSession(), true));
+        connection_.select(playback_.monitor().select(boundSession(), true));
         connection_.reset();
         emit stateChanged();
     });
@@ -69,46 +69,15 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     });
     file_ = settings_.values()["lastFile"].toString();
     danmaku_.rememberFile(file_);
-    connect(&videoOpen_, &VideoOpenService::playerPathSelected, this, [this](const QString& path) {
-        if (!players_.setExecutable(path)) {
-            videoOpen_.configureProfile(players_.current()); videoOpen_.cancel(); fail(players_.error());
-        }
-    });
-    connect(&players_, &ExternalPlayerStore::changed, this, [this] {
-        if (!videoOpen_.active()) videoOpen_.configureProfile(players_.current());
-    });
-    connect(&videoOpen_, &VideoOpenService::managedOpenRequested, this,
-            [this](const QString& adapter, const QString& executable, const QString& video) {
-        monitor_.setVideoOutput(videoViewport_.nativeHandle());
-        const auto result = monitor_.openManaged(adapter, executable, video);
-        if (!result.error.isEmpty()) videoOpen_.backendFailed(result.error);
-        else videoOpen_.backendPrepared(result.sessionId);
-    });
-    connect(&videoOpen_, &VideoOpenService::managedOpenCancelled, &monitor_, &MediaMonitor::cancelManagedOpen);
-    connect(&monitor_, &MediaMonitor::embeddedActivityChanged, this, [this] {
-        videoViewport_.setActive(monitor_.embeddedBusy());
-        updateWindow(); updatePresentationVisibility(true);
+    connect(&playback_, &PlaybackRuntime::failed, this, [this](const QString& error) { fail(error); });
+    connect(&playback_, &PlaybackRuntime::warning, this, [this](const QString& error) { logs_.append("WARNING", error); });
+    connect(&playback_, &PlaybackRuntime::activityChanged, this, [this] {
+        updateWindow();
+        updatePresentationVisibility(true);
         emit stateChanged();
-        if (closingApplication_ && !monitor_.embeddedBusy()) emit closeReady();
+        if (closingApplication_ && !playback_.monitor().embeddedBusy()) emit closeReady();
     });
-    connect(&videoViewport_, &VideoViewportController::interaction, &presentation_, [this] { presentation_.interact(); });
-    connect(&videoViewport_, &VideoViewportController::keyPressed, &presentation_, [this](int key) { presentation_.handleKey(key); });
-    connect(&videoViewport_, &VideoViewportController::changed, this, [this] { updatePresentationVisibility(true); });
-    connect(&videoViewport_, &VideoViewportController::videoDropped, this, [this](const QString& path) { media_.openVideo(path); });
-    connect(&monitor_, &MediaMonitor::ownedPlayerCloseFailed, this, [this](const QString& error) {
-        if (monitor_.embeddedBusy()) { videoViewport_.setReleaseStatus(error); fail(error); }
-    });
-    connect(&monitor_, &MediaMonitor::ownedPlayerCloseFailed, this, [this](const QString& error) { logs_.append("WARNING", error); });
-    connect(&monitor_, &MediaMonitor::ownedPlayerExited, this, [this](const QString& id) {
-        if (media_.boundSession() != id) return;
-        if (!media_.active()) {
-            media_.playerExited(false); return;
-        }
-        if (coordinator_.owner() != PlaybackCoordinator::Media) return;
-        const bool opening = videoOpen_.pending();
-        nowPlaying_.endPlayback();
-        media_.playerExited(opening);
-    });
+    connect(&playback_.videoViewport(), &VideoViewportController::changed, this, [this] { updatePresentationVisibility(true); });
     connect(this, &AppController::stateChanged, &danmaku_, &DanmakuSession::changed);
     connect(this, &AppController::metricsChanged, &danmaku_, &DanmakuSession::changed);
     connect(&settings_, &SettingsStore::changed, this, &AppController::configure);
@@ -116,12 +85,12 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         if (!settings_.error().isEmpty())
             logs_.append("ERROR", settings_.error());
     });
-    connect(&monitor_, &MediaMonitor::sessionsChanged, this, [this](QVariantList list) {
+    connect(&playback_.monitor(), &MediaMonitor::sessionsChanged, this, [this](QVariantList list) {
         sessions_ = std::move(list);
         emit sessionsChanged();
     });
-    connect(&monitor_, &MediaMonitor::sampleReceived, this, &AppController::onSample);
-    connect(&monitor_, &MediaMonitor::errorOccurred, this,
+    connect(&playback_.monitor(), &MediaMonitor::sampleReceived, this, &AppController::onSample);
+    connect(&playback_.monitor(), &MediaMonitor::errorOccurred, this,
             [this](const QString& message) {
                 // Poll failures are recoverable. onSample enters WaitingForPlayer;
                 // do not leave a fatal error banner after the next healthy sample.
@@ -145,9 +114,9 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(&connectionTimer_, &QTimer::timeout, this, [this] {
         if (connection_.expire(MediaMonitor::monotonicSeconds())) {
             disconnectedContentCleared_ = false;
-            auto missing = media_.latestSample();
+            auto missing = playback_.media().latestSample();
             missing.found = false; missing.observedAt = MediaMonitor::monotonicSeconds(); missing.generation = connection_.generation();
-            if (coordinator_.owner() == PlaybackCoordinator::Media) media_.observe(missing);
+            if (coordinator_.owner() == PlaybackCoordinator::Media) playback_.media().observe(missing);
             updatePresentationVisibility(true, false);
             if (running_ && !manual_ && !disconnectCleanup_.isActive()) disconnectCleanup_.start();
             emit stateChanged();
@@ -157,14 +126,13 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     metricsTimer_.setInterval(1000);
     connect(&metricsTimer_, &QTimer::timeout, this, &AppController::updateMetrics);
     metricsTimer_.start();
-    videoOpen_.configureProfile(players_.current());
     configure();
     logs_.append("INFO", QStringLiteral("DanmaX 已启动"));
 }
 AppController::~AppController() {
-    seek_.cancelAll();
+    playback_.seek().cancelAll();
     danmaku_.deactivate();
-    media_.deactivate();
+    playback_.media().deactivate();
     frames_.stop();
     frames_.attach(nullptr);
     windows_.detach();
@@ -175,10 +143,10 @@ AppController::~AppController() {
 bool AppController::requestClose() {
     if (!closingApplication_) {
         closingApplication_ = true;
-        presentation_.setWatching(false);
-        nowPlaying_.endPlayback(); stop(); monitor_.cancelManagedOpen();
+        playback_.presentation().setWatching(false);
+        playback_.nowPlaying().endPlayback(); stop(); playback_.monitor().cancelManagedOpen();
     }
-    return !monitor_.embeddedBusy();
+    return !playback_.monitor().embeddedBusy();
 }
 QString AppController::localPath(const QString& path) {
     const QUrl url(path);
@@ -244,7 +212,7 @@ void AppController::configure() {
     const auto s = settings_.values();
     const auto changedKey = [&](const QString& key) { return s.value(key) != lastSettings_.value(key); };
     if (changedKey("danmakuServers")) {
-        media_.configure(s["danmakuServers"].toStringList());
+        playback_.media().configure(s["danmakuServers"].toStringList());
         danmaku_.configure(s["danmakuServers"].toStringList());
     }
     if (changedKey("homeShowChineseAnime")) metadata_.setShowChineseAnime(s["homeShowChineseAnime"].toBool());
@@ -372,7 +340,7 @@ void AppController::start(bool manual) {
     position_ = 0;
     duration_ = manual ? loadedDuration_ : 0;
     timeline_ = {};
-    connection_.select(monitor_.select(boundSession(), !automaticCommit_));
+    connection_.select(playback_.monitor().select(boundSession(), !automaticCommit_));
     frames_.prepare(manual);
     running_ = true;
     playing_ = manual;
@@ -389,17 +357,17 @@ void AppController::start(bool manual) {
 }
 void AppController::stop() {
     if (coordinator_.owner() == PlaybackCoordinator::Media || danmaku_.active()) {
-        nowPlaying_.endPlayback();
+        playback_.nowPlaying().endPlayback();
         return;
     }
     danmaku_.cancelPreparation();
-    videoOpen_.cancel();
+    playback_.videoOpen().cancel();
     automaticSource_ = false;
     discardLoad();
     resetPlayback(false);
 }
 void AppController::unload() {
-    if (coordinator_.owner() == PlaybackCoordinator::Media) { media_.unload(); return; }
+    if (coordinator_.owner() == PlaybackCoordinator::Media) { playback_.media().unload(); return; }
     if (danmaku_.active()) { danmaku_.unload(); return; }
     unloadDanmaku();
 }
@@ -415,7 +383,7 @@ void AppController::setManualMode(bool manual) {
     if (coordinator_.owner() == PlaybackCoordinator::Media) { danmaku_.setManual(manual); emit danmaku_.changed(); return; }
     if (running_ || manual_ == manual) return;
     danmaku_.setManual(manual);
-    if (manual) { videoOpen_.cancel(); automaticSource_ = false; }
+    if (manual) { playback_.videoOpen().cancel(); automaticSource_ = false; }
     manual_ = manual;
     emit stateChanged();
 }
@@ -439,19 +407,19 @@ void AppController::commitDanmakuItems(std::vector<danmaku::Item> items, const Q
     emit danmaku_.changed();
 }
 QString AppController::boundSession() const {
-    return coordinator_.owner() == PlaybackCoordinator::Media ? media_.boundSession() : renderTestSession_;
+    return coordinator_.owner() == PlaybackCoordinator::Media ? playback_.media().boundSession() : renderTestSession_;
 }
 void AppController::handoff(PlaybackCoordinator::Owner owner) {
-    seek_.cancelAll();
+    playback_.seek().cancelAll();
     danmaku_.deactivate();
-    if (coordinator_.owner() == PlaybackCoordinator::Media) media_.deactivate();
+    if (coordinator_.owner() == PlaybackCoordinator::Media) playback_.media().deactivate();
     discardLoad();
     automaticSource_ = false; resetPlayback(true); coordinator_.acquire(owner);
-    if (owner == PlaybackCoordinator::Danmaku) videoOpen_.cancel();
+    if (owner == PlaybackCoordinator::Danmaku) playback_.videoOpen().cancel();
 }
 void AppController::bindMedia(const QString& id) {
     setDanmakuVisible(true);
-    manual_ = false; connection_.select(monitor_.select(id, true));
+    manual_ = false; connection_.select(playback_.monitor().select(id, true));
     connection_.reset(); error_.clear(); emit stateChanged();
 }
 void AppController::presentMedia(std::vector<danmaku::Item> items, const QString& title, MediaSample sample) {
@@ -506,7 +474,7 @@ void AppController::resetPlayback(bool unloadSource) {
     if (renderer_) renderer_->clearContent();
     frames_.release();
     timeline_ = {};
-    connection_.select(monitor_.select(boundSession(), !automaticSource_));
+    connection_.select(playback_.monitor().select(boundSession(), !automaticSource_));
     mediaIdentity_.clear();
     mediaTitle_.clear();
     position_ = 0;
@@ -546,7 +514,7 @@ void AppController::seek(double position) {
 }
 void AppController::setRenderTestSession(const QString& id) {
     if (coordinator_.owner() == PlaybackCoordinator::Media) return;
-    renderTestSession_ = id; connection_.select(monitor_.select(id, true));
+    renderTestSession_ = id; connection_.select(playback_.monitor().select(id, true));
     connection_.reset();
     if (!manual_) {
         timeline_ = {};
@@ -595,7 +563,7 @@ void AppController::onSample(const MediaSample& s) {
     // An application ID in settings (or in the session list) is not a healthy sample.
     if (connection_.accepts(s, boundSession(), MediaMonitor::monotonicSeconds())) {
         if (s.connection == MediaSample::Connection::Exited && coordinator_.owner() == PlaybackCoordinator::Media) {
-            nowPlaying_.endPlayback(); media_.playerExited(false); return;
+            playback_.nowPlaying().endPlayback(); playback_.media().playerExited(false); return;
         }
         const bool connected = s.usableTimeline();
         if (connection_.observe(s)) {
@@ -606,9 +574,9 @@ void AppController::onSample(const MediaSample& s) {
         if (connected) disconnectCleanup_.stop();
         else if (running_ && !manual_ && !disconnectedContentCleared_ && !disconnectCleanup_.isActive()) disconnectCleanup_.start();
         if (coordinator_.owner() == PlaybackCoordinator::Media) {
-            if (!presentingMedia_) media_.observe(s);
+            if (!presentingMedia_) playback_.media().observe(s);
         }
-        nowPlaying_.observe(s);
+        playback_.nowPlaying().observe(s);
     }
     if (!running_ || manual_ || s.generation != connection_.generation() ||
         s.id != boundSession())
@@ -637,7 +605,7 @@ void AppController::onSample(const MediaSample& s) {
     if (s.duration > 0) actual = std::min(actual, s.duration);
     const bool stopped = s.playback == MediaSample::Playback::Stopped;
     const auto identity = coordinator_.owner() == PlaybackCoordinator::Media
-        ? boundSession() + ':' + QString::number(media_.taskId()) : s.identity;
+        ? boundSession() + ':' + QString::number(playback_.media().taskId()) : s.identity;
     const bool changed = !timeline_.connected() || mediaIdentity_ != identity ||
                          (stopped && playbackState_ != PlayerStopped);
     const bool reset = timeline_.synchronize(actual, rate, samplePlaying, receivedAt, changed);
@@ -716,7 +684,7 @@ void AppController::tick() {
 }
 void AppController::updateMetrics() {
     metrics_ = WindowQueries::processMetrics();
-    metrics_["embeddedPlayback"] = monitor_.embeddedMetrics();
+    metrics_["embeddedPlayback"] = playback_.monitor().embeddedMetrics();
     metrics_["active"] = static_cast<int>(engine_.activeCount());
     metrics_["dropped"] = static_cast<qulonglong>(engine_.dropped());
     metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
@@ -783,18 +751,18 @@ void AppController::writeReport(const QString& path) {
     metrics_["status"] = status_;
     metrics_["qtVersion"] = qVersion();
     metrics_["requestedCount"] = total();
-    metrics_["videoPosition"] = nowPlaying_.position();
-    metrics_["videoDuration"] = nowPlaying_.duration();
-    metrics_["videoPlaying"] = nowPlaying_.playing();
-    metrics_["videoActive"] = nowPlaying_.active();
-    metrics_["videoViewportShown"] = videoViewport_.shown();
-    metrics_["videoOverlayFollow"] = videoViewport_.followMetrics();
-    metrics_["videoHandle"] = QString::number(videoViewport_.nativeHandle());
-    metrics_["videoConnection"] = media_.boundSession();
-    metrics_["presentation"] = presentation_.diagnostics();
-    metrics_["fullscreen"] = presentation_.fullscreen();
-    metrics_["fullscreenControlsVisible"] = presentation_.controlsVisible();
-    metrics_["videoError"] = nowPlaying_.error();
+    metrics_["videoPosition"] = playback_.nowPlaying().position();
+    metrics_["videoDuration"] = playback_.nowPlaying().duration();
+    metrics_["videoPlaying"] = playback_.nowPlaying().playing();
+    metrics_["videoActive"] = playback_.nowPlaying().active();
+    metrics_["videoViewportShown"] = playback_.videoViewport().shown();
+    metrics_["videoOverlayFollow"] = playback_.videoViewport().followMetrics();
+    metrics_["videoHandle"] = QString::number(playback_.videoViewport().nativeHandle());
+    metrics_["videoConnection"] = playback_.media().boundSession();
+    metrics_["presentation"] = playback_.presentation().diagnostics();
+    metrics_["fullscreen"] = playback_.presentation().fullscreen();
+    metrics_["fullscreenControlsVisible"] = playback_.presentation().controlsVisible();
+    metrics_["videoError"] = playback_.nowPlaying().error();
     metrics_["validationElapsedSeconds"] = property("validationElapsedSeconds");
     metrics_["validationFullscreenSamples"] = property("validationFullscreenSamples");
     metrics_["validationQmlWarning"] = property("validationQmlWarning");
@@ -853,17 +821,17 @@ void AppController::showMainWindow() {
 }
 void AppController::showMatchingWindow(QObject* object, int width, int height) {
     auto* window = qobject_cast<QWindow*>(object);
-    if (!window || closingApplication_ || embeddedVideo() || !media_.active() || !media_.recovery()->active()) return;
-    const auto task = media_.taskId();
-    const auto session = media_.boundSession();
+    if (!window || closingApplication_ || embeddedVideo() || !playback_.media().active() || !playback_.media().recovery()->active()) return;
+    const auto task = playback_.media().taskId();
+    const auto session = playback_.media().boundSession();
     windows_.showMatching(window, width, height, session, [this, task] {
-        return media_.active() && media_.taskId() == task;
+        return playback_.media().active() && playback_.media().taskId() == task;
     });
     updatePresentationVisibility(true);
 }
 void AppController::showOnlineDanmakuForAnime(const QString& title, const QString& episodeTitle, double episodeNumber) {
     if (danmaku_.active()) danmaku_.searchForAnime(title, episodeTitle, episodeNumber);
-    else { danmaku_.cancelPreparation(); media_.searchForAnime(title, episodeTitle, episodeNumber); }
+    else { danmaku_.cancelPreparation(); playback_.media().searchForAnime(title, episodeTitle, episodeNumber); }
 }
 void AppController::clearDisconnectedContent() {
     if (!running_ || manual_ || connection_.connected()) return;
@@ -877,11 +845,11 @@ void AppController::clearDisconnectedContent() {
     emit metricsChanged();
 }
 void AppController::loadCachedDanmaku(const QString& key) {
-    if (danmaku_.active()) danmaku_.loadCached(key); else { danmaku_.cancelPreparation(); media_.loadCached(key); }
+    if (danmaku_.active()) danmaku_.loadCached(key); else { danmaku_.cancelPreparation(); playback_.media().loadCached(key); }
 }
-void AppController::showAutomaticDanmakuChoice() { media_.showAutomaticDanmakuChoice(); }
+void AppController::showAutomaticDanmakuChoice() { playback_.media().showAutomaticDanmakuChoice(); }
 void AppController::copyRecoveryTitle() {
-    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(qobject_cast<AutomaticDanmaku*>(media_.automatic())->playbackRecovery()->title());
+    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(qobject_cast<AutomaticDanmaku*>(playback_.media().automatic())->playbackRecovery()->title());
 }
 
 void AppController::commitStandalone(danmaku::Dataset data, const QString& title, const QString& file) {
