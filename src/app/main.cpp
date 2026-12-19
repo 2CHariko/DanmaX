@@ -267,9 +267,15 @@ int main(int argc, char* argv[]) {
                     if (*elapsed == 115) presentation->toggleFullscreen(QStringLiteral("validation"));
                     // Keep one connection alive even when the validation sample is
                     // shorter than the requested endurance run. EOF/replay is tested separately.
-                    if (player->canSeek() && !player->seekPending() && !player->busy() && player->duration() > 20
-                        && player->position() > player->duration() - 15 && *elapsed < seconds - 10) player->seek(5);
-                    if (*elapsed >= 180 && *elapsed % 300 == 180) player->seekRelative(30);
+                    if (player->canSeek() && !player->seekPending() && !player->busy() && player->duration() > 20) {
+                        const auto remaining = player->duration() - player->position();
+                        // Avoid submitting a second seek or landing at EOF during
+                        // the periodic exercise on short endurance fixtures.
+                        if (*elapsed % 300 == 180) {
+                            if (remaining > 45) player->seekRelative(30);
+                            else player->seek(5);
+                        } else if (remaining < 15 && *elapsed < seconds - 10) player->seek(5);
+                    }
                     if (*elapsed >= 300 && *elapsed % 300 == 0) player->togglePlayback();
                     if (*elapsed >= 304 && *elapsed % 300 == 4) player->togglePlayback();
                     if (presentation->fullscreen() && mainWindow->windowState() == Qt::WindowFullScreen) ++*fullscreenSamples;

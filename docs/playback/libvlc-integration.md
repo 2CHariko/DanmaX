@@ -21,10 +21,17 @@ pwsh -NoProfile -File scripts/run.ps1 -Preset windows-libvlc-release -NoBuild
 
 ```powershell
 pwsh -NoProfile -File scripts/validate-libvlc-playback.ps1 -Video '<本地视频完整路径>' -Seconds 1800 -RunName hevc-local -NoBuild
+pwsh -NoProfile -File scripts/validate-libvlc-playback.ps1 -Video '<本地视频完整路径>' -Seconds 1920 -Fullscreen -RunName fullscreen-local -NoBuild
 ```
 
 > [!NOTE]
 > 请每次更换新的 `-RunName`，产物保存在 `out/validation/libvlc-integration/<RunName>/`。`-Scale 1.5` 为模拟缩放，`-Opaque` 关闭材质偏好，均不替代真实混合 DPI 或系统高对比度验收。
+
+全屏长测在同一会话中往返全屏、定位、暂停和恢复。短视频临近结尾时回到第 5 秒，避免周期定位和片尾回跳同时提交。该逻辑只用于验证驱动。1920 秒用例要求至少 1800 次全屏采样。
+
+- `timeline.csv` 每 10 秒保留一次采样，另含最后一个不足 10 秒的区间。字段包括播放位置、累计显示和丢失帧数、进程工作集、CPU、连接标识和视频窗口句柄。
+- `timeline.json` 汇总缺失采样、播放错误、窗口或会话变化和出帧异常。相邻完整区间的两端均在同一会话播放而显示帧数未变时，记录区间结束秒数。全屏验证还要求连接和窗口标识不变。采样不能排除短时卡顿，工作集也不代表未释放的堆分配。
+- `exit.json` 区分 VLC 原始缩略图失败、应用恢复成功及恢复失败。出现原始错误且未记录恢复，或应用调用失败时，实播验证失败。系统任务栏预览外观仍需实机查看。
 
 ## 2. 架构与窗口规则
 
@@ -35,6 +42,7 @@ pwsh -NoProfile -File scripts/validate-libvlc-playback.ps1 -Video '<本地视频
 - **视频视口与透明覆盖层**：`VideoViewportController` 在 GUI 线程持有原生视频 `QWindow` 并由 `WindowContainer` 管理嵌入几何；弹幕覆盖层由主窗拥有，保持穿透且不激活，随页面隐藏/最小化同步隐藏而不补发隐藏期弹幕。
 - **Mica 黑边回退**：针对透明 Mica 主窗下视频黑边无法保持纯黑的问题，在内置资源存续期间启用不透明主窗回退（不改写用户 `micaEnabled` 偏好，释放后自动恢复）。主窗清屏颜色切换到不透明时保留至少 8 位 Alpha 的表面请求，避免全屏往返时与交换链格式不一致。
 - **本地文件缓存**。内置播放器使用 `--file-caching=100`，保留自动硬件解码和 D3D11 输出。在本机 H.264 样本上，此设置缓解了暂停或定位后停止播放时的缓冲区申请失败。慢速存储与其他编码仍需单独验证。
+- **任务栏预览**。VLC 3.0.23 在[销毁视频输出](https://github.com/videolan/vlc/blob/3.0.23/modules/video_output/win32/common.c#L355-L361)时尝试清除任务栏裁剪。内置播放资源释放后，GUI 线程仅对自有顶层窗口调用 [SetThumbnailClip](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setthumbnailclip) 清除裁剪。若系统拒绝空矩形指针，改用整个客户区，并在尺寸变化后同步。恢复默认预览或开始新会话后停止更新。
 - **释放顺序**：停止、交接或退出时先使旧控制失效并等待后台释放 libVLC 资源，超时（8 秒）报告真实状态，严禁强制 `terminate` 工作线程。
 
 ## 3. 已验证记录与环境限制

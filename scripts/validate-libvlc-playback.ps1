@@ -6,6 +6,7 @@ param([Parameter(Mandatory)][string] $Video,
       [ValidateSet('system','light','dark')][string] $Theme = 'system')
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/deployment.ps1"
+. "$PSScriptRoot/playback-timeline.ps1"
 Invoke-ProjectEnvironment {
     if ($Fullscreen -and $Seconds -lt 120) { throw "Fullscreen validation requires at least 120 seconds." }
     $videoFile = Get-Item -LiteralPath $Video
@@ -56,7 +57,38 @@ Invoke-ProjectEnvironment {
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $report 'environment.json') -Encoding utf8
     Write-Host "Real playback validation PID $($process.Id); results: $report"
     # This orchestration waits for normal application exit; no process is killed.
-    $process.WaitForExit()
+    # The driver atomically replaces result.json every ten seconds. Retain
+    # distinct snapshots so a late recovery cannot hide a long rendering stall.
+    $timeline = Join-Path $report 'timeline.csv'
+    $resultPath = Join-Path $report 'result.json'
+    $lastSecond = 0
+    $lastWrite = [DateTime]::MinValue
+    do {
+        $exited = $process.WaitForExit(500)
+        if (-not [IO.File]::Exists($resultPath)) { continue }
+        $write = [IO.File]::GetLastWriteTimeUtc($resultPath)
+        if ($lastWrite -eq $write -and !$exited) { continue }
+        try {
+            # Allow QSaveFile to replace the report while this snapshot is open.
+            $stream = [IO.File]::Open($resultPath, 'Open', 'Read', 'ReadWrite, Delete')
+            try {
+                $reader = [IO.StreamReader]::new($stream)
+                try { $sample = $reader.ReadToEnd() | ConvertFrom-Json }
+                finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+        } catch [IO.IOException] { continue }
+        $lastWrite = $write
+        if ($sample.validationElapsedSeconds -le $lastSecond) { continue }
+        $lastSecond = $sample.validationElapsedSeconds
+        [pscustomobject]@{
+            seconds=$lastSecond; observedUtc=[DateTime]::UtcNow.ToString('o')
+            position=$sample.videoPosition; playing=$sample.videoPlaying
+            displayed=$sample.embeddedPlayback.displayedPictures; lost=$sample.embeddedPlayback.lostPictures
+            memoryMiB=$sample.memoryMiB; cpuPercent=$sample.cpuPercent
+            session=$sample.videoConnection; handle=$sample.videoHandle; fullscreen=$sample.fullscreen
+            error=$sample.videoError
+        } | Export-Csv -LiteralPath $timeline -NoTypeInformation -Append -Encoding utf8
+    } until ($exited)
     [IO.File]::WriteAllText((Join-Path $report 'stdout.txt'), $stdout.Result)
     [IO.File]::WriteAllText((Join-Path $report 'stderr.txt'), $stderr.Result)
     # FFmpeg can report decoder errors during shutdown even when the player exits successfully.
@@ -67,9 +99,21 @@ Invoke-ProjectEnvironment {
     $externalDestroy = [regex]::Matches($appLog, 'External WM_DESTROY received').Count
     $alphaMismatch = [regex]::Matches($appLog, 'Swapchain says surface has alpha').Count
     $thumbnailFailures = [regex]::Matches($appLog, 'SetThumbNailClip failed').Count
-    @{exitCode=$process.ExitCode; decodeErrorLines=$decodeErrors.Count; externalDestroyWarnings=$externalDestroy;
+    $thumbnailResets = [regex]::Matches($appLog, 'Taskbar thumbnail reset: (?:default|client)').Count
+    $thumbnailResetFailures = [regex]::Matches($appLog, 'Taskbar thumbnail reset failed').Count
+    @{exitCode=$process.ExitCode; thumbnailResets=$thumbnailResets; thumbnailResetFailures=$thumbnailResetFailures; decodeErrorLines=$decodeErrors.Count; externalDestroyWarnings=$externalDestroy;
         alphaMismatchWarnings=$alphaMismatch; thumbnailFailures=$thumbnailFailures; exitedAt=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json |
         Set-Content -LiteralPath (Join-Path $report 'exit.json') -Encoding utf8
+    if (!(Test-Path -LiteralPath $timeline)) { throw "No playback samples recorded. Inspect $report/app.log" }
+    $summary = Measure-PlaybackTimeline -Samples @(Import-Csv -LiteralPath $timeline) -Seconds $Seconds
+    $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $report 'timeline.json') -Encoding utf8
+    if ($summary.sampleGaps.Count -or $summary.errorSamples.Count -or $summary.unchangedFrameIntervals.Count -or
+        ($Fullscreen -and $summary.identityChanges.Count)) {
+        throw "Playback timeline check failed. Inspect $report/timeline.json"
+    }
+    if ($thumbnailResetFailures -or ($thumbnailFailures -and !$thumbnailResets)) {
+        throw "Taskbar thumbnail recovery failed. Inspect $report/app.log"
+    }
     if ($decodeErrors.Count -gt 0) { throw "Decoder errors detected. Inspect $report/stderr.txt" }
     if ($externalDestroy -or $alphaMismatch) { throw "Window lifecycle or alpha warnings detected. Inspect $report/app.log" }
     $result = Get-Content -LiteralPath (Join-Path $report 'result.json') -Raw | ConvertFrom-Json
