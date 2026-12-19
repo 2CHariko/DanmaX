@@ -34,7 +34,7 @@ Item {
             seeks.clear()
         }
         function test_draft_data() {
-            return [{tag: "release"}, {tag: "newTask"}, {tag: "newWindow"}, {tag: "disabled"}]
+            return [{tag: "release"}, {tag: "newTask"}, {tag: "newWindow"}, {tag: "releaseThenReparent"}, {tag: "disabled"}]
         }
         function test_draft(data) {
             const slider = findChild(row, "nowPlayingSeek")
@@ -51,6 +51,8 @@ Item {
             mouseMove(slider, slider.width * 0.75, y)
             mouseRelease(slider, slider.width * 0.75, y)
             verify(!row.pressed)
+            if (data.tag === "releaseThenReparent") row.cancelDraft()
+            tryCompare(slider, "pendingCommit", false)
             compare(seeks.count, data.tag === "release" ? 1 : 0)
             if (data.tag === "release") verify(seeks.signalArguments[0][0] > 80)
             tryCompare(slider, "value", playback.seekPreviewPosition)

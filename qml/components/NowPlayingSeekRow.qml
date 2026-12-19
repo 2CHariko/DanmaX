@@ -14,7 +14,8 @@ RowLayout {
     onContextIdChanged: cancelDraft()
 
     function cancelDraft() {
-        progress.moved = false
+        progress.pendingCommit = false
+        progress.hasMovement = false
         progress.draftActive = false
     }
 
@@ -33,25 +34,35 @@ RowLayout {
         from: 0; to: Math.max(1, row.player.duration)
         Binding on value { value: row.player.seekPreviewPosition; when: !progress.pressed }
         Accessible.name: enabled ? I18n.nowPlaying.seekAccessible : I18n.nowPlaying.seekReadOnlyAccessible
-        property bool moved: false
+        property bool hasMovement: false
+        property bool pendingCommit: false
         property real draftValue: value
         // Only commit a pointer draft to the host and task where it began.
         property bool draftActive: false
         onMoved: {
             if (!enabled || (pressed && !draftActive)) return
             draftValue = value
-            if (pressed) moved = true
+            if (pressed) hasMovement = true
             else row.player.seek(draftValue)
         }
         onPressedChanged: {
             if (pressed) {
+                row.cancelDraft()
                 draftActive = enabled
                 draftValue = value
                 return
             }
-            const commit = moved && draftActive && enabled
-            row.cancelDraft()
-            if (commit) row.player.seek(draftValue)
+            pendingCommit = hasMovement && draftActive && enabled
+            draftActive = false
+            hasMovement = false
+            // Reparenting can release the grab before the host change signal.
+            // Allow that signal to cancel the release in the same event turn.
+            if (pendingCommit) Qt.callLater(commitRelease)
+        }
+        function commitRelease() {
+            if (!pendingCommit) return
+            pendingCommit = false
+            if (enabled && !pressed) row.player.seek(draftValue)
         }
         onEnabledChanged: if (!enabled) row.cancelDraft()
         ToolTip.visible: hovered && !enabled
