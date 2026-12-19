@@ -1,3 +1,4 @@
+#include "infrastructure/MetadataRequestScheduler.h"
 #include "infrastructure/AnimeMetadataService.h"
 #include "infrastructure/CoverCache.h"
 #include <QBuffer>
@@ -215,6 +216,33 @@ QByteArray imageBytes(QColor color = Qt::red) {
 class AnimeMetadataTests : public QObject {
     Q_OBJECT
 private slots:
+    void schedulerSharesAndCancelsByScope() {
+        QTemporaryDir dir;
+        MockBangumiServer server;
+        MetadataCache cache(dir.path());
+        MetadataRequestScheduler scheduler(cache, 3000);
+        using Kind = MetadataRequestScheduler::Kind;
+        QVERIFY(scheduler.setBaseUrl(server.url() + "/"));
+        QVERIFY(!scheduler.setBaseUrl(server.url()));
+        int cancelled = 0, received = 0;
+        scheduler.request(Kind::Subject, "101", "home", false, [&](auto) { ++cancelled; });
+        scheduler.request(Kind::Subject, "101", "detail", false, [&](auto result) {
+            QVERIFY(result.available);
+            ++received;
+        });
+        scheduler.unsubscribe("home");
+        QVERIFY(!scheduler.retain(Kind::Subject, "101", "home", true));
+        QVERIFY(scheduler.retain(Kind::Subject, "101", "detail", true));
+        QTRY_COMPARE(received, 1);
+        QCOMPARE(cancelled, 0);
+        QCOMPARE(server.subjectRequests, 1);
+        scheduler.request(Kind::Subject, "102", "detail", false, [&](auto) { ++cancelled; });
+        scheduler.reset();
+        scheduler.request(Kind::Subject, "102", "detail", false, [&](auto) { ++received; });
+        QTRY_COMPARE(received, 2);
+        QCOMPARE(cancelled, 0);
+        QCOMPARE(server.subjectRequests, 2);
+    }
     void homeClassificationCancellationAndFailure() {
         QTemporaryDir directory; MockBangumiServer slow, failed;
         const auto calendar = QJsonDocument::fromJson(mockCalendarJson()).array();

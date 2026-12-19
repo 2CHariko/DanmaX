@@ -2,18 +2,14 @@
 #include "infrastructure/MetadataCache.h"
 #include "infrastructure/AnimeMetadataParser.h"
 #include <QObject>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QPointer>
 #include <QTimer>
-#include <QThreadPool>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QJsonArray>
 #include <QDate>
 #include <memory>
 #include <algorithm>
 
+class MetadataRequestScheduler;
 class CoverCache;
 class AnimeMetadataService final : public QObject {
     Q_OBJECT
@@ -92,7 +88,7 @@ public:
     QObject* coverCache();
     MetadataCache* cacheStore() { return &cache_; }
     void setBaseUrl(const QString& url);
-    QString baseUrl() const { return baseUrl_; }
+    QString baseUrl() const;
     Q_INVOKABLE void refreshCalendar(bool force = false);
     Q_INVOKABLE void fetchDetail(qint64 subjectId, bool force = false);
     Q_INVOKABLE void fetchEpisodePage(int page, bool force = false);
@@ -110,24 +106,6 @@ signals:
 private:
     using Kind = AnimeMetadataParser::Kind;
     using Result = AnimeMetadataParser::Result;
-    struct Watch { QString scope; std::function<void(Result)> callback; };
-    struct Job {
-        QString key, identity;
-        Kind kind;
-        qint64 ttl;
-        QList<Watch> watches;
-        QPointer<QNetworkReply> reply;
-        Result cached;
-        bool active = true;
-        bool force = false;
-    };
-    QString resourceKey(Kind kind, const QString& identity) const;
-    void request(Kind kind, QString identity, QString scope, bool force, std::function<void(Result)> callback);
-    void cached(const std::shared_ptr<Job>& job, MetadataCache::Record record, bool legacy = false);
-    void network(const std::shared_ptr<Job>& job);
-    void parseNetwork(const std::shared_ptr<Job>& job, QByteArray body);
-    void publish(const std::shared_ptr<Job>& job, Result result, bool done);
-    void unsubscribe(const QString& scope);
     void cancelAll();
     void applyCalendar(QVariantMap value);
     void fetchHeroDetails(bool force = false);
@@ -147,13 +125,8 @@ private:
     QTimer homePump_;
     MetadataCache cache_;
     CoverCache* covers_{};
-    QNetworkAccessManager network_;
-    QThreadPool worker_;
-    QHash<QString, std::shared_ptr<Job>> jobs_;
-    QHash<QString, QDateTime> failedAt_;
+    std::unique_ptr<MetadataRequestScheduler> requests_;
     QTimer refreshTimer_;
-    QString baseUrl_{QStringLiteral("https://api.bgm.tv")};
-    int timeoutMs_;
     QDate calendarDate_;
     QDateTime calendarFetchedAt_, heroFetchedAt_;
     bool loading_{}, loadingDetail_{}, searching_{}, calendarStale_{}, detailStale_{}, searchStale_{}, clearing_{}, cacheCleared_{};

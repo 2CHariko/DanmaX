@@ -124,6 +124,7 @@ if(DANMAKU_BUILD_APP)
         src/infrastructure/MediaTitle.cpp src/infrastructure/MediaTitle.h
         src/infrastructure/MediaAssociationStore.cpp src/infrastructure/MediaAssociationStore.h
         src/infrastructure/OnlineDanmakuData.cpp src/infrastructure/OnlineDanmakuData.h
+        src/infrastructure/MetadataRequestScheduler.cpp src/infrastructure/MetadataRequestScheduler.h
         src/infrastructure/AnimeMetadataParser.cpp src/infrastructure/AnimeMetadataParser.h
         src/infrastructure/AnimeMetadataService.cpp src/infrastructure/AnimeMetadataService.h
         src/infrastructure/MetadataCache.cpp src/infrastructure/MetadataCache.h src/infrastructure/MetadataEnvelope.h

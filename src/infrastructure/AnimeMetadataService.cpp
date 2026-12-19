@@ -1,25 +1,18 @@
 #include "infrastructure/AnimeMetadataService.h"
-#include "version.h"
 #include "infrastructure/CoverCache.h"
+#include "infrastructure/MetadataRequestScheduler.h"
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkRequest>
-#include <QUrlQuery>
-#include <algorithm>
 #include <cmath>
-#include <limits>
 
-namespace {
-constexpr qint64 maxResponse = AnimeMetadataParser::maxResponse;
-}
 AnimeMetadataService::AnimeMetadataService(QString root, QObject* parent, int timeoutMs)
     : AnimeMetadataService(std::move(root), MetadataCache::Policy{}, parent, timeoutMs) {}
 AnimeMetadataService::AnimeMetadataService(QString root, MetadataCache::Policy policy, QObject* parent, int timeoutMs)
-    : QObject(parent), cache_(std::move(root), std::move(policy)), network_(this), timeoutMs_(timeoutMs) {
+    : QObject(parent), cache_(std::move(root), std::move(policy)), requests_(std::make_unique<MetadataRequestScheduler>(cache_, timeoutMs)) {
     covers_ = new CoverCache(&cache_, this, timeoutMs);
     homePump_.setSingleShot(true);
     connect(&homePump_, &QTimer::timeout, this, &AnimeMetadataService::pumpHome);
-    worker_.setMaxThreadCount(1);
     todayWeekday_ = cache_.now().toLocalTime().date().dayOfWeek();
     refreshTimer_.setInterval(60000);
     connect(&refreshTimer_, &QTimer::timeout, this, [this] { refreshCalendar(false); });
@@ -29,20 +22,14 @@ AnimeMetadataService::AnimeMetadataService(QString root, MetadataCache::Policy p
     // Loading is asynchronous and source-aware; the home page initiates the first access.
 }
 AnimeMetadataService::~AnimeMetadataService() {
-    cancelAll(); worker_.clear(); worker_.waitForDone();
+    cancelAll();
     delete covers_; covers_ = nullptr;
 }
 QObject* AnimeMetadataService::coverCache() { return covers_; }
-QString AnimeMetadataService::resourceKey(Kind kind, const QString& identity) const {
-    return baseUrl_ + '|' + QString::number(static_cast<int>(kind)) + '|'
-        + (kind == Kind::Search ? QStringLiteral("/v0/search/subjects?limit=20&offset=0|")
-           : kind == Kind::Episodes ? QStringLiteral("episodes-page-v1|") : QString()) + identity;
-}
+QString AnimeMetadataService::baseUrl() const { return requests_->baseUrl(); }
 void AnimeMetadataService::setBaseUrl(const QString& url) {
-    auto normalized = url;
-    while (normalized.endsWith('/')) normalized.chop(1);
-    if (normalized == baseUrl_) return;
-    cancelAll(); baseUrl_ = normalized; failedAt_.clear();
+    if (!requests_->setBaseUrl(url)) return;
+    cancelAll();
     homeInfo_.clear();
     weeklyCalendar_.clear(); airingToday_.clear(); topRated_.clear(); heroAnime_.clear();
     loading_ = false; error_.clear(); calendarStale_ = false; calendarDate_ = {};
@@ -55,138 +42,8 @@ void AnimeMetadataService::setBaseUrl(const QString& url) {
 void AnimeMetadataService::cancelAll() {
     cancelHome();
     refreshTimer_.stop();
-    for (const auto& job : std::as_const(jobs_)) {
-        job->active = false;
-        if (auto* reply = job->reply.data()) { job->reply = nullptr; reply->abort(); reply->deleteLater(); }
-    }
-    jobs_.clear(); ++calendarGeneration_; ++heroGeneration_; ++detailGeneration_; ++searchGeneration_;
-}
-void AnimeMetadataService::unsubscribe(const QString& scope) {
-    const auto jobs = jobs_.values();
-    for (const auto& job : jobs) {
-        job->watches.removeIf([&](const Watch& watch) { return watch.scope == scope; });
-        if (!job->watches.isEmpty()) continue;
-        job->active = false; jobs_.remove(job->key);
-        if (auto* reply = job->reply.data()) { job->reply = nullptr; reply->abort(); reply->deleteLater(); }
-    }
-}
-void AnimeMetadataService::publish(const std::shared_ptr<Job>& job, Result result, bool done) {
-    if (!job->active) return;
-    const auto watches = job->watches;
-    job->cached = result;
-    if (done) { job->active = false; jobs_.remove(job->key); }
-    for (const auto& watch : watches) watch.callback(result);
-}
-void AnimeMetadataService::request(Kind kind, QString identity, QString scope, bool force, std::function<void(Result)> callback) {
-    if (clearing_) return;
-    const auto key = resourceKey(kind, identity);
-    if (auto found = jobs_.value(key)) {
-        // Explicit refresh bypasses a pending disk lookup as well as a fresh hit.
-        found->force |= force;
-        found->watches.append({std::move(scope), callback});
-        if (found->cached.available) callback(found->cached);
-        return;
-    }
-    auto job = std::make_shared<Job>();
-    job->key = key; job->identity = std::move(identity); job->kind = kind; job->force = force;
-    job->ttl = kind == Kind::Subject ? 86400 : kind == Kind::Search ? 3600 : 21600;
-    job->watches.append({std::move(scope), std::move(callback)});
-    jobs_.insert(key, job);
-    cache_.read(key, false, [this, job](MetadataCache::Record record) {
-        if (!job->active) return;
-        if (!record.valid && job->kind == Kind::Calendar && baseUrl_ == "https://api.bgm.tv") {
-            cache_.importCalendar([this, job](MetadataCache::Record legacy) { cached(job, std::move(legacy), true); });
-        } else cached(job, std::move(record));
-    });
-}
-void AnimeMetadataService::cached(const std::shared_ptr<Job>& job, MetadataCache::Record record, bool legacy) {
-    if (!job->active) return;
-    const auto weekday = cache_.now().toLocalTime().date().dayOfWeek();
-    worker_.start([this, job, record = std::move(record), legacy, weekday] {
-        auto result = record.valid ? AnimeMetadataParser::parseResource(job->kind, job->identity, record.data, weekday) : Result{};
-        QMetaObject::invokeMethod(this, [this, job, result = std::move(result), record, legacy]() mutable {
-            if (!job->active) return;
-            const auto age = failedAt_.value(job->key).secsTo(cache_.now());
-            const bool cooldown = !job->force && failedAt_.contains(job->key) && age >= 0 && age < 300;
-            const bool fresh = cache_.fresh(record, job->ttl);
-            const bool fetch = job->force || ((!result.available || !fresh) && !cooldown);
-            if (result.available) {
-                result.fetchedAt = record.fetchedAt;
-                // Resume cleanup if the process exited after migration committed but before its callback.
-                if (!legacy && job->kind == Kind::Calendar && baseUrl_ == "https://api.bgm.tv") cache_.finishCalendarMigration();
-                result.stale = !fresh; result.refreshing = fetch;
-                if (cooldown && !fresh) result.error = QStringLiteral("更新失败，继续显示本地缓存；稍后自动重试");
-                if (legacy) cache_.write(job->key, false, record.data, record.fetchedAt, [this, key = job->key](MetadataCache::Record) {
-                    // Verify the new entry exists before deleting the legacy file.
-                    cache_.read(key, false, [this](MetadataCache::Record saved) { if (saved.valid) cache_.finishCalendarMigration(); });
-                });
-                publish(job, result, !fetch);
-            } else if (!fetch) {
-                result.error = QStringLiteral("请求失败，请稍后重试或手动刷新"); publish(job, result, true);
-            }
-            if (fetch) network(job);
-        }, Qt::QueuedConnection);
-    });
-}
-void AnimeMetadataService::network(const std::shared_ptr<Job>& job) {
-    if (!job->active) return;
-    QString path;
-    if (job->kind == Kind::Calendar) path = "/calendar";
-    else if (job->kind == Kind::Subject) path = "/v0/subjects/" + job->identity;
-    else if (job->kind == Kind::Search) path = "/v0/search/subjects?limit=20&offset=0";
-    else path = "/v0/episodes?subject_id=" + job->identity.section(':', 0, 0)
-        + "&type=0&limit=100&offset=" + QString::number(job->identity.section(':', 1, 1).toInt() * 100);
-    QNetworkRequest req(QUrl(baseUrl_ + path));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral(DANMAX_HTTP_USER_AGENT));
-    req.setRawHeader("Accept", "application/json");
-    req.setTransferTimeout(timeoutMs_);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
-    QNetworkReply* reply;
-    if (job->kind == Kind::Search) {
-        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        reply = network_.post(req, job->identity.toUtf8());
-    } else reply = network_.get(req);
-    job->reply = reply;
-    reply->setReadBufferSize(maxResponse + 1);
-    connect(reply, &QIODevice::readyRead, reply, [reply] { if (reply->bytesAvailable() > maxResponse) reply->abort(); });
-    QTimer::singleShot(timeoutMs_, reply, [reply] { if (!reply->isFinished()) reply->abort(); });
-    connect(reply, &QNetworkReply::finished, this, [this, job, reply] {
-        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const bool ok = reply->error() == QNetworkReply::NoError && status == 200;
-        const auto body = reply->isOpen() ? reply->readAll() : QByteArray{};
-        reply->deleteLater(); job->reply = nullptr;
-        if (!job->active) return;
-        if (!ok || body.size() > maxResponse) {
-            failedAt_[job->key] = cache_.now();
-            auto result = job->cached; result.refreshing = false;
-            result.error = status > 0
-                ? (result.available ? QStringLiteral("更新失败，继续显示本地缓存（HTTP %1）").arg(status)
-                                    : QStringLiteral("请求失败（HTTP %1），请重试").arg(status))
-                : (result.available ? QStringLiteral("网络连接失败或超时，继续显示本地缓存")
-                                    : QStringLiteral("网络连接失败或超时，请检查网络后重试"));
-            publish(job, result, true); return;
-        }
-        parseNetwork(job, body);
-    });
-}
-void AnimeMetadataService::parseNetwork(const std::shared_ptr<Job>& job, QByteArray body) {
-    const auto weekday = cache_.now().toLocalTime().date().dayOfWeek();
-    worker_.start([this, job, body = std::move(body), weekday]() mutable {
-        auto result = AnimeMetadataParser::parseResource(job->kind, job->identity, body, weekday);
-        QMetaObject::invokeMethod(this, [this, job, body = std::move(body), result = std::move(result)]() mutable {
-            if (!job->active) return;
-            if (!result.available) {
-                failedAt_[job->key] = cache_.now();
-                auto failure = job->cached; failure.refreshing = false;
-                failure.error = failure.available ? QStringLiteral("返回数据无效，继续显示本地缓存") : QStringLiteral("服务返回数据无效，请重试");
-                publish(job, failure, true); return;
-            }
-            failedAt_.remove(job->key);
-            result.fetchedAt = cache_.now();
-            cache_.write(job->key, false, body, result.fetchedAt);
-            publish(job, result, true);
-        }, Qt::QueuedConnection);
-    });
+    requests_->reset();
+    ++calendarGeneration_; ++heroGeneration_; ++detailGeneration_; ++searchGeneration_;
 }
 void AnimeMetadataService::applyCalendar(QVariantMap value) {
     const auto oldId = heroAnime_.value("id");
@@ -209,7 +66,7 @@ void AnimeMetadataService::cancelHome() {
     ++homeGeneration_;
     homePump_.stop(); homeQueue_.clear();
     const auto active = homeActive_; homeActive_.clear();
-    for (const auto id : active) unsubscribe("home:" + QString::number(id));
+    for (const auto id : active) requests_->unsubscribe("home:" + QString::number(id));
     cache_.setPins("home", {});
 }
 void AnimeMetadataService::setShowChineseAnime(bool show) {
@@ -243,7 +100,7 @@ void AnimeMetadataService::pumpHome() {
     while (homeActive_.size() < 3 && !homeQueue_.isEmpty()) {
         const auto id = homeQueue_.takeFirst();
         homeActive_.insert(id);
-        request(Kind::Subject, QString::number(id), "home:" + QString::number(id), false,
+        requests_->request(Kind::Subject, QString::number(id), "home:" + QString::number(id), false,
             [this, gen, id](Result result) {
                 if (gen != homeGeneration_) return;
                 if (result.available) homeInfo_[id] = {result.value.toMap(), result.fetchedAt, true};
@@ -256,7 +113,7 @@ void AnimeMetadataService::pumpHome() {
             });
     }
     QSet<QString> pins;
-    for (auto id : homeActive_) pins.insert(resourceKey(Kind::Subject, QString::number(id)));
+    for (auto id : homeActive_) pins.insert(requests_->resourceKey(Kind::Subject, QString::number(id)));
     cache_.setPins("home", pins);
     rebuildHome();
 }
@@ -300,19 +157,17 @@ void AnimeMetadataService::refreshCalendar(bool force) {
     // Re-entering the page must not restart the timer or reload a fresh snapshot.
     if (!refreshTimer_.isActive()) refreshTimer_.start();
     const auto now = cache_.now();
-    const auto failed = failedAt_.value(resourceKey(Kind::Calendar, {}));
-    const auto failureAge = failed.secsTo(now);
-    const bool cooldown = failed.isValid() && failureAge >= 0 && failureAge < 300;
+    const bool cooldown = requests_->coolingDown(requests_->resourceKey(Kind::Calendar, {}));
     if (!force && calendarFetchedAt_.isValid() && calendarDate_ == now.toLocalTime().date()
         && (cache_.fresh({.fetchedAt = calendarFetchedAt_, .valid = true}, 21600) || cooldown)) {
-        if (baseUrl_ == "https://api.bgm.tv") cache_.finishCalendarMigration();
+        if (baseUrl() == "https://api.bgm.tv") cache_.finishCalendarMigration();
         fetchHeroDetails();
         return;
     }
-    unsubscribe("calendar"); const auto gen = ++calendarGeneration_;
-    cache_.setPins("calendar", {resourceKey(Kind::Calendar, {})});
+    requests_->unsubscribe("calendar"); const auto gen = ++calendarGeneration_;
+    cache_.setPins("calendar", {requests_->resourceKey(Kind::Calendar, {})});
     loading_ = true; error_.clear(); emit stateChanged();
-    request(Kind::Calendar, {}, "calendar", force, [this, gen, force](Result result) {
+    requests_->request(Kind::Calendar, {}, "calendar", force, [this, gen, force](Result result) {
         if (gen != calendarGeneration_) return;
         loading_ = result.refreshing; calendarStale_ = result.stale; error_ = result.error;
         if (result.available) {
@@ -325,15 +180,11 @@ void AnimeMetadataService::refreshCalendar(bool force) {
 void AnimeMetadataService::fetchHeroDetails(bool force) {
     const auto id = heroAnime_.value("id").toLongLong();
     if (!force && cache_.fresh({.fetchedAt = heroFetchedAt_, .valid = heroFetchedAt_.isValid()}, 86400)) return;
-    const auto pending = jobs_.value(resourceKey(Kind::Subject, QString::number(id)));
-    if (pending && std::any_of(pending->watches.begin(), pending->watches.end(), [](const Watch& watch) { return watch.scope == "hero"; })) {
-        pending->force |= force;
-        return;
-    }
-    unsubscribe("hero"); const auto gen = ++heroGeneration_;
-    cache_.setPins("hero", id > 0 ? QSet<QString>{resourceKey(Kind::Subject, QString::number(id))} : QSet<QString>{});
+    if (requests_->retain(Kind::Subject, QString::number(id), "hero", force)) return;
+    requests_->unsubscribe("hero"); const auto gen = ++heroGeneration_;
+    cache_.setPins("hero", id > 0 ? QSet<QString>{requests_->resourceKey(Kind::Subject, QString::number(id))} : QSet<QString>{});
     if (id <= 0) return;
-    request(Kind::Subject, QString::number(id), "hero", force, [this, gen, id](Result result) {
+    requests_->request(Kind::Subject, QString::number(id), "hero", force, [this, gen, id](Result result) {
         if (gen != heroGeneration_ || heroAnime_.value("id").toLongLong() != id || !result.available) return;
         const auto subject = result.value.toMap();
         const auto previous = heroAnime_;
@@ -344,7 +195,7 @@ void AnimeMetadataService::fetchHeroDetails(bool force) {
     });
 }
 void AnimeMetadataService::clearDetail() {
-    ++detailGeneration_; ++episodeGeneration_; unsubscribe("detail"); unsubscribe("episodes"); cache_.setPins("detail", {});
+    ++detailGeneration_; ++episodeGeneration_; requests_->unsubscribe("detail"); requests_->unsubscribe("episodes"); cache_.setPins("detail", {});
     detailId_ = 0; loadingDetail_ = detailSubjectLoading_ = detailEpisodesLoading_ = false;
     episodesAvailable_ = false;
     episodePage_ = episodeTotal_ = 0;
@@ -362,11 +213,11 @@ void AnimeMetadataService::updateDetail() {
 }
 void AnimeMetadataService::fetchDetail(qint64 id, bool force) {
     if (id <= 0 || clearing_) return;
-    if (id != detailId_) clearDetail(); else { ++detailGeneration_; unsubscribe("detail"); }
+    if (id != detailId_) clearDetail(); else { ++detailGeneration_; requests_->unsubscribe("detail"); }
     detailId_ = id; const auto gen = detailGeneration_;
     detailSubjectLoading_ = true; subjectError_.clear(); updateDetail();
     const auto identity = QString::number(id);
-    request(Kind::Subject, identity, "detail", force, [this, gen](Result result) {
+    requests_->request(Kind::Subject, identity, "detail", force, [this, gen](Result result) {
         if (gen != detailGeneration_) return;
         detailSubjectLoading_ = result.refreshing; detailSubjectStale_ = result.stale; subjectError_ = result.error;
         if (result.available) detailSubject_ = result.value.toMap(); updateDetail();
@@ -376,14 +227,14 @@ void AnimeMetadataService::fetchDetail(qint64 id, bool force) {
 void AnimeMetadataService::fetchEpisodePage(int page, bool force) {
     if (detailId_ <= 0 || clearing_ || page < 0 || page >= episodePageCount()) return;
     const bool changed = page != episodePage_;
-    ++episodeGeneration_; unsubscribe("episodes");
+    ++episodeGeneration_; requests_->unsubscribe("episodes");
     const auto gen = episodeGeneration_;
     episodePage_ = page;
     if (changed) { detailEpisodes_.clear(); episodesAvailable_ = false; }
     detailEpisodesLoading_ = true; detailEpisodesStale_ = false; episodesError_.clear(); updateDetail();
     const auto identity = QString::number(detailId_) + ':' + QString::number(page);
-    cache_.setPins("detail", {resourceKey(Kind::Subject, QString::number(detailId_)), resourceKey(Kind::Episodes, identity)});
-    request(Kind::Episodes, identity, "episodes", force, [this, gen, force](Result result) {
+    cache_.setPins("detail", {requests_->resourceKey(Kind::Subject, QString::number(detailId_)), requests_->resourceKey(Kind::Episodes, identity)});
+    requests_->request(Kind::Episodes, identity, "episodes", force, [this, gen, force](Result result) {
         if (gen != episodeGeneration_) return;
         detailEpisodesLoading_ = result.refreshing; detailEpisodesStale_ = result.stale; episodesError_ = result.error;
         if (result.available) {
@@ -404,21 +255,21 @@ void AnimeMetadataService::fetchEpisodePage(int page, bool force) {
     });
 }
 void AnimeMetadataService::clearSearch() {
-    ++searchGeneration_; unsubscribe("search"); cache_.setPins("search", {});
+    ++searchGeneration_; requests_->unsubscribe("search"); cache_.setPins("search", {});
     searching_ = searchStale_ = false; searchResults_.clear(); searchKeyword_.clear(); searchError_.clear(); searchTotal_ = 0; emit searchChanged();
 }
 void AnimeMetadataService::searchBangumi(const QString& keyword, bool force) {
     if (clearing_) return;
     const auto trimmed = keyword.trimmed();
-    if (trimmed != searchKeyword_) clearSearch(); else { ++searchGeneration_; unsubscribe("search"); }
+    if (trimmed != searchKeyword_) clearSearch(); else { ++searchGeneration_; requests_->unsubscribe("search"); }
     if (trimmed.isEmpty()) return;
     searchKeyword_ = trimmed;
     if (trimmed.size() > 512) { searching_ = false; searchError_ = QStringLiteral("搜索词不能超过 512 个字符"); emit searchChanged(); return; }
     searching_ = true; searchError_.clear(); const auto gen = searchGeneration_; emit searchChanged();
     const auto payload = QJsonDocument(QJsonObject{{"keyword", trimmed}, {"sort", "match"},
         {"filter", QJsonObject{{"type", QJsonArray{2}}, {"nsfw", false}}}}).toJson(QJsonDocument::Compact);
-    cache_.setPins("search", {resourceKey(Kind::Search, QString::fromUtf8(payload))});
-    request(Kind::Search, QString::fromUtf8(payload), "search", force, [this, gen](Result result) {
+    cache_.setPins("search", {requests_->resourceKey(Kind::Search, QString::fromUtf8(payload))});
+    requests_->request(Kind::Search, QString::fromUtf8(payload), "search", force, [this, gen](Result result) {
         if (gen != searchGeneration_) return;
         searching_ = result.refreshing; searchStale_ = result.stale; searchError_ = result.error;
         if (result.available) { const auto values = result.value.toMap(); searchResults_ = values.value("items").toList(); searchTotal_ = values.value("total").toInt(); }
@@ -427,7 +278,7 @@ void AnimeMetadataService::searchBangumi(const QString& keyword, bool force) {
 }
 void AnimeMetadataService::clearMetadataCache() {
     if (clearing_) return;
-    clearing_ = true; cacheCleared_ = false; cacheError_.clear(); cancelAll(); failedAt_.clear(); covers_->reset();
+    clearing_ = true; cacheCleared_ = false; cacheError_.clear(); cancelAll(); covers_->reset();
     clearSearch(); clearDetail(); weeklyCalendar_.clear(); airingToday_.clear(); topRated_.clear(); heroAnime_.clear();
     homeInfo_.clear(); rebuildHome();
     calendarDate_ = {}; loading_ = calendarStale_ = false; error_.clear();
