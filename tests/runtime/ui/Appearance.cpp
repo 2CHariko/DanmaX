@@ -31,6 +31,13 @@ void UiWorkflowTests::backdropSurfaceLifecycle() {
             QQuickWindow window;
             window.setColor(Qt::transparent);
             backdrop.attach(&window);
+            const auto handle = window.handle();
+            window.setColor(Qt::black);
+            QCOMPARE(window.color(), QColor(Qt::black));
+            QCOMPARE(window.requestedFormat().alphaBufferSize(), 8);
+            window.setColor(Qt::transparent);
+            QCOMPARE(window.requestedFormat().alphaBufferSize(), 8);
+            QCOMPARE(window.handle(), handle);
             // ui_workflow uses the software backend: no DWM mutation is allowed.
             QVERIFY(!backdrop.effectiveMica());
             QVERIFY(!backdrop.fallbackReason().isEmpty());

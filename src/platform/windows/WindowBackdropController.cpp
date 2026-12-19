@@ -45,9 +45,17 @@ QString WindowBackdropController::fallback(bool requested, bool nativeWindows, b
 void WindowBackdropController::attach(QWindow* window) {
     Q_ASSERT(!window_);
     window_ = window;
-    auto format = window->format();
-    format.setAlphaBufferSize(8);
-    window->setFormat(format);
+    // QQuickWindow::setColor resets the requested alpha size when switching
+    // to opaque video playback. Keep it consistent with the existing surface.
+    const auto reserveAlpha = [window] {
+        auto format = window->requestedFormat();
+        if (format.alphaBufferSize() >= 8) return;
+        format.setAlphaBufferSize(8);
+        window->setFormat(format);
+    };
+    reserveAlpha();
+    if (auto* quick = qobject_cast<QQuickWindow*>(window))
+        connect(quick, &QQuickWindow::colorChanged, this, reserveAlpha);
     window->installEventFilter(this);
     // Creating the native surface emits SurfaceCreated, without showing the window.
     window->create();
