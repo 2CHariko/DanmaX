@@ -53,6 +53,26 @@ private slots:
         QCOMPARE(overlay.geometry(), desktop); QVERIFY(!overlay.transientParent());
         QVERIFY(!viewport.shown());
     }
+    void cancelFromOpenNotification() {
+        const auto file = qEnvironmentVariable("DANMAKU_REAL_LIBVLC_VIDEO");
+        if (file.isEmpty()) QSKIP("Explicit real video not supplied.");
+        QWindow output;
+        output.resize(640, 360);
+        output.create();
+        LibVlcBackend backend;
+        backend.setVideoOutput(output.winId());
+        QSignalSpy released(&backend, &LibVlcBackend::released);
+        QSignalSpy samples(&backend, &MediaPlaybackBackend::sampleReceived);
+        connect(&backend, &LibVlcBackend::activityChanged, &backend, [&] {
+            if (backend.busy()) backend.cancelOpen();
+        }, Qt::SingleShotConnection);
+        const auto opened = backend.open({}, file);
+        QVERIFY2(opened.error.isEmpty(), qPrintable(opened.error));
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 10000);
+        QCOMPARE(released.size(), 1);
+        QCOMPARE(released.first().first().toString(), opened.sessionId);
+        QCOMPARE(samples.size(), 0);
+    }
     void realWorkerAndPublicSeekContract() {
         const auto file = qEnvironmentVariable("DANMAKU_REAL_LIBVLC_VIDEO");
         if (file.isEmpty()) QSKIP("Explicit real video not supplied; run the deployed test with DANMAKU_REAL_LIBVLC_VIDEO.");

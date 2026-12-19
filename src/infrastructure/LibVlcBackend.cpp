@@ -188,7 +188,7 @@ LibVlcBackend::LibVlcBackend(QObject* parent) : MediaPlaybackBackend(parent), wo
     });
     connect(worker_, &LibVlcWorker::controlled, this, &MediaPlaybackBackend::playbackControlFinished);
     connect(worker_, &LibVlcWorker::dispatched, this, [this](SeekDispatch result) { emit seekDispatched(result); emit seekFinished(result.request, result.outcome == SeekDispatch::Outcome::Submitted, result.error); });
-    connect(worker_, &LibVlcWorker::failed, this, [this](const QString& id, const QString& error) { if (id == current_) emit errorOccurred(error); });
+    connect(worker_, &LibVlcWorker::failed, this, [this](const QString& id, const QString& error) { if (id == current_ && !closing_.contains(id)) emit errorOccurred(error); });
     connect(worker_, &LibVlcWorker::released, this, [this](const QString& id) {
         resources_.remove(id); closing_.remove(id); if (id == current_) current_.clear();
         emit activityChanged(); emit released(id);
@@ -207,8 +207,14 @@ ManagedPlaybackOpen LibVlcBackend::open(const QString&, const QString& video) {
     if (!file.isAbsolute() || !file.isFile()) return {{}, QStringLiteral("内置播放器需要有效的本地视频文件")};
     if (!handle_ || !IsWindow(reinterpret_cast<HWND>(handle_))) return {{}, QStringLiteral("内置播放画面尚未准备就绪")};
     const auto id = "danmax-libvlc:" + QUuid::createUuid().toString(QUuid::Id128);
-    ++*intent_; current_ = id; resources_.insert(id); emit activityChanged();
+    ++*intent_;
+    current_ = id;
+    metrics_.clear();
+    resources_.insert(id);
+    // Queue before notifying observers: an activity callback may cancel or replace
+    // this session synchronously. Worker commands must retain that same order.
     QMetaObject::invokeMethod(worker_, [worker = worker_, id, video, hwnd = handle_] { worker->open(id, video, hwnd); });
+    emit activityChanged();
     return {id, {}};
 }
 void LibVlcBackend::select(const QString& id, quint64 generation) {
@@ -219,9 +225,10 @@ void LibVlcBackend::cancelOpen() { closeOwned(current_); }
 void LibVlcBackend::closeOwned(const QString& id) {
     if (id.isEmpty() || !resources_.contains(id) || closing_.contains(id)) return;
     if (id == current_) ++*intent_;
-    closing_.insert(id); emit activityChanged();
+    closing_.insert(id);
     QMetaObject::invokeMethod(worker_, [worker = worker_, id] { if (worker->id == id) worker->release(); });
     QTimer::singleShot(8000, this, [this, id] { if (resources_.contains(id)) emit closeDelayed(QStringLiteral("内置播放器正在收尾释放，请稍候")); });
+    emit activityChanged();
 }
 void LibVlcBackend::requestPlayback(MediaSample expected, bool play, quint64 request) {
     const auto intent = intent_->load();

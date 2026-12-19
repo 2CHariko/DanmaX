@@ -28,6 +28,8 @@ pwsh -NoProfile -File scripts/validate-libvlc-playback.ps1 -Video '<本地视频
 
 ## 2. 架构与窗口规则
 
+`LibVlcBackend` 先将打开或关闭操作加入工作线程队列，再发出活动状态通知。这样，即使订阅方在打开通知中同步取消，关闭操作也会排在对应的打开操作之后。新会话会清空上一会话的统计值，已进入关闭流程的会话不再发布打开错误。
+
 - **后端身份与线程隔离**：`LibVlcBackend` 实现公共 `MediaPlaybackBackend`（身份标识 `libvlc`），在单一工作线程串行调用 libVLC C API；GUI 接收带代次与新鲜度校验的采样，日志回调仅写入有界队列。
 - **定位与呈现分离**：暂停/恢复由 `NowPlayingModel` 编排，定位经 `SeekController` 确认（首轮精度 `Unspecified`）；呈现能力区分 `DesktopOverlay` 与 `EmbeddedViewport`。
 - **视频视口与透明覆盖层**：`VideoViewportController` 在 GUI 线程持有原生视频 `QWindow` 并由 `WindowContainer` 管理嵌入几何；弹幕覆盖层由主窗拥有，保持穿透且不激活，随页面隐藏/最小化同步隐藏而不补发隐藏期弹幕。
