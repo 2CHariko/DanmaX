@@ -8,7 +8,7 @@ function Read-RendererSamples([string] $Directory) {
     $series = @{}
     $geometry = $null
     foreach ($file in Get-ChildItem -LiteralPath $path -Filter '*.json' -File) {
-        if ($file.Name -notmatch '^(image|text)-(\d+)-(\d+)\.json$') { continue }
+        if ($file.Name -notmatch '^(image|text|auto)-(\d+)-(\d+)\.json$') { continue }
         $key = "$($Matches[1])-$($Matches[2])"
         $round = [int]$Matches[3]
         if ($round -lt 1 -or $round -gt $context.rounds) { throw "无效轮次 $file" }

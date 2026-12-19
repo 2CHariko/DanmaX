@@ -57,7 +57,8 @@ class DanmakuItem : public QQuickItem {
     int textureBudgetLimitMiB_{512};
     // Cached whole-comment textures avoid separate outline/fill glyph batches.
     // Keep the public Qt text path available for comparison and budget fallbacks.
-    const bool imageBackend_{qEnvironmentVariable("DANMAKU_RENDER_BACKEND") != "text"};
+    const QString backendOverride_{qEnvironmentVariable("DANMAKU_RENDER_BACKEND")};
+    bool imageBackend_{backendOverride_ != "text"};
     std::atomic<int> imageNodes_{};
     std::atomic<qint64> textureBytes_{};
     std::atomic<int> sceneEntries_{};

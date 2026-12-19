@@ -2,6 +2,7 @@
 param([ValidateRange(1,30)][int] $Seconds = 8,
       [ValidateSet('windows-release','windows-static-release')][string] $Preset = 'windows-static-release',
       [int[]] $Counts = @(600,2000), [ValidateRange(1,10)][int] $Rounds = 1,
+      [ValidateSet('text','image','auto')][string[]] $Backends = @('text','image'),
       [string] $Xml = '', [string] $Executable = '')
 . "$PSScriptRoot/common.ps1"
 . "$PSScriptRoot/benchmark-fixture.ps1"
@@ -31,7 +32,7 @@ Invoke-ProjectEnvironment {
         executableSha256 = (Get-FileHash -LiteralPath $exe).Hash
         note = 'Cold startup included in p95/p99; final rates use the last metrics interval. XML must contain the requested count at time zero. Fixed lifetime is 30 seconds; callbacks are not GPU or optical frame times.'
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $output 'environment.json') -Encoding utf8
-    foreach ($backend in @('text','image')) {
+    foreach ($backend in $Backends) {
         $env:DANMAKU_RENDER_BACKEND = $backend
         foreach ($count in $Counts) {
             for ($round = 1; $round -le $Rounds; ++$round) {

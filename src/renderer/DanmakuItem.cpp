@@ -5,6 +5,7 @@
 #include <QMatrix4x4>
 #include <QQuickWindow>
 #include <QSGTextNode>
+#include <QSGRendererInterface>
 #include <QVariantMap>
 #include <algorithm>
 #include <unordered_map>
@@ -196,6 +197,17 @@ double DanmakuItem::trackHeight() const {
     return QFontMetricsF(font_).height() * (1 + spacing_) + stroke_ * 2;
 }
 void DanmakuItem::present(const danmaku::Engine& engine) {
+    // At high density, glyph batching avoids thousands of separate texture draws.
+    // Use hysteresis so small changes in the live count do not rebuild the scene.
+    if (backendOverride_.isEmpty() || backendOverride_ == "auto") {
+        const bool eligible = stroke_ == 1 && textureBudgetAuto_ && window() &&
+            window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Direct3D11;
+        const bool preferImages = !eligible || engine.activeCount() < (imageBackend_ ? 1600u : 1000u);
+        if (preferImages != imageBackend_) {
+            imageBackend_ = preferImages;
+            ++generation_;
+        }
+    }
     const auto& active = engine.activeSlots();
     // Retire references before reusing slots; only live slots enter the scene snapshot.
     for (auto slot : previousSlots_)

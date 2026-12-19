@@ -1,11 +1,51 @@
 #include "renderer/DanmakuItem.h"
 #include "renderer/TextTextureCache.h"
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QTest>
 
 class RendererTests : public QObject {
     Q_OBJECT
   private slots:
+    void denseSceneSwitchKeepsLiveItems() {
+        QQuickWindow window;
+        window.resize(800, 600);
+        DanmakuItem renderer(window.contentItem());
+        renderer.setSize(QSizeF(window.size()));
+        renderer.configure({{"fontFamily", "Microsoft YaHei"}, {"fontSize", 24},
+                            {"strokeWidth", 1}, {"lineSpacing", .2}, {"opacity", 1.0}});
+        danmaku::Options options;
+        options.maxActive = 1600;
+        options.overlap = true;
+        danmaku::Engine engine;
+        engine.configure(options, window.width(), window.height());
+        std::vector<danmaku::Item> items(1600, {0, danmaku::Mode::Scroll, "dense", 0xffffff});
+        items.back().time = .1;
+        engine.load(std::move(items));
+        const auto measure = [&](const auto& item) { return renderer.measure(item); };
+        engine.tick(0, 0, true, measure);
+        renderer.present(engine);
+        window.show();
+        QTRY_COMPARE(renderer.sceneEntries(), 1599);
+        const auto first = renderer.firstSnapshotId();
+        const auto backend = qEnvironmentVariable("DANMAKU_RENDER_BACKEND");
+        const bool denseText = backend == "text" || ((backend.isEmpty() || backend == "auto") &&
+            window.rendererInterface()->graphicsApi() == QSGRendererInterface::Direct3D11);
+        engine.tick(.1, .1, true, measure);
+        renderer.present(engine);
+        QTRY_COMPARE(renderer.sceneEntries(), 1600);
+        QCOMPARE(renderer.imageBackend(), !denseText);
+        if (denseText) QCOMPARE(renderer.textureBytes(), 0);
+        for (int count : {1000, 999}) {
+            options.maxActive = count;
+            engine.reconfigure(options, window.width(), window.height());
+            renderer.present(engine);
+            QTRY_COMPARE(renderer.sceneEntries(), count);
+            QCOMPARE(renderer.firstSnapshotId(), first);
+            QCOMPARE(renderer.imageBackend(), count == 1000 ? !denseText : backend != "text");
+        }
+    }
+
     void budgetGrowthAndHysteresis() {
         constexpr auto MiB = TextureBudget::MiB;
         TextureBudget policy;

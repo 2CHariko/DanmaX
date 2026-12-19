@@ -57,7 +57,7 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `validate-libvlc-playback.ps1` | `-Video <path> [-Seconds <int>] [-Fullscreen] [-Opaque] [-Scale <double>] [-Theme <string>] [-RunName <name>] [-NoBuild]` | 内置 libVLC 实播、全屏往返与连接身份验证 |
 | `measure-load.ps1` | `-Executable <项目内静态程序路径> [-Counts 10000,100000,500000] [-Seconds 6]` | 在独立数据目录用离屏软件后端加载合成 XML，每 25 毫秒采样进程私有字节，核对实际条数并输出 CSV。结果包含启动成本，短于采样间隔的峰值可能遗漏。 |
 | `compare-performance.ps1` | `-Current <目录> [-Baseline <目录>]` | 汇总 `compare-renderers.ps1 -Rounds 3` 的同组中位数。传入基线时检查已记录的环境并计算变化百分比 |
-| `compare-renderers.ps1` | `[-Seconds <int>] [-Preset <Preset>] [-Rounds <int>] [-Executable <项目内路径>]` | 对比 `QSGTextNode` 与 `QImage` 纹理渲染开销。可指定同一预设的历史程序，以便在相同机器上复测。 |
+| `compare-renderers.ps1` | `[-Seconds <int>] [-Preset <Preset>] [-Rounds <int>] [-Executable <项目内路径>] [-Backends <路径列表>]` | 默认分别测试 `text` 与 `image`。在 PowerShell 中使用 `./scripts/compare-renderers.ps1 -Backends image,auto -Counts 2000 -Rounds 3` 对比图片与自动路径。可指定同一预设的历史程序，以便在相同机器上复测。 |
 | `compare-texture-budgets.ps1` | `-Xml <path> [-Count <int>] [-Scales <double[]>]` | 对比固定 64 MiB 与自适应 512 MiB 文字纹理预算表现 |
 
 #### 复现加载与渲染对照
