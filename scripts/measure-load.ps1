@@ -5,6 +5,7 @@ param(
     [ValidateRange(1,30)][int]$Seconds = 6
 )
 . "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/benchmark-fixture.ps1"
 Invoke-ProjectEnvironment {
     $exe = Get-ProjectPath $Executable
     $root = Get-ProjectPath "out/validation/load-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
@@ -21,6 +22,7 @@ Invoke-ProjectEnvironment {
             }
             $writer.WriteLine('</i>')
         } finally { $writer.Dispose() }
+        Initialize-BenchmarkCalendar "$root/cache-$count"
         $report = Join-Path $root "$count.json"
         $info = [Diagnostics.ProcessStartInfo]::new($exe)
         $info.UseShellExecute = $false
@@ -42,10 +44,12 @@ Invoke-ProjectEnvironment {
                 throw "加载验证失败，查看 $report"
             }
         } finally { $process.Dispose() }
+        Assert-BenchmarkCalendar "$root/cache-$count"
         $row = [pscustomobject]@{
             Count=$count
             PeakPrivateMiB=[Math]::Round($peak/1MB,2)
             Report=$report
+            Calendar="empty-v1"
             Seconds=$Seconds
             ExecutableSha256=$hash
         }

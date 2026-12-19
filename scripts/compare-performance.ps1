@@ -39,6 +39,11 @@ function Read-RendererSamples([string] $Directory) {
 $now = Read-RendererSamples $Current
 $prior = if ($Baseline) { Read-RendererSamples $Baseline }
 if ($prior) {
+    $calendar = if ($now.Context.PSObject.Properties['calendar']) { $now.Context.calendar }
+    $previousCalendar = if ($prior.Context.PSObject.Properties['calendar']) { $prior.Context.calendar }
+    if ($calendar -ne $previousCalendar) {
+        throw '放送表采样条件不匹配。'
+    }
     if ($now.Geometry -ne $prior.Geometry) { throw '采样窗口大小或缩放不匹配。' }
     foreach ($field in 'cpu','video','build','qt','seconds','graphics','renderLoop','scaleFactor','fixtureSha256') {
         if (($now.Context.$field | ConvertTo-Json -Compress) -cne ($prior.Context.$field | ConvertTo-Json -Compress)) {

@@ -21,8 +21,6 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `verify-qml-contracts.ps1` | `[-Baseline 19c69bc]` | 比较本地 Git 提交中的静态对象名和主要播放属性、命令名称。不能替代运行时绑定和交互测试 |
 | `verify-settings.ps1` | `[-Executable <路径>]` | 用隔离目录首次运行，逐行核对默认配置模板 |
 | `test-repeat.ps1` | `[-Target <测试程序名>] [-Case <用例名>] [-Count 30]` | 离屏重复执行动态 Release 的 Qt Test 用例。默认验证同步超时，跳过也计为失败 |
-| `measure-load.ps1` | `-Executable <项目内静态程序路径> [-Counts 10000,100000,500000] [-Seconds 6]` | 在独立数据目录用离屏软件后端加载合成 XML，每 25 毫秒采样进程私有字节，核对实际条数并输出 CSV。结果包含启动成本，短于采样间隔的峰值可能遗漏。 |
-| `compare-performance.ps1` | `-Current <目录> [-Baseline <目录>]` | 汇总 `compare-renderers.ps1 -Rounds 3` 的同组中位数。传入基线时检查已记录的环境并计算变化百分比 |
 | `validate-refactor.ps1` | `[-Repeat] [-IncludeUi]` | 依次检查依赖、图标和界面契约，构建并测试核心与动态 Release，再检查默认配置。可选重复测试与界面截图 |
 | `verify-fluent-assets.ps1` | — | 离线校验 `resources/fluent/manifest.json` 中原稿与派生稿 SHA-256 |
 | `generate-icon.ps1` | `-OutputDirectory <path>` | 构建期基于系统 `System.Drawing` 生成多尺寸 `.ico` 与 `.png` |
@@ -57,8 +55,19 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `validate-ui.ps1` | `-Executable <path> [-ScrollPopup] [-SettingsGroups]` | FluentWinUI3 界面回归：滚动条通道、长下拉展开与浅深主题 |
 | `validate-portable.ps1` | `-Executable <path>` | 旧版 CAB 自解压单 EXE 完整性检查 |
 | `validate-libvlc-playback.ps1` | `-Video <path> [-Seconds <int>] [-Fullscreen] [-Opaque] [-Scale <double>] [-Theme <string>] [-RunName <name>] [-NoBuild]` | 内置 libVLC 实播、全屏往返与连接身份验证 |
+| `measure-load.ps1` | `-Executable <项目内静态程序路径> [-Counts 10000,100000,500000] [-Seconds 6]` | 在独立数据目录用离屏软件后端加载合成 XML，每 25 毫秒采样进程私有字节，核对实际条数并输出 CSV。结果包含启动成本，短于采样间隔的峰值可能遗漏。 |
+| `compare-performance.ps1` | `-Current <目录> [-Baseline <目录>]` | 汇总 `compare-renderers.ps1 -Rounds 3` 的同组中位数。传入基线时检查已记录的环境并计算变化百分比 |
 | `compare-renderers.ps1` | `[-Seconds <int>] [-Preset <Preset>] [-Rounds <int>] [-Executable <项目内路径>]` | 对比 `QSGTextNode` 与 `QImage` 纹理渲染开销。可指定同一预设的历史程序，以便在相同机器上复测。 |
 | `compare-texture-budgets.ps1` | `-Xml <path> [-Count <int>] [-Scales <double[]>]` | 对比固定 64 MiB 与自适应 512 MiB 文字纹理预算表现 |
+
+#### 复现加载与渲染对照
+
+`measure-load.ps1` 和 `compare-renderers.ps1` 调用 `benchmark-fixture.ps1`，在新建的验证缓存内预置 7 天的空放送表并检查运行后的缓存内容。这会减少首页加载番剧和封面对采样的影响。脚本不修改日常使用的缓存。若放送表被替换或出现其他元数据文件，脚本会终止。比较工具拒绝混用带有此标记和没有此标记的样本。
+
+1. 将上一版同一预设的静态程序保存在项目的 `out/validation/` 下，保留原始文件。构建待测版本。
+2. 关闭额外的验证进程。在同一显示器上分别向脚本传入两版程序的路径。内存测试每版运行至少 3 次，交替版本顺序。渲染测试使用相同的 `-Seconds` 和 `-Rounds 3`。
+3. 核对每次 `summary.csv` 中的程序摘要、条数、运行时间和放送表标记。按版本和条数汇总峰值中位数。对渲染结果执行 `./scripts/compare-performance.ps1 -Current <本轮目录> -Baseline <上轮目录>`。
+4. 分别报告 GUI 帧间隔、呈现回调和丢弃数。冷启动样本不能代替持续负载测试，呈现回调也不能用于推断光学帧率。
 
 ### 1.5 调研、探针与专项测试脚本（不参与正式发布构建）
 
