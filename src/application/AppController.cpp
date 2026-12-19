@@ -29,6 +29,9 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
       danmaku_(dataDirectory, cachePath(dataDirectory, cacheDirectory), *this, coordinator_, this),
       metadata_(cachePath(dataDirectory, cacheDirectory), this),
       playback_(dataDirectory, cachePath(dataDirectory, cacheDirectory), *this, coordinator_, danmaku_, std::move(videoHooks), this),
+      sampling_(playback_, coordinator_, [this] {
+          return MediaSampling::Context{boundSession(), running_ && !manual_, presentingMedia_, playbackState_ == PlayerStopped};
+      }),
       windows_(playback_.videoViewport(), std::move(foregroundQuery), std::move(mainForegroundQuery),
                std::move(cursorQuery), std::move(positioner), this),
       runtimeSettings_(settings_, playback_.media(), danmaku_, metadata_, logs_, engine_),
@@ -53,8 +56,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         handoff(PlaybackCoordinator::None);
         playback_.videoOpen().cancel();
         runtimeSettings_.refresh();
-        connection_.select(playback_.monitor().select(boundSession(), true));
-        connection_.reset();
+        sampling_.select(boundSession(), true, true);
         emit stateChanged();
     });
     connect(&windows_, &OverlayCoordinator::invalidated, this, [this] { updatePresentationVisibility(true); });
@@ -80,7 +82,7 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(this, &AppController::metricsChanged, &danmaku_, &DanmakuSession::changed);
     connect(&runtimeSettings_, &RuntimeSettings::offsetChanged, this, [this] {
         if (!running_ || manual_) return;
-        if (timeline_.connected()) position_ = timeline_.advance(MediaMonitor::monotonicSeconds());
+        if (sampling_.synchronized()) position_ = sampling_.advance(MediaMonitor::monotonicSeconds());
         resetDanmakuTimeline();
         emit metricsChanged();
     });
@@ -117,22 +119,11 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     connect(qGuiApp, &QGuiApplication::fontDatabaseChanged, this, [this] {
         if (fontsLoaded_) refreshFontFamilies();
     });
-    disconnectCleanup_.setSingleShot(true);
-    disconnectCleanup_.setInterval(1500);
-    connect(&disconnectCleanup_, &QTimer::timeout, this, &AppController::clearDisconnectedContent);
-    connectionTimer_.setInterval(1000);
-    connect(&connectionTimer_, &QTimer::timeout, this, [this] {
-        if (connection_.expire(MediaMonitor::monotonicSeconds())) {
-            disconnectedContentCleared_ = false;
-            auto missing = playback_.media().latestSample();
-            missing.found = false; missing.observedAt = MediaMonitor::monotonicSeconds(); missing.generation = connection_.generation();
-            if (coordinator_.owner() == PlaybackCoordinator::Media) playback_.media().observe(missing);
-            updatePresentationVisibility(true, false);
-            if (running_ && !manual_ && !disconnectCleanup_.isActive()) disconnectCleanup_.start();
-            emit stateChanged();
-        }
+    connect(&sampling_, &MediaSampling::cleanupRequested, this, &AppController::clearDisconnectedContent);
+    connect(&sampling_, &MediaSampling::healthChanged, this, [this](bool connected) {
+        if (!connected) updatePresentationVisibility(true, false);
+        emit stateChanged();
     });
-    connectionTimer_.start();
     metricsTimer_.setInterval(1000);
     connect(&metricsTimer_, &QTimer::timeout, this, &AppController::updateMetrics);
     metricsTimer_.start();
@@ -223,7 +214,7 @@ bool AppController::updatePresentationVisibility(bool forceForeground, bool noti
     QScopedValueRollback guard(presentationUpdating_, true);
     const auto settings = settings_.values();
     const bool changed = windows_.synchronize({
-        embeddedVideo(), running_, manual_, connection_.fresh(MediaMonitor::monotonicSeconds()),
+        embeddedVideo(), running_, manual_, sampling_.fresh(),
         settings.value("foregroundOnly").toBool(), settings.value("onTop").toBool(), boundSession()
     }, forceForeground);
     if (changed) snapshotDirty_ = true;
@@ -310,14 +301,12 @@ void AppController::start(bool manual) {
     manual_ = manual;
     position_ = 0;
     duration_ = manual ? loadedDuration_ : 0;
-    timeline_ = {};
-    connection_.select(playback_.monitor().select(boundSession(), !automaticCommit_));
+    sampling_.resetTimeline();
+    sampling_.select(boundSession(), !automaticCommit_);
     frames_.prepare(manual);
     running_ = true;
     playing_ = manual;
     snapshotDirty_ = true;
-    rate_ = 1;
-    mediaIdentity_.clear();
     engine_.seek(danmakuPosition());
     renderer_->present(engine_);
     updatePresentationVisibility(true, false);
@@ -390,15 +379,14 @@ void AppController::handoff(PlaybackCoordinator::Owner owner) {
 }
 void AppController::bindMedia(const QString& id) {
     setDanmakuVisible(true);
-    manual_ = false; connection_.select(playback_.monitor().select(id, true));
-    connection_.reset(); error_.clear(); emit stateChanged();
+    manual_ = false; sampling_.select(id, true, true); error_.clear(); emit stateChanged();
 }
 void AppController::presentMedia(std::vector<danmaku::Item> items, const QString& title, MediaSample sample) {
     if (coordinator_.owner() != PlaybackCoordinator::Media) return;
     QScopedValueRollback presenting(presentingMedia_, true);
     QScopedValueRollback commit(automaticCommit_, true);
     QScopedValueRollback source(automaticSource_, true);
-    commitItems(danmaku::Dataset::prepare(std::move(items)), title); start(false); sample.generation = connection_.generation(); onSample(sample);
+    commitItems(danmaku::Dataset::prepare(std::move(items)), title); start(false); sample.generation = sampling_.generation(); onSample(sample);
 }
 void AppController::clearMediaItems() {
     if (coordinator_.owner() != PlaybackCoordinator::Media) return;
@@ -429,8 +417,6 @@ void AppController::applyChineseConversion() {
     }, std::move(present));
 }
 void AppController::resetPlayback(bool unloadSource) {
-    disconnectCleanup_.stop();
-    disconnectedContentCleared_ = false;
     frames_.stop();
     running_ = playing_ = demo_ = false;
     windows_.reset(settings_.values()["onTop"].toBool());
@@ -444,13 +430,11 @@ void AppController::resetPlayback(bool unloadSource) {
     } else engine_.seek(0);
     if (renderer_) renderer_->clearContent();
     frames_.release();
-    timeline_ = {};
-    connection_.select(playback_.monitor().select(boundSession(), !automaticSource_));
-    mediaIdentity_.clear();
+    sampling_.resetTimeline();
+    sampling_.select(boundSession(), !automaticSource_);
     mediaTitle_.clear();
     position_ = 0;
     duration_ = loadedDuration_;
-    rate_ = 1;
     performance_.resetWindow();
     setPlaybackState(engine_.items().empty() ? Empty : Ready);
     updateMetrics();
@@ -485,11 +469,10 @@ void AppController::seek(double position) {
 }
 void AppController::setRenderTestSession(const QString& id) {
     if (coordinator_.owner() == PlaybackCoordinator::Media) return;
-    renderTestSession_ = id; connection_.select(playback_.monitor().select(id, true));
-    connection_.reset();
+    renderTestSession_ = id; sampling_.select(id, true, true);
     if (!manual_) {
-        timeline_ = {};
-        position_ = 0; duration_ = 0; mediaIdentity_.clear();
+        sampling_.resetTimeline();
+        position_ = 0; duration_ = 0;
         if (running_) {
             playing_ = false; resetDanmakuTimeline(); setPlaybackState(WaitingForPlayer);
             updatePresentationVisibility(true, false); emit stateChanged(); emit metricsChanged();
@@ -517,7 +500,7 @@ double AppController::sourceTime() const {
 }
 void AppController::resetDanmakuTimeline() {
     engine_.seek(danmakuPosition());
-    timeline_.takeMotion();
+    sampling_.takeMotion();
     snapshotDirty_ = true;
     if (renderer_) {
         if (danmakuVisible_) renderer_->present(engine_);
@@ -530,36 +513,14 @@ void AppController::exportLogs(const QString& path) {
         fail(QStringLiteral("日志导出失败"));
 }
 void AppController::onSample(const MediaSample& s) {
-    // Connection health also matters before the user starts the overlay.
-    // An application ID in settings (or in the session list) is not a healthy sample.
-    if (connection_.accepts(s, boundSession(), MediaMonitor::monotonicSeconds())) {
-        if (s.connection == MediaSample::Connection::Exited && coordinator_.owner() == PlaybackCoordinator::Media) {
-            playback_.nowPlaying().endPlayback(); playback_.media().playerExited(false); return;
-        }
-        const bool connected = s.usableTimeline();
-        if (connection_.observe(s)) {
-            disconnectedContentCleared_ = false;
-            if (!connected) updatePresentationVisibility(true, false);
-            emit stateChanged();
-        }
-        if (connected) disconnectCleanup_.stop();
-        else if (running_ && !manual_ && !disconnectedContentCleared_ && !disconnectCleanup_.isActive()) disconnectCleanup_.start();
-        if (coordinator_.owner() == PlaybackCoordinator::Media) {
-            if (!presentingMedia_) playback_.media().observe(s);
-        }
-        playback_.nowPlaying().observe(s);
-    }
-    if (!running_ || manual_ || s.generation != connection_.generation() ||
-        s.id != boundSession())
-        return;
-    const double receivedAt = MediaMonitor::monotonicSeconds();
-    if (!timeline_.acceptObservation(s.observedAt, receivedAt)) return;
+    const auto result = sampling_.observe(s);
+    if (!result) return;
     ++performance_.mediaSamples;
-    if (!s.usableTimeline() && s.playback != MediaSample::Playback::Stopped) {
-        const bool wasConnected = timeline_.connected();
-        timeline_.disconnect(receivedAt);
-        if (wasConnected) position_ = timeline_.position();
-        playing_ = false;
+    using Projection = MediaSampling::Projection;
+    if (result->state == Projection::Invalid) return;
+    if (result->position) position_ = *result->position;
+    playing_ = result->state == Projection::Playing;
+    if (result->state == Projection::Waiting) {
         if (playbackState_ != WaitingForPlayer) {
             setPlaybackState(WaitingForPlayer);
             emit stateChanged();
@@ -567,31 +528,14 @@ void AppController::onSample(const MediaSample& s) {
         }
         return;
     }
-    if (!std::isfinite(s.position) || !std::isfinite(s.duration)) return;
-    const bool samplePlaying = s.playback == MediaSample::Playback::Playing;
-    const double rate = std::isfinite(s.rate) && s.rate > 0 ? s.rate : 1;
-    // Seek confirmation sees the raw backend sample. The overlay clock compares
-    // it with its prediction at acquisition, before projecting for presentation.
-    double actual = std::max(0.0, s.position);
-    if (s.duration > 0) actual = std::min(actual, s.duration);
-    const bool stopped = s.playback == MediaSample::Playback::Stopped;
-    const auto identity = coordinator_.owner() == PlaybackCoordinator::Media
-        ? boundSession() + ':' + QString::number(playback_.media().taskId()) : s.identity;
-    const bool changed = !timeline_.connected() || mediaIdentity_ != identity ||
-                         (stopped && playbackState_ != PlayerStopped);
-    const bool reset = timeline_.synchronize(actual, rate, samplePlaying, receivedAt, changed);
-    if (reset) {
-        ++performance_.sampleResets;
-    }
-    mediaIdentity_ = identity;
     mediaTitle_ = s.title;
     duration_ = s.duration;
-    position_ = timeline_.position(s.duration);
-    rate_ = rate;
-    playing_ = samplePlaying;
-    if (reset) resetDanmakuTimeline();
+    if (result->reset) {
+        ++performance_.sampleResets;
+        resetDanmakuTimeline();
+    }
     if (playing_ && renderer_) renderer_->update();
-    setPlaybackState(stopped ? PlayerStopped : playing_ ? Playing : Paused);
+    setPlaybackState(result->state == Projection::Stopped ? PlayerStopped : playing_ ? Playing : Paused);
     updatePresentationVisibility(true, false);
     emit stateChanged();
     emit metricsChanged();
@@ -607,15 +551,15 @@ void AppController::tick() {
     performance_.recordInterval(elapsed);
     if (manual_) {
         if (playing_) position_ += elapsed;
-    } else if (timeline_.connected()) {
+    } else if (sampling_.synchronized()) {
         const double now = MediaMonitor::monotonicSeconds();
-        if (timeline_.expire(now)) {
+        if (auto frozen = sampling_.expireTimeline(now)) {
             playing_ = false;
-            position_ = timeline_.position();
+            position_ = *frozen;
             setPlaybackState(SyncTimeout);
             emit stateChanged();
         } else if (playing_) {
-            position_ = timeline_.advance(now, duration_);
+            position_ = sampling_.advance(now, duration_);
         }
     }
     if (manual_ && demo_ && position_ > duration_) {
@@ -623,7 +567,7 @@ void AppController::tick() {
         engine_.seek(0);
     }
     const bool renderable = windows_.visible() && frames_.exposed();
-    const double motion = manual_ ? elapsed : timeline_.takeMotion();
+    const double motion = manual_ ? elapsed : sampling_.takeMotion();
     QElapsedTimer stage;
     stage.start();
     engine_.tick(sourceTime(), motion, playing_,
@@ -655,7 +599,7 @@ void AppController::tick() {
 }
 void AppController::updateMetrics() {
     metrics_ = RuntimeDiagnostics::collect(engine_, renderer_, windows_.overlay(), performance_,
-        playback_.monitor().embeddedMetrics(), danmakuPosition(), connection_.generation(), static_cast<int>(playbackState_));
+        playback_.monitor().embeddedMetrics(), danmakuPosition(), sampling_.generation(), static_cast<int>(playbackState_));
     updatePresentationVisibility();
     emit metricsChanged();
 }
@@ -744,11 +688,8 @@ void AppController::showOnlineDanmakuForAnime(const QString& title, const QStrin
     else { danmaku_.cancelPreparation(); playback_.media().searchForAnime(title, episodeTitle, episodeNumber); }
 }
 void AppController::clearDisconnectedContent() {
-    if (!running_ || manual_ || connection_.connected()) return;
-    disconnectedContentCleared_ = true;
     // Release active objects/tracks, retaining the source and remembered player for reconnect.
     engine_.seek(danmakuPosition());
-    mediaIdentity_.clear();
     snapshotDirty_ = true;
     if (renderer_) { renderer_->clearContent(); renderer_->update(); }
     updatePresentationVisibility(true);

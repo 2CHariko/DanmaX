@@ -1,10 +1,9 @@
 #pragma once
-#include "application/playback/MediaConnection.h"
+#include "presentation/MediaSampling.h"
 #include "application/SessionPorts.h"
 #include "application/diagnostics/PerformanceMonitor.h"
 #include "infrastructure/AnimeMetadataService.h"
 #include "core/DanmakuEngine.h"
-#include "core/MediaTimeline.h"
 #include "application/DanmakuLibrary.h"
 #include "application/AutomaticDanmaku.h"
 #include "infrastructure/LogModel.h"
@@ -101,7 +100,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QVariantList sessions() const {
         return sessions_;
     }
-    bool targetSessionConnected() const { return connection_.connected(); }
+    bool targetSessionConnected() const { return sampling_.connected(); }
     QStringList screens() const;
     Q_INVOKABLE QObject* screenForName(const QString& name) const;
     QStringList fontFamilies();
@@ -201,7 +200,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     void onSample(const MediaSample& sample);
 
   private:
-    quint64 mediaGeneration() const override { return connection_.generation(); }
+    quint64 mediaGeneration() const override { return sampling_.generation(); }
     void commitStandalone(danmaku::Dataset data, const QString& title, const QString& file) override;
     void handoff(PlaybackCoordinator::Owner owner);
     void bindMedia(const QString& id);
@@ -238,15 +237,13 @@ class AppController final : public QObject, private StandalonePlayback, private 
     bool presentingMedia_{};
     bool closingApplication_{};
     bool startup_{true};
-    MediaConnection connection_;
-    bool disconnectedContentCleared_{};
+    MediaSampling sampling_;
     OverlayCoordinator windows_;
     danmaku::Engine engine_;
     danmaku::Dataset rawItems_;
     LatestPreparation<danmaku::Dataset> conversion_;
-    danmaku::MediaTimeline timeline_;
     QPointer<DanmakuItem> renderer_;
-    QTimer connectionTimer_, metricsTimer_, disconnectCleanup_;
+    QTimer metricsTimer_;
     SourcePreparationService loader_;
     quint64 onlineLoadGeneration_{};
     PlaybackState playbackState_{Empty};
@@ -257,11 +254,11 @@ class AppController final : public QObject, private StandalonePlayback, private 
     bool fontsLoaded_{};
     QVariantMap metrics_;
     RuntimeSettings runtimeSettings_;
-    QString status_{QStringLiteral("请选择弹幕文件")}, error_, file_, mediaTitle_, mediaIdentity_;
+    QString status_{QStringLiteral("请选择弹幕文件")}, error_, file_, mediaTitle_;
     bool presentationUpdating_{};
     bool loading_{}, running_{}, playing_{}, manual_{}, snapshotDirty_{true}, demo_{}, danmakuVisible_{true};
     int progress_{};
-    double position_{}, duration_{}, loadedDuration_{}, rate_{1};
+    double position_{}, duration_{}, loadedDuration_{};
     PerformanceMonitor performance_;
     OverlayFrameDriver frames_;
 };
