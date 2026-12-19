@@ -156,6 +156,7 @@ if(DANMAKU_BUILD_APP)
     danmaku_compile_options(danmaku_playback_windows)
 
     add_library(danmaku_windowing_windows STATIC
+        src/platform/windows/OverlayCoordinator.cpp src/platform/windows/OverlayCoordinator.h
         src/platform/windows/WindowQueries.cpp src/platform/windows/WindowQueries.h
         src/platform/windows/WindowBackdropController.cpp src/platform/windows/WindowBackdropController.h
         src/platform/windows/SystemUiPreferences.cpp src/platform/windows/SystemUiPreferences.h

@@ -19,11 +19,9 @@
 #include "platform/windows/MediaMonitor.h"
 #include "platform/windows/SystemUiPreferences.h"
 #include "infrastructure/ChineseConverter.h"
- #include "renderer/DanmakuItem.h"
+#include "renderer/DanmakuItem.h"
 #include "renderer/RenderSettingsController.h"
- #include "platform/windows/ToolbarInputFilter.h"
-#include "platform/windows/ToolbarPointerMonitor.h"
-#include "platform/windows/WindowLayerController.h"
+#include "platform/windows/OverlayCoordinator.h"
 #include "platform/windows/VideoViewportController.h"
 #include "platform/windows/PlaybackPresentationController.h"
 #include <QElapsedTimer>
@@ -102,7 +100,7 @@ class AppController final : public QObject, private StandalonePlayback, private 
     QObject* players() { return &players_; }
     QObject* metadata() { return &metadata_; }
     QObject* uiPreferences() { return &uiPreferences_; }
-    QObject* toolbarPointer() { return &toolbarPointer_; }
+    QObject* toolbarPointer() { return windows_.toolbarPointer(); }
     QObject* videoViewport() { return &videoViewport_; }
     QObject* presentation() { return &presentation_; }
     bool embeddedVideo() const { return media_.active() && monitor_.embedded(media_.boundSession()); }
@@ -146,15 +144,15 @@ class AppController final : public QObject, private StandalonePlayback, private 
     PlaybackState playbackState() const { return playbackState_; }
     bool completed() const { return playbackState_ == Completed; }
     bool overlayVisible() const {
-        return visible_;
+        return windows_.visible();
     }
-    bool toolbarPresentationAllowed() const { return toolbarAllowed_; }
+    bool toolbarPresentationAllowed() const { return windows_.toolbarAllowed(); }
     bool danmakuVisible() const {
         return danmakuVisible_;
     }
      void setDanmakuVisible(bool visible);
     ToolbarInputFilter* toolbarInputFilter() {
-        return &toolbarInputFilter_;
+        return windows_.toolbarInputFilter();
     }
      int total() const {
         return static_cast<int>(engine_.items().size());
@@ -260,21 +258,14 @@ class AppController final : public QObject, private StandalonePlayback, private 
     bool startup_{true};
     MediaConnection connection_;
     bool disconnectedContentCleared_{};
-    ForegroundQuery foregroundQuery_;
-    MainForegroundQuery mainForegroundQuery_;
+    OverlayCoordinator windows_;
     danmaku::Engine engine_;
     danmaku::Dataset rawItems_;
     LatestPreparation<danmaku::Dataset> conversion_;
     danmaku::MediaTimeline timeline_;
     QPointer<DanmakuItem> renderer_;
-    QPointer<QWindow> overlay_;
-    QPointer<QWindow> toolbarWindow_;
-    QPointer<QWindow> mainWindow_;
-    ToolbarInputFilter toolbarInputFilter_;
-    ToolbarPointerMonitor toolbarPointer_;
-    WindowLayerController windowLayers_;
     QTimer timer_, connectionTimer_, metricsTimer_, disconnectCleanup_;
-    QElapsedTimer frameTime_, foregroundTime_;
+    QElapsedTimer frameTime_;
     SourcePreparationService loader_;
     quint64 onlineLoadGeneration_{};
     PlaybackState playbackState_{Empty};
@@ -287,10 +278,9 @@ class AppController final : public QObject, private StandalonePlayback, private 
     RenderSettingsController renderSettings_;
     bool rendererSettingsPending_{};
     QString status_{QStringLiteral("请选择弹幕文件")}, error_, file_, mediaTitle_, mediaIdentity_;
-    bool foreground_{true};
-    bool panelForeground_{}, desiredOverlayAllowed_{}, toolbarAllowed_{}, presentationUpdating_{};
+    bool presentationUpdating_{};
     bool awaitingInitialExposure_{};
-    bool loading_{}, running_{}, playing_{}, manual_{}, visible_{}, snapshotDirty_{true}, demo_{}, danmakuVisible_{true};
+    bool loading_{}, running_{}, playing_{}, manual_{}, snapshotDirty_{true}, demo_{}, danmakuVisible_{true};
     int progress_{};
     double position_{}, duration_{}, loadedDuration_{}, rate_{1};
     PerformanceMonitor performance_;

@@ -31,10 +31,8 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
       seek_(&monitor_, this),
       media_(dataDirectory, cacheDirectory.isEmpty() ? QDir(dataDirectory).filePath("cache") : cacheDirectory, *this, coordinator_, this, seek_, &videoOpen_, &players_, &monitor_),
       nowPlaying_(media_, danmaku_, coordinator_, monitor_, seek_, videoOpen_, this),
-      foregroundQuery_(foregroundQuery ? std::move(foregroundQuery) : ForegroundQuery(WindowQueries::targetForeground)),
-      mainForegroundQuery_(mainForegroundQuery ? std::move(mainForegroundQuery) : MainForegroundQuery([](QWindow* window) {
-          return window && window->handle() && WindowQueries::windowOrOwnerForeground(window->winId());
-      })), toolbarPointer_(this, std::move(cursorQuery)), windowLayers_(this, std::move(positioner)) {
+      windows_(videoViewport_, std::move(foregroundQuery), std::move(mainForegroundQuery),
+               std::move(cursorQuery), std::move(positioner), this) {
     connect(&logs_, &LogModel::writeFailed, this, [this](const QString& message) {
         error_ = message;
         emit stateChanged();
@@ -58,9 +56,14 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
         connection_.reset();
         emit stateChanged();
     });
-    connect(&windowLayers_, &WindowLayerController::invalidated, this, [this] { updatePresentationVisibility(true); });
-    connect(&windowLayers_, &WindowLayerController::operationFailed, this,
+    connect(&windows_, &OverlayCoordinator::invalidated, this, [this] { updatePresentationVisibility(true); });
+    connect(&windows_, &OverlayCoordinator::operationFailed, this,
             [this](const QString& message) { logs_.append("WARNING", message); });
+    connect(&windows_, &OverlayCoordinator::resized, this, &AppController::configure);
+    connect(&windows_, &OverlayCoordinator::exposureChanged, this, [this](bool shown) {
+        snapshotDirty_ = true;
+        if (shown && running_ && windows_.visible() && renderer_ && danmakuVisible_) renderer_->present(engine_);
+    });
     file_ = settings_.values()["lastFile"].toString();
     danmaku_.rememberFile(file_);
     connect(&videoOpen_, &VideoOpenService::playerPathSelected, this, [this](const QString& path) {
@@ -141,13 +144,13 @@ AppController::AppController(QString dataDirectory, QObject* parent, ForegroundQ
     // foreground tracking alive without driving a second visible animation loop.
     connect(&timer_, &QTimer::timeout, this, [this] {
         updatePresentationVisibility();
-        if (!overlay_ || !overlay_->isVisible() || !overlay_->isExposed() || !visible_ || !playing_) {
+        if (!windows_.overlay() || !windows_.overlay()->isVisible() || !windows_.overlay()->isExposed() || !windows_.visible() || !playing_) {
             ++performance_.maintenanceTicks;
             tick();
         } else if (frameTime_.isValid() && frameTime_.elapsed() > 100) {
             // Recovery after exposure/device scheduling changes: request a frame,
             // never advance a second animation clock from this timer.
-            if (auto* quick = qobject_cast<QQuickWindow*>(overlay_.data()))
+            if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay()))
                 quick->update();
         }
     });
@@ -175,8 +178,7 @@ AppController::~AppController() {
     seek_.cancelAll();
     danmaku_.deactivate();
     media_.deactivate();
-    windowLayers_.attachMatching(nullptr);
-    windowLayers_.attach(nullptr, nullptr, nullptr);
+    windows_.detach();
     settings_.flushPending();
     discardLoad();
     LogModel::uninstall();
@@ -228,41 +230,18 @@ void AppController::refreshFontFamilies(bool notify) {
     if (notify) emit fontFamiliesChanged();
 }
 void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar, QObject* mainWindow) {
-    if (mainWindow_) disconnect(mainWindow_, nullptr, this, nullptr);
+    if (windows_.overlay()) disconnect(windows_.overlay(), nullptr, this, nullptr);
     renderSettings_ = {};
     renderer_ = qobject_cast<DanmakuItem*>(renderer);
-    overlay_ = qobject_cast<QWindow*>(overlay);
-    toolbarWindow_ = qobject_cast<QWindow*>(toolbar);
-    mainWindow_ = qobject_cast<QWindow*>(mainWindow);
-    videoViewport_.setOverlay(overlay_);
-    if (!renderer_ || !overlay_) {
+    windows_.attach(qobject_cast<QWindow*>(overlay), qobject_cast<QWindow*>(toolbar), qobject_cast<QWindow*>(mainWindow));
+    if (!renderer_ || !windows_.overlay()) {
         fail(QStringLiteral("弹幕窗口初始化失败"));
         return;
     }
-    toolbarInputFilter_.attach(toolbarWindow_);
-    toolbarPointer_.attach(overlay_, toolbarWindow_);
-    windowLayers_.attach(mainWindow_, overlay_, toolbarWindow_);
-    if (mainWindow_) {
-        connect(mainWindow_, &QWindow::activeChanged, this, [this] { updatePresentationVisibility(true); });
-        connect(mainWindow_, &QWindow::visibleChanged, this, [this] { updatePresentationVisibility(true); });
-        connect(mainWindow_, &QWindow::windowStateChanged, this, [this] { updatePresentationVisibility(true); });
-        connect(mainWindow_, &QObject::destroyed, this, [this] { updatePresentationVisibility(true); });
-    }
-    connect(overlay_, &QWindow::widthChanged, this, [this] { configure(); });
-    connect(overlay_, &QWindow::heightChanged, this, [this] { configure(); });
-    connect(overlay_, &QWindow::visibleChanged, this, [this](bool shown) {
-        if (!embeddedVideo()) windowLayers_.reconcile(settings_.values()["onTop"].toBool(), panelForeground_, desiredOverlayAllowed_);
-        toolbarPointer_.setEnabled(toolbarAllowed_ && shown);
-        snapshotDirty_ = true;
-        if (shown && running_ && visible_ && renderer_) {
-            // Replace the last visible snapshot before exposure, including paused reappearance.
-            renderer_->present(engine_);
-        }
-    });
     if (auto* quick = qobject_cast<QQuickWindow*>(overlay)) {
         connect(quick, &QQuickWindow::afterAnimating, this, [this, quick] {
             ++performance_.animationCallbacks;
-            if (running_ && visible_ && quick->isVisible() && quick->isExposed() && (playing_ || snapshotDirty_)) {
+            if (running_ && windows_.visible() && quick->isVisible() && quick->isExposed() && (playing_ || snapshotDirty_)) {
                 if (playing_) ++performance_.frameTicks;
                 tick();
             }
@@ -272,7 +251,7 @@ void AppController::attach(QObject* renderer, QObject* overlay, QObject* toolbar
                 ++performance_.renderedFrames;
                 // Item::update during afterAnimating can be consumed by the current
                 // sync. Request the NEXT frame after presentation, on the GUI thread.
-                if (running_ && playing_ && visible_ && quick->isExposed())
+                if (running_ && playing_ && windows_.visible() && quick->isExposed())
                     quick->update();
             }, Qt::QueuedConnection);
     }
@@ -309,7 +288,7 @@ void AppController::configure() {
     if (lastSettings_.value("chineseConversion") != s["chineseConversion"]) {
         applyChineseConversion();
     }
-    if (renderer_ && !rendererSettingsPending_ && renderSettings_.needsUpdate(s, overlay_)) {
+    if (renderer_ && !rendererSettingsPending_ && renderSettings_.needsUpdate(s, windows_.overlay())) {
         rendererSettingsPending_ = true;
         QTimer::singleShot(0, this, [this] {
             if (rendererSettingsPending_) applyRendererSettings();
@@ -323,77 +302,26 @@ void AppController::configure() {
 bool AppController::updatePresentationVisibility(bool forceForeground, bool notify) {
     if (presentationUpdating_) return false;
     QScopedValueRollback guard(presentationUpdating_, true);
-    const bool panelForeground = mainWindow_ && mainWindow_->isVisible() &&
-                                mainWindow_->windowState() != Qt::WindowMinimized &&
-                                mainForegroundQuery_(mainWindow_);
-    // Leaving the panel must not reuse its preceding player foreground sample.
-    forceForeground = forceForeground || (panelForeground_ && !panelForeground);
-    panelForeground_ = panelForeground;
-    if (embeddedVideo()) {
-        // The owned overlay belongs above the video, below popup windows. It
-        // never participates in desktop-wide topmost ordering or player focus.
-        windowLayers_.reconcile(false, false, false);
-        videoViewport_.synchronize();
-        const bool show = running_ && videoViewport_.shown();
-        const bool changed = show != visible_ || toolbarAllowed_;
-        visible_ = desiredOverlayAllowed_ = show; toolbarAllowed_ = false;
-        toolbarPointer_.setEnabled(false);
-        if (toolbarWindow_) toolbarWindow_->hide();
-        if (changed) snapshotDirty_ = true;
-        if (changed && notify) emit stateChanged();
-        return changed;
-    }
-    const bool checkForeground = !manual_ && settings_.values()["foregroundOnly"].toBool();
-    if (running_ && checkForeground &&
-        (forceForeground || !foregroundTime_.isValid() || foregroundTime_.elapsed() >= 250)) {
-        foreground_ = foregroundQuery_(boundSession());
-        foregroundTime_.start();
-    }
-    const bool mediaAvailable = connection_.fresh(MediaMonitor::monotonicSeconds());
-    desiredOverlayAllowed_ = running_ && (manual_ || mediaAvailable) && (!checkForeground || foreground_ || panelForeground_);
-    const bool layerReady = windowLayers_.reconcile(settings_.values()["onTop"].toBool(),
-                                                   panelForeground_, desiredOverlayAllowed_);
-    const bool show = desiredOverlayAllowed_ && (!panelForeground_ || layerReady);
-    const bool toolbarAllowed = show;
-    const bool changed = show != visible_ || toolbarAllowed != toolbarAllowed_;
-    visible_ = show;
-    toolbarAllowed_ = toolbarAllowed;
+    const auto settings = settings_.values();
+    const bool changed = windows_.synchronize({
+        embeddedVideo(), running_, manual_, connection_.fresh(MediaMonitor::monotonicSeconds()),
+        settings.value("foregroundOnly").toBool(), settings.value("onTop").toBool(), boundSession()
+    }, forceForeground);
     if (changed) snapshotDirty_ = true;
-    toolbarPointer_.setEnabled(toolbarAllowed_ && overlay_ && overlay_->isVisible());
     if (changed && notify) emit stateChanged();
     return changed;
 }
 void AppController::applyRendererSettings(bool remeasure) {
     rendererSettingsPending_ = false;
     if (!renderer_) return;
-    renderSettings_.apply(settings_.values(), overlay_, *renderer_, engine_, remeasure);
+    renderSettings_.apply(settings_.values(), windows_.overlay(), *renderer_, engine_, remeasure);
     metrics_["active"] = static_cast<int>(engine_.activeCount());
     metrics_["retiredBySettings"] = static_cast<qulonglong>(engine_.retiredBySettings());
     emit metricsChanged();
 }
 void AppController::updateWindow() {
-    if (!overlay_)
-        return;
-    if (embeddedVideo()) { videoViewport_.synchronize(); return; }
-    overlay_->setTransientParent(nullptr);
-    const auto s = settings_.values();
-    const auto list = qGuiApp->screens();
-    if (list.isEmpty())
-        return;
-    auto* screen = list[std::clamp(s["screenIndex"].toInt(), 0, static_cast<int>(list.size()) - 1)];
-    if (overlay_->screen() != screen)
-        overlay_->setScreen(screen);
-    if (overlay_->geometry() != screen->geometry())
-        overlay_->setGeometry(screen->geometry());
-    const bool top = s["onTop"].toBool();
-    if (overlay_->flags().testFlag(Qt::WindowStaysOnTopHint) != top)
-        overlay_->setFlag(Qt::WindowStaysOnTopHint, top);
-    if (toolbarWindow_) {
-        if (toolbarWindow_->screen() != screen)
-            toolbarWindow_->setScreen(screen);
-        if (toolbarWindow_->flags().testFlag(Qt::WindowStaysOnTopHint) != top)
-            toolbarWindow_->setFlag(Qt::WindowStaysOnTopHint, top);
-    }
+    const auto settings = settings_.values();
+    windows_.setGeometry(embeddedVideo(), settings.value("screenIndex").toInt(), settings.value("onTop").toBool());
 }
 void AppController::loadFile(const QString& input) {
     const auto path = localPath(input);
@@ -473,8 +401,8 @@ void AppController::start(bool manual) {
     duration_ = manual ? loadedDuration_ : 0;
     timeline_ = {};
     connection_.select(monitor_.select(boundSession(), !automaticCommit_));
-    awaitingInitialExposure_ = manual && overlay_ && !overlay_->isExposed();
-    if (auto* quick = qobject_cast<QQuickWindow*>(overlay_.data())) {
+    awaitingInitialExposure_ = manual && windows_.overlay() && !windows_.overlay()->isExposed();
+    if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay())) {
         quick->setPersistentSceneGraph(true);
         quick->setPersistentGraphics(true);
     }
@@ -598,10 +526,8 @@ void AppController::resetPlayback(bool unloadSource) {
     disconnectCleanup_.stop();
     disconnectedContentCleared_ = false;
     timer_.stop();
-    running_ = playing_ = visible_ = demo_ = false;
-    toolbarAllowed_ = desiredOverlayAllowed_ = false;
-    windowLayers_.reconcile(settings_.values()["onTop"].toBool(), false, false);
-    toolbarPointer_.setEnabled(false);
+    running_ = playing_ = demo_ = false;
+    windows_.reset(settings_.values()["onTop"].toBool());
     awaitingInitialExposure_ = false;
     snapshotDirty_ = true;
     if (unloadSource) {
@@ -612,14 +538,14 @@ void AppController::resetPlayback(bool unloadSource) {
         loadedDuration_ = 0;
     } else engine_.seek(0);
     if (renderer_) renderer_->clearContent();
-    if (auto* quick = qobject_cast<QQuickWindow*>(overlay_.data())) {
+    if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay())) {
         // Hiding alone retains Qt's scene graph. Release it on its own render thread,
         // also when foreground tracking has already hidden the overlay.
         quick->setPersistentSceneGraph(false);
         quick->setPersistentGraphics(false);
         quick->hide();
         quick->releaseResources();
-    } else if (overlay_) overlay_->hide();
+    } else if (windows_.overlay()) windows_.overlay()->hide();
     timeline_ = {};
     connection_.select(monitor_.select(boundSession(), !automaticSource_));
     mediaIdentity_.clear();
@@ -628,8 +554,6 @@ void AppController::resetPlayback(bool unloadSource) {
     duration_ = loadedDuration_;
     rate_ = 1;
     frameTime_.invalidate();
-    foregroundTime_.invalidate();
-    foreground_ = true;
     performance_.resetWindow();
     setPlaybackState(engine_.items().empty() ? Empty : Ready);
     updateMetrics();
@@ -782,7 +706,7 @@ void AppController::tick() {
     if (rendererSettingsPending_) applyRendererSettings();
     // Independent playback begins on first exposure. Before that, the hidden-window
     // maintenance path must not consume time-zero comments. Later hides still advance.
-    if (awaitingInitialExposure_ && (!overlay_ || !overlay_->isVisible() || !overlay_->isExposed())) {
+    if (awaitingInitialExposure_ && (!windows_.overlay() || !windows_.overlay()->isVisible() || !windows_.overlay()->isExposed())) {
         frameTime_.restart();
         return;
     }
@@ -807,7 +731,7 @@ void AppController::tick() {
         position_ = 0;
         engine_.seek(0);
     }
-    const bool renderable = visible_ && overlay_ && overlay_->isVisible() && overlay_->isExposed();
+    const bool renderable = windows_.visible() && windows_.overlay() && windows_.overlay()->isVisible() && windows_.overlay()->isExposed();
     const double motion = manual_ ? elapsed : timeline_.takeMotion();
     QElapsedTimer stage;
     stage.start();
@@ -863,23 +787,23 @@ void AppController::updateMetrics() {
         metrics_["textureDemandBytes"] = renderer_->textureDemandBytes();
         metrics_["textureFallbackReasons"] = renderer_->textureFallbackReasons();
     }
-    if (overlay_) {
-        metrics_["width"] = overlay_->width();
-        metrics_["height"] = overlay_->height();
-        metrics_["dpr"] = overlay_->devicePixelRatio();
+    if (windows_.overlay()) {
+        metrics_["width"] = windows_.overlay()->width();
+        metrics_["height"] = windows_.overlay()->height();
+        metrics_["dpr"] = windows_.overlay()->devicePixelRatio();
     }
     updatePresentationVisibility();
     emit metricsChanged();
 }
 void AppController::beginDemo(int count) {
-    if (!renderer_ || !overlay_)
+    if (!renderer_ || !windows_.overlay())
         return;
     handoff(PlaybackCoordinator::Danmaku); startup_ = false;
     if (rendererSettingsPending_) applyRendererSettings();
     const auto s = settings_.values();
     engine_.configure({s["speed"].toDouble(), s["fixedSeconds"].toDouble(), renderer_->trackHeight(),
                        s["maxTracks"].toInt(), std::clamp(count, 50, 5000), true},
-                      overlay_->width(), overlay_->height());
+                      windows_.overlay()->width(), windows_.overlay()->height());
     std::vector<danmaku::Item> items;
     for (int i = 0; i < count; ++i)
         items.push_back({0,
@@ -926,9 +850,9 @@ void AppController::writeReport(const QString& path) {
     metrics_["validationChecks"] = property("validationChecks");
     metrics_["metricNote"] =
         "p95/p99 are GUI tick intervals; presentedPerSecond counts overlay frameSwapped, not optical FPS; CPU normalized across logical processors";
-    if (overlay_) {
-        metrics_["refreshRate"] = overlay_->screen()->refreshRate();
-        metrics_.insert(WindowQueries::windowMetrics(overlay_->winId()));
+    if (windows_.overlay()) {
+        metrics_["refreshRate"] = windows_.overlay()->screen()->refreshRate();
+        metrics_.insert(WindowQueries::windowMetrics(windows_.overlay()->winId()));
     }
     QSaveFile file(path);
     if (file.open(QIODevice::WriteOnly)) {
@@ -946,8 +870,8 @@ void AppController::setDanmakuVisible(bool visible) {
     } else if (danmakuVisible_ && renderer_) {
         renderer_->present(engine_);
     }
-    if (overlay_) {
-        if (auto* quick = qobject_cast<QQuickWindow*>(overlay_))
+    if (windows_.overlay()) {
+        if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay()))
             quick->update();
     }
     emit danmakuVisibleChanged();
@@ -960,8 +884,8 @@ void AppController::clearActiveDanmaku() {
     metrics_["active"] = 0;
     emit metricsChanged();
     snapshotDirty_ = true;
-    if (overlay_) {
-        if (auto* quick = qobject_cast<QQuickWindow*>(overlay_))
+    if (windows_.overlay()) {
+        if (auto* quick = qobject_cast<QQuickWindow*>(windows_.overlay()))
             quick->update();
     }
 }
@@ -979,28 +903,16 @@ void AppController::showMainWindow() {
     emit requestShowMainWindow();
     // Explicitly opening an already-active panel can raise it without an
     // activation change. Reapply the toolbar order after the QML raise.
-    windowLayers_.invalidate();
+    windows_.invalidate();
 }
 void AppController::showMatchingWindow(QObject* object, int width, int height) {
     auto* window = qobject_cast<QWindow*>(object);
     if (!window || closingApplication_ || embeddedVideo() || !media_.active() || !media_.recovery()->active()) return;
     const auto task = media_.taskId();
     const auto session = media_.boundSession();
-    const bool activate = WindowQueries::playerWindowForeground(session);
-    const auto name = WindowQueries::playerScreenName(session);
-    auto* screen = mainWindow_ && mainWindow_->screen() ? mainWindow_->screen() : qGuiApp->primaryScreen();
-    for (auto* candidate : qGuiApp->screens()) if (candidate->name() == name) { screen = candidate; break; }
-    if (screen) {
-        window->setScreen(screen);
-        const auto area = screen->availableGeometry().adjusted(16, 24, -16, -24);
-        const QSize size(std::clamp(width, 1, std::max(1, area.width())), std::clamp(height, 1, std::max(1, area.height())));
-        window->resize(size);
-        window->setPosition(area.center() - QPoint(size.width() / 2, size.height() / 2));
-    }
-    windowLayers_.attachMatching(window, [this, task, session](quintptr foreground) {
-        return media_.active() && media_.taskId() == task && WindowQueries::windowMatchesSession(foreground, session);
+    windows_.showMatching(window, width, height, session, [this, task] {
+        return media_.active() && media_.taskId() == task;
     });
-    windowLayers_.showMatching(window, activate);
     updatePresentationVisibility(true);
 }
 void AppController::showOnlineDanmakuForAnime(const QString& title, const QString& episodeTitle, double episodeNumber) {
