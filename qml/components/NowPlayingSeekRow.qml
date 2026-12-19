@@ -1,0 +1,65 @@
+import QtQuick
+import QtQuick.Controls.FluentWinUI3
+import QtQuick.Layouts
+import "../theme"
+import "../i18n"
+
+RowLayout {
+    id: row
+    required property QtObject player
+    required property bool watchingTheme
+    required property var formatTime
+    readonly property bool pressed: progress.pressed
+    readonly property double contextId: player.contextId
+    onContextIdChanged: cancelDraft()
+
+    function cancelDraft() {
+        progress.moved = false
+        progress.draftActive = false
+    }
+
+    Layout.fillWidth: true
+    Label {
+        text: row.formatTime(progress.pressed ? progress.draftValue : row.player.seekPreviewPosition)
+        color: row.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText
+        Accessible.name: I18n.format(I18n.nowPlaying.positionAccessibleFormat, text)
+    }
+    Slider {
+        id: progress
+        objectName: "nowPlayingSeek"
+        Layout.fillWidth: true
+        enabled: row.player.canSeek
+        opacity: enabled ? 1.0 : 0.45
+        from: 0; to: Math.max(1, row.player.duration)
+        Binding on value { value: row.player.seekPreviewPosition; when: !progress.pressed }
+        Accessible.name: enabled ? I18n.nowPlaying.seekAccessible : I18n.nowPlaying.seekReadOnlyAccessible
+        property bool moved: false
+        property real draftValue: value
+        // Only commit a pointer draft to the host and task where it began.
+        property bool draftActive: false
+        onMoved: {
+            if (!enabled || (pressed && !draftActive)) return
+            draftValue = value
+            if (pressed) moved = true
+            else row.player.seek(draftValue)
+        }
+        onPressedChanged: {
+            if (pressed) {
+                draftActive = enabled
+                draftValue = value
+                return
+            }
+            const commit = moved && draftActive && enabled
+            row.cancelDraft()
+            if (commit) row.player.seek(draftValue)
+        }
+        onEnabledChanged: if (!enabled) row.cancelDraft()
+        ToolTip.visible: hovered && !enabled
+        ToolTip.text: I18n.nowPlaying.seekUnsupportedTooltip
+    }
+    Label {
+        text: row.formatTime(row.player.duration)
+        color: row.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText
+        Accessible.name: I18n.format(I18n.nowPlaying.durationAccessibleFormat, text)
+    }
+}
