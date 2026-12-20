@@ -55,7 +55,7 @@ void UiWorkflowTests::mainShellLayoutAndVectorIcons() {
                 QTest::keyClick(window, Qt::Key_Tab); QTRY_VERIFY(settingsItem->hasActiveFocus());
                 QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
                 if (!output.isEmpty()) {
-                    QVERIFY(QDir().mkpath(output)); QTest::qWait(100);
+                    QVERIFY(QDir().mkpath(output)); QTRY_VERIFY(!window->property("navigationRunning").toBool());
                     QVERIFY(window->grabWindow().save(output + "/shell-" + theme + "-" + QString::number(size.width()) + ".png"));
                 }
             }
@@ -79,3 +79,116 @@ void UiWorkflowTests::mainShellLayoutAndVectorIcons() {
         QStringList errors; for (const auto& signal : warnings) for (const auto& error : qvariant_cast<QList<QQmlError>>(signal.first())) errors << error.toString();
         QVERIFY2(warnings.isEmpty(), qPrintable(errors.join('\n')));
     }
+
+void UiWorkflowTests::navigationMotion() {
+    QTemporaryDir directory;
+    AppController backend(directory.path());
+    qobject_cast<SettingsStore*>(backend.settings())->setDanmakuServers({});
+    qobject_cast<AnimeMetadataService*>(backend.metadata())->setBaseUrl("http://127.0.0.1:1");
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.setInitialProperties({{"backend", QVariant::fromValue(&backend)}, {"selectedPage", 5}});
+    engine.load(QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/Main.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window);
+    auto* stack = window->findChild<QQuickItem*>("pageStack");
+    auto* pill = window->findChild<QQuickItem*>("navigationIndicator");
+    auto* media = window->findChild<QQuickItem*>("mediaLibraryPage");
+    auto* settings = window->findChild<QQuickItem*>("settingsPage");
+    QVERIFY(stack && pill && media && settings);
+    const auto navigate = [window](int page) {
+        return QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, page));
+    };
+    const auto motion = [window](bool enabled) {
+        QQmlExpression expression(qmlContext(window), window, enabled ?
+            QStringLiteral("Ui.systemAnimationsEnabled = true") : QStringLiteral("Ui.systemAnimationsEnabled = false"));
+        expression.evaluate();
+        return !expression.hasError();
+    };
+    const auto resting = [&] {
+        return !window->property("navigationRunning").toBool() && stack->opacity() == 1.0
+            && stack->property("transitionOffsetY").toReal() == 0.0
+            && stack->property("currentIndex") == window->property("selectedPage");
+    };
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(resting() && media->isVisible());
+    QVERIFY(motion(false));
+    QVERIFY(navigate(3));
+    QVERIFY(resting() && settings->isVisible() && !media->isVisible());
+    QVERIFY(motion(true));
+    if (!window->property("navigationMotion").toBool()) {
+        QVERIFY(QQmlExpression(qmlContext(window), window, QStringLiteral("Ui.highContrast")).evaluate().toBool());
+        QVERIFY(navigate(5));
+        QVERIFY(resting() && !pill->isVisible());
+    } else {
+        QSignalSpy offsets(stack, SIGNAL(transitionOffsetYChanged()));
+        // Save samples only on explicit evidence runs. Frame counts depend on load.
+        const auto output = qEnvironmentVariable("DANMAKU_VIDEO_UI_ARTIFACTS");
+        QTimer sampler;
+        if (!output.isEmpty()) {
+            QVERIFY(QDir().mkpath(output));
+            connect(&sampler, &QTimer::timeout, window, [&, frame = 0]() mutable {
+                const auto path = QString("/transition-%1.png").arg(++frame, 2, 10, QChar('0'));
+                QVERIFY(window->grabWindow().save(output + path));
+            });
+            sampler.start(35);
+        }
+        QVERIFY(navigate(5));
+        QVERIFY(stack->property("exiting").toBool());
+        QVERIFY(settings->isVisible() && !media->isVisible());
+        QVERIFY(pill->property("moving").toBool());
+        QTRY_VERIFY(resting());
+        sampler.stop();
+        QVERIFY(!offsets.isEmpty());
+        auto* heading = media->findChild<QQuickItem*>("pageHeading");
+        QVERIFY(heading && heading->hasActiveFocus());
+        QVERIFY(media->isVisible() && !settings->isVisible());
+        QVERIFY(pill->isVisible());
+        auto* target = pill->property("targetItem").value<QQuickItem*>();
+        QVERIFY(target && target->objectName() == "navigation5");
+        const auto center = [](QQuickItem* item) { return item->mapToScene(QPointF(0, item->height()/2)).y(); };
+        QVERIFY(qAbs(center(pill) - center(target)) < 0.5);
+        QVERIFY(navigate(5));
+        QVERIFY(resting());
+
+        // Changing the destination during exit skips intermediate pages.
+        QSignalSpy changes(stack, SIGNAL(currentIndexChanged()));
+        QVERIFY(navigate(4));
+        const auto top = pill->y();
+        const auto height = pill->height();
+        QVERIFY(navigate(2));
+        QCOMPARE(pill->y(), top);
+        QCOMPARE(pill->height(), height);
+        QVERIFY(navigate(3));
+        QVERIFY(media->isVisible());
+        QTRY_VERIFY(resting());
+        QCOMPARE(changes.count(), 1);
+        QVERIFY(settings->isVisible());
+        QVERIFY(navigate(5));
+        QVERIFY(navigate(3));
+        QVERIFY(!stack->property("transitionRunning").toBool());
+        QVERIFY(navigate(4));
+        QVERIFY(motion(false));
+        QVERIFY(resting());
+        QVERIFY(motion(true));
+        QVERIFY(navigate(5));
+        auto* presentation = qobject_cast<PlaybackPresentationController*>(backend.presentation());
+        QVERIFY(presentation);
+        presentation->setWatching(true);
+        QVERIFY(resting());
+        presentation->setWatching(false);
+        QVERIFY(navigate(4));
+        window->hide();
+        QVERIFY(resting());
+        QVERIFY(navigate(0));
+        QVERIFY(resting());
+    }
+    window->close();
+    backend.stop();
+    QStringList errors;
+    for (const auto& signal : warnings)
+        for (const auto& error : qvariant_cast<QList<QQmlError>>(signal.first())) errors << error.toString();
+    QVERIFY2(warnings.isEmpty(), qPrintable(errors.join('\n')));
+}

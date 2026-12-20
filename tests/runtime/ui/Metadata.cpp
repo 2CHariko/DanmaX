@@ -474,6 +474,7 @@ void UiWorkflowTests::metadataCacheOfflineWorkflow() {
                 QCOMPARE(requests, before);
                 QVERIFY(window->grabWindow().save(evidence + "/offline-home.png"));
                 auto* nav = find(window->contentItem(), "navigation3"); QVERIFY(nav); nav->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!window->property("navigationRunning").toBool());
                 auto* settingsPage = window->findChild<QQuickItem*>("settingsPage"); QVERIFY(settingsPage);
                 auto* flick = settingsPage->property("contentItem").value<QQuickItem*>(); QVERIFY(flick);
                 auto* clear = find(settingsPage, "clearMetadataCacheCard"); QVERIFY(clear);

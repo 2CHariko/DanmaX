@@ -150,7 +150,7 @@ void UiWorkflowTests::dualWorkspaceNavigationAndRecentPlayback() {
         QSignalSpy loaded(&backend, &AppController::loadCompleted);
         backend.loadFile(QStringLiteral(DANMAKU_SOURCE_DIR "/tests/fixtures/sample.xml")); QTRY_VERIFY(!loaded.isEmpty()); backend.start(true); QVERIFY(backend.running());
         const auto generation = qobject_cast<PlaybackCoordinator*>(backend.coordinator())->generation();
-        QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 5))); QTest::qWait(100);
+        QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 5))); QTRY_VERIFY(!window->property("navigationRunning").toBool());
         QCOMPARE(window->property("currentPageName").toString(), QString("media")); QVERIFY(backend.running());
         QCOMPARE(qobject_cast<PlaybackCoordinator*>(backend.coordinator())->generation(), generation);
         auto* flick = page->property("contentItem").value<QQuickItem*>(); auto* bar = page->findChild<QQuickItem*>("pageVerticalScrollBar"); QVERIFY(flick && bar);
@@ -486,7 +486,7 @@ void UiWorkflowTests::videoDropWorkflow() {
         QCOMPARE(launches, 1);
         QVERIFY(!feedback->property("dragActive").toBool()); QVERIFY(!feedback->property("blurLoaded").toBool());
         QCOMPARE(window->property("currentPageName").toString(), QString("player"));
-        QTest::qWait(60);
+        QTRY_VERIFY(!window->property("navigationRunning").toBool());
         auto* page = window->findChild<QObject*>("playerPage"); QVERIFY(page);
         auto* cancel = page->findChild<QQuickItem*>("cancelVideoOpenButton"); QVERIFY(cancel); QVERIFY(cancel->isVisible());
         cancel->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Space);
@@ -498,7 +498,7 @@ void UiWorkflowTests::videoDropWorkflow() {
         QVERIFY(QMetaObject::invokeMethod(recovery, "close")); QTRY_VERIFY_WITH_TIMEOUT(drop->isEnabled(), 1500);
         for (const auto& theme : {QString("light"), QString("dark")}) {
             settings->setValue("theme", theme); window->resize(800, 600);
-            window->setProperty("selectedPage", 3); QTest::qWait(80);
+            window->setProperty("selectedPage", 3); QTRY_VERIFY(!window->property("navigationRunning").toBool());
             auto* manage = window->findChild<QQuickItem*>("manageExternalPlayers"); QVERIFY(manage); QVERIFY(manage->isVisible());
             QCOMPARE(qobject_cast<ExternalPlayerStore*>(backend.players())->current().executable, QFileInfo(exe).canonicalFilePath());
             if (!evidence.isEmpty()) {

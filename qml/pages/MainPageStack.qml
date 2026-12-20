@@ -1,8 +1,17 @@
 import QtQuick
 import QtQuick.Layouts
+import "../theme"
 
 StackLayout {
     id: stack
+    objectName: "pageStack"
+    required property bool motionEnabled
+    property bool ready: false
+    property int selectedPage: 0
+    readonly property bool exiting: fade.running
+    readonly property bool transitionRunning: fade.running || enter.running
+    readonly property real transitionOffsetY: offset.y
+    transform: Translate { id: offset }
     required property QtObject backend
     required property Item searchField
     property QtObject backdrop: null
@@ -20,18 +29,71 @@ StackLayout {
         { name: "about", page: aboutPage },
         { name: "media", page: libraryPage }
     ]
-    readonly property var currentRoute: routes[currentIndex]
+    readonly property var currentRoute: routes[selectedPage]
     readonly property string pageName: currentRoute ? currentRoute.name : ""
     readonly property real contentInset: currentRoute ? currentRoute.page.contentInset : 0
-    onCurrentIndexChanged: {
-        if (currentIndex >= 0 && currentIndex !== 1 && currentIndex < routes.length)
-            lastBrowsePage = currentIndex
+    // Keep exactly one resident page visible. During the outgoing fade only
+    // the destination changes, so rapid selections do not queue intermediate pages.
+    NumberAnimation {
+        id: fade
+        target: stack
+        property: "opacity"
+        to: 0
+        duration: Ui.pageExitDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Ui.pageExitCurve
+        onFinished: {
+            offset.y = Ui.pageEnterOffset
+            stack.showSelection()
+            if (stack.motionEnabled) enter.start()
+            else offset.y = 0
+        }
+    }
+    NumberAnimation {
+        id: enter
+        target: offset
+        property: "y"
+        to: 0
+        duration: Ui.pageEnterDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Ui.pageEnterCurve
+    }
+    function showSelection() {
+        const focusTitle = stack.activeFocus
+        currentIndex = selectedPage
+        opacity = 1
+        if (focusTitle && currentRoute) currentRoute.page.focusHeading()
+    }
+    function settle() {
+        fade.stop()
+        enter.stop()
+        offset.y = 0
+        showSelection()
+    }
+    Component.onCompleted: {
+        ready = true
+        currentIndex = selectedPage
+    }
+    onMotionEnabledChanged: if (ready && !motionEnabled && transitionRunning) settle()
+    onSelectedPageChanged: {
+        if (selectedPage !== 1) lastBrowsePage = selectedPage
+        if (!ready) return
+        if (!motionEnabled || selectedPage === currentIndex ||
+                (backend.embeddedVideo && (selectedPage === 1 || currentIndex === 1))) {
+            settle()
+        } else if (!fade.running) {
+            enter.stop()
+            fade.start()
+        }
     }
 
     function navigate(index) {
         if (!Number.isInteger(index) || index < 0 || index >= routes.length) return
-        currentIndex = index
-        routes[index].page.focusHeading()
+        selectedPage = index
+        // Move keyboard focus off the outgoing page. If the user tabs elsewhere
+        // before the switch, showSelection must not take that focus back.
+        if (exiting) stack.forceActiveFocus()
+        else currentRoute.page.focusHeading()
     }
     function focusFirstSearchResult() { homePage.focusFirstSearchResult() }
     function resetHomeScroll() { homePage.contentItem.contentY = 0 }

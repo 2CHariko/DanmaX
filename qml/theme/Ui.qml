@@ -17,6 +17,17 @@ QtObject {
     property bool systemAnimationsEnabled: true
     readonly property bool motionEnabled: systemAnimationsEnabled && !highContrast
     readonly property int contentTransitionDuration: 180
+    // WinUI EntranceNavigationTransitionInfo and same-level NavigationView selection.
+    readonly property int pageExitDuration: 150
+    readonly property int pageEnterDuration: 300
+    readonly property int pageEnterOffset: 140
+    readonly property var pageExitCurve: [0.7, 0, 1, 0.5, 1, 1]
+    readonly property var pageEnterCurve: [0.1, 0.9, 0.2, 1, 1, 1]
+    readonly property int indicatorExtendDuration: 200
+    readonly property int indicatorRetractDuration: 400
+    readonly property var indicatorExtendCurve: [0.9, 0.1, 1, 0.2, 1, 1]
+    readonly property int navigationIndicatorHeight: 16
+    readonly property int navigationIndicatorWidth: 3
     readonly property int dragFeedbackDuration: 120
     readonly property int dragBlurMax: 40
     readonly property real dragBackgroundSaturation: -0.65

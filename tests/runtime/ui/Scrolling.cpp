@@ -193,9 +193,11 @@ void UiWorkflowTests::globalScrollLayout() {
                 window->resize(width, width == 800 ? 600 : 760);
                 for (const int index : {0, 1, 3, 4}) {
                     QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, index)));
-                    QTest::qWait(80);
+                    QTRY_VERIFY(!window->property("navigationRunning").toBool());
                     const QString name = QStringList{"homePage", "playerPage", "", "settingsPage", "aboutPage"}.at(index);
                     auto* page = findWindow(name); QVERIFY(page);
+                    auto* nav = findWindow("mainNavigation"); QVERIFY(nav);
+                    QTRY_COMPARE(page->width() + nav->width() + 1, qreal(window->width()));
                     auto* bar = find(page, "pageVerticalScrollBar"); QVERIFY(bar); checkBar(bar);
                     QCOMPARE(page->property("leftPadding").toReal(), page->property("rightPadding").toReal());
                     const auto viewportWidth = page->property("availableWidth").toReal();
@@ -207,6 +209,7 @@ void UiWorkflowTests::globalScrollLayout() {
                     }
                 }
                 window->setProperty("selectedPage", 2);
+                QTRY_VERIFY(!window->property("navigationRunning").toBool());
                 logs->clear();
                 for (int i = 0; i < 80; ++i) logs->append("INFO", QString("日志 %1：用于验证长文字换行和完整滚动条交互区域。").arg(i));
                 auto* logList = findWindow("logList"); QVERIFY(logList);
@@ -220,6 +223,7 @@ void UiWorkflowTests::globalScrollLayout() {
                 QCOMPARE(logList->width(), logWidth);
 
                 window->setProperty("selectedPage", 3);
+                QTRY_VERIFY(!window->property("navigationRunning").toBool());
                 auto* settingsPage = findWindow("settingsPage"); QVERIFY(settingsPage);
                 QVERIFY(QMetaObject::invokeMethod(settingsPage, "focusOnlineSettings"));
                 auto* serverDialog = window->findChild<QObject*>("danmakuServerDialog"); QVERIFY(serverDialog);

@@ -83,6 +83,7 @@ void UiWorkflowTests::homePageWorkflow() {
         };
         QVERIFY(!settings->values()["homeShowChineseAnime"].toBool());
         QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 3)));
+        QTRY_VERIFY(!window->property("navigationRunning").toBool());
         auto* homeSwitch = find(window->contentItem(), "homeShowChineseAnimeSwitch"); QVERIFY(homeSwitch);
         homeSwitch->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(settings->values()["homeShowChineseAnime"].toBool());
@@ -90,6 +91,7 @@ void UiWorkflowTests::homePageWorkflow() {
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(!settings->values()["homeShowChineseAnime"].toBool());
         QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
+        QTRY_VERIFY(!window->property("navigationRunning").toBool());
         QQuickItem* cachedCard = nullptr;
         QQuickItem* weeklyCard = nullptr;
         std::function<void(QQuickItem*)> collect = [&](QQuickItem* item) {
@@ -138,6 +140,7 @@ void UiWorkflowTests::homePageWorkflow() {
         QCOMPARE(window->property("currentPageName").toString(), QString("player"));
         QVERIFY(!find(window->contentItem(), "danmakuSourceTabs"));
         QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
+        QTRY_VERIFY(!window->property("navigationRunning").toBool());
         metadata->fetchDetail(123);
         QTRY_VERIFY(!metadata->loadingDetail());
         auto* dialog = home->findChild<QObject*>("animeDetailDialog");

@@ -8,6 +8,27 @@ ColumnLayout {
     id: nav
     property bool compact: false
     property int selected: 0
+    required property bool motionEnabled
+    readonly property bool indicatorMoving: selectionPill.moving
+    function findItem(page) {
+        for (const group of [primary, secondary]) {
+            for (let i = 0; i < group.count; ++i) {
+                const item = group.itemAt(i)
+                if (item && item.modelData.page === page) return item
+            }
+        }
+        return null
+    }
+    // The shared indicator overlays both groups without becoming a layout row.
+    NavigationIndicator {
+        id: selectionPill
+        parent: nav.parent
+        x: nav.x + 4
+        visible: nav.visible && !Ui.highContrast
+        motionEnabled: nav.motionEnabled
+        targetItem: nav.findItem(nav.selected)
+        color: targetItem ? targetItem.palette.accent : Ui.accentColor
+    }
     property bool showBrandHeader: true
     signal startSystemMove()
     signal toggleMaximized()
@@ -15,7 +36,15 @@ ColumnLayout {
     spacing: 4
 
     component NavigationItem: ItemDelegate {
+        id: delegate
         required property var modelData
+        // Qt 6.11 FluentWinUI3 normally paints an independent pill per delegate.
+        Binding {
+            target: delegate.background?.selector ?? null
+            property: "opacity"
+            value: 0
+            when: target !== null && !Ui.highContrast
+        }
         objectName: "navigation" + modelData.page
         Layout.fillWidth: true
         Layout.preferredHeight: Math.max(Ui.navigationItemHeight, implicitHeight)
@@ -75,6 +104,7 @@ ColumnLayout {
         }
     }
     Repeater {
+        id: primary
         model: [
             { title: I18n.nav.home, icon: "home", page: 0 },
             { title: I18n.nav.play, icon: "play", page: 1 },
@@ -84,6 +114,7 @@ ColumnLayout {
     }
     Item { Layout.fillHeight: true }
     Repeater {
+        id: secondary
         model: [
             { title: I18n.nav.logs, icon: "logs", page: 2 },
             { title: I18n.nav.about, icon: "info", page: 4 },

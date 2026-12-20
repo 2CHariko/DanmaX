@@ -219,6 +219,7 @@ void UiWorkflowTests::homeAnimeSearchWorkflow() {
             QVERIFY(metadata->searchKeyword().isEmpty());
             QVERIFY(metadata->searchResults().isEmpty());
             QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
+            QTRY_VERIFY(!window->property("navigationRunning").toBool());
             QVERIFY(field->property("text").toString().isEmpty());
         }
         editor->forceActiveFocus();
@@ -240,7 +241,7 @@ void UiWorkflowTests::homeAnimeSearchWorkflow() {
         const auto headerHeight = titleBar->height();
         for (int pageIndex = 1; pageIndex < 5; ++pageIndex) {
             QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, pageIndex)));
-            QTest::qWait(30);
+            QTRY_VERIFY(!window->property("navigationRunning").toBool());
             QCOMPARE(titleBar->height(), headerHeight);
             QVERIFY(!field->isVisible());
             QQuickItem* visibleHeading = nullptr;

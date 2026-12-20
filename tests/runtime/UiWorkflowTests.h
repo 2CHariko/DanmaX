@@ -71,6 +71,7 @@ private slots:
     void realEmbeddedFullscreenDraftAndMenus();
     void standaloneMenusControlsAndTaskDialogs();
     void mainShellLayoutAndVectorIcons();
+    void navigationMotion();
     void videoTaskMenusAndSourceLifetime();
     void dualWorkspaceNavigationAndRecentPlayback();
     void externalPlayerConfigurationWorkflow();

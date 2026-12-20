@@ -15,7 +15,10 @@ ApplicationWindow {
     Binding { target: root.backdrop; property: "compatibilityOpaque"; value: root.backend.videoViewport.active; when: root.backdrop !== null }
     Binding { target: Ui; property: "micaActive"; value: root.backdrop ? root.backdrop.effectiveMica : false }
     Binding { target: Ui; property: "systemAnimationsEnabled"; value: root.backend.uiPreferences.animationsEnabled }
-    property alias selectedPage: pages.currentIndex
+    property alias selectedPage: pages.selectedPage
+    readonly property bool navigationRunning: pages.transitionRunning || navPane.indicatorMoving
+    readonly property bool navigationMotion: visible && visibility !== Window.Minimized
+        && Ui.motionEnabled && !watching && !(backend.embeddedVideo && (selectedPage === 1 || pages.currentIndex === 1))
     property alias lastBrowsePage: pages.lastBrowsePage
     readonly property QtObject presentation: backend.presentation
     readonly property bool watching: presentation.watching
@@ -105,6 +108,7 @@ ApplicationWindow {
                 anchors.rightMargin: root.compact ? 4 : 8
                 compact: root.compact
                 selected: root.selectedPage
+                motionEnabled: root.navigationMotion
                 showBrandHeader: true
                 onStartSystemMove: root.startSystemMove()
                 onToggleMaximized: {
@@ -213,14 +217,23 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
+                clip: true
                 MainPageStack {
                     id: pages
+                    motionEnabled: root.navigationMotion
                     anchors.fill: parent
                     backend: root.backend
                     backdrop: root.backdrop
                     searchField: homeSearch
                     onOpenVideo: pickers.openVideo()
                     onOpenStandalone: pickers.openStandalone()
+                }
+                // Keep the outgoing page visible, but do not let clicks reach its controls.
+                MouseArea {
+                    anchors.fill: parent
+                    visible: pages.exiting
+                    acceptedButtons: Qt.AllButtons
+                    onWheel: event => event.accepted = true
                 }
             }
             }

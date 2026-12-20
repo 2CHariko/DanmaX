@@ -20,6 +20,15 @@
 - **Mica 与沉浸式标题栏**：通过静态编译的 `QWindowKit` 与 `WindowBackdropController` 在主窗协同管理 Mica 底板与 Windows 11 Snap Layouts 贴靠布局。左侧导航栏透出原生 Mica，右侧主内容区叠加半透明基底色（`Ui.contentAreaSurface`）；顶部搜索框位于窗口按钮左侧居中区域（最大宽度 `440`、紧凑高度不低于 `28`），通过 QWindowKit 公开 API 排除拖拽命中。
 - **内置视频观看布局例外**：仅当开发版内置播放器处于播放页时隐藏侧栏、垂直分割线与视频周围页面边距，窗口模式保留返回与 QWindowKit 窗口按钮及固定底栏，全屏模式隐藏标题栏并自动收起独立控制层；观看界面与底栏菜单通过 `Ui` 局部深色语义呈现，不改写全局主题。详见 [播放底栏与内置观看布局](../playback/playback-presentation.md)。
 
+### 2.1 同级页面导航动效
+
+主窗口沿用 Qt Quick Controls 的 FluentWinUI3 样式。动效参数集中在 `Ui.qml`，按微软 WinUI 源码的关键帧在 QML 中实现，不引入 Windows App SDK。
+
+- **页面切换**。参考 [EntranceNavigationTransitionInfo](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/dxaml/phone/lib/ThemeTransitions.cpp#L3180-L3207)。`selectedPage` 表示导航目标，`MainPageStack.currentIndex` 表示正在显示的页面。旧页先用 150 毫秒淡出，随后切换常驻页面。新页以完整不透明度从下方 140 个逻辑像素处上移，持续 300 毫秒。页面标题和正文一起移动。标题栏、侧栏和底栏不随页面移动。
+- **选中条**。参考 [NavigationView 同级选中条](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/NavigationView/NavigationView.cpp#L2452-L2510)。`NavigationIndicator` 依据实际行位置，在 200 毫秒内将前端延伸到目标行，再用 400 毫秒收回后端。选中条与页面退场同时启动。再次点击时从当前两端继续运动。Qt 6.11 的 `ItemDelegate` 自带独立选中条，升级 Qt 时须检查背景中的 `selector` 和共享选中条是否重复绘制。
+- **中断和焦点**。退场期间再次选择只更新目标页，选回原页即复位。退场结束后，若键盘焦点仍在页面堆栈上，焦点转到目标页标题。用户移到其他控件的焦点保持不变。导航到当前页不会重播转场。
+- **即时切换**。初始化、隐藏或最小化窗口、系统关闭动画、高对比度和内置视频观看期间跳过动效。进入或离开原生视频页时保持视频窗口静止。需要读坐标或操作目标页的测试等待 `navigationRunning` 结束。可设置 `DANMAKU_VIDEO_UI_ARTIFACTS` 并运行 `UiWorkflowTests::navigationMotion` 留存图像。采样过程会影响帧间隔，不能用于判定实时帧率。
+
 ## 3. Fluent 卡片组合与统一组件
 
 - **独立卡片体系**：`SettingsRow` 与 `ActionCard` 统一采用 `Ui.cardMinHeight`（`70 px`）、`Ui.cardPaddingX/Y`（`16 px` 内衬）、圆角、半透明背景（`Ui.cardBackground`）与 1 px 微细描边（`Ui.cardBorder`），卡片间保持 `4 px` 垂直间距（`Ui.cardGap`）。

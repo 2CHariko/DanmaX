@@ -91,7 +91,7 @@ PageFrame {
     Shortcut {
         objectName: "homeAnimeSearchShortcut"
         sequences: [StandardKey.Find]
-        enabled: page.visible
+        enabled: page.visible && page.searchField.visible
         onActivated: {
             page.searchField.contentItem.forceActiveFocus(Qt.ShortcutFocusReason)
         }
