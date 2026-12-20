@@ -123,6 +123,27 @@ void UiWorkflowTests::navigationMotion() {
         QVERIFY(navigate(5));
         QVERIFY(resting() && !pill->isVisible());
     } else {
+        const auto center = [](QQuickItem* item) { return item->mapToScene(QPointF(0, item->height()/2)).y(); };
+        const auto aligned = [&](int index) {
+            auto* target = pill->property("targetItem").value<QQuickItem*>();
+            return target && target->objectName() == "navigation" + QString::number(index)
+                && qAbs(center(pill) - center(target)) < 0.5 && qAbs(pill->height() - 16) < 0.01;
+        };
+        QVERIFY(aligned(3));
+        // Record geometry changes, including the zero-height handoff between groups.
+        qreal minHeight = pill->height(), maxHeight = minHeight;
+        QObject monitor;
+        connect(pill, &QQuickItem::heightChanged, &monitor, [&] {
+            minHeight = qMin(minHeight, pill->height());
+            maxHeight = qMax(maxHeight, pill->height());
+        });
+        const auto previousCenter = center(pill);
+        bool crossedGap = false;
+        const auto samplePosition = connect(window, &QQuickWindow::afterAnimating, &monitor, [&] {
+            auto* target = pill->property("targetItem").value<QQuickItem*>();
+            if (target && pill->height() > 0 && qAbs(center(pill) - previousCenter) > 0.5
+                && qAbs(center(pill) - center(target)) > 0.5) crossedGap = true;
+        });
         QSignalSpy offsets(stack, SIGNAL(transitionOffsetYChanged()));
         // Save samples only on explicit evidence runs. Frame counts depend on load.
         const auto output = qEnvironmentVariable("DANMAKU_VIDEO_UI_ARTIFACTS");
@@ -141,18 +162,30 @@ void UiWorkflowTests::navigationMotion() {
         QVERIFY(pill->property("moving").toBool());
         QTRY_VERIFY(resting());
         sampler.stop();
+        disconnect(samplePosition);
+        QVERIFY(!crossedGap);
         QVERIFY(!offsets.isEmpty());
         auto* heading = media->findChild<QQuickItem*>("pageHeading");
         QVERIFY(heading && heading->hasActiveFocus());
         QVERIFY(media->isVisible() && !settings->isVisible());
         QVERIFY(pill->isVisible());
-        auto* target = pill->property("targetItem").value<QQuickItem*>();
-        QVERIFY(target && target->objectName() == "navigation5");
-        const auto center = [](QQuickItem* item) { return item->mapToScene(QPointF(0, item->height()/2)).y(); };
-        QVERIFY(qAbs(center(pill) - center(target)) < 0.5);
+        QCOMPARE(minHeight, 0.0);
+        QVERIFY(maxHeight <= 16.0);
+        QVERIFY(aligned(5));
         QVERIFY(navigate(5));
         QVERIFY(resting());
 
+        // Adjacent and nonadjacent rows in the primary group never collapse.
+        for (const int page : {0, 1, 5}) {
+            minHeight = maxHeight = pill->height();
+            QVERIFY(navigate(page));
+            QVERIFY(pill->property("moving").toBool());
+            QTRY_VERIFY(resting());
+            QVERIFY2(minHeight >= 16.0 && maxHeight <= 60.0,
+                     qPrintable(QString("page %1, height %2..%3").arg(page).arg(minHeight).arg(maxHeight)));
+            QVERIFY(aligned(page));
+        }
+        minHeight = maxHeight = pill->height();
         // Changing the destination during exit skips intermediate pages.
         QSignalSpy changes(stack, SIGNAL(currentIndexChanged()));
         QVERIFY(navigate(4));
@@ -166,12 +199,30 @@ void UiWorkflowTests::navigationMotion() {
         QTRY_VERIFY(resting());
         QCOMPARE(changes.count(), 1);
         QVERIFY(settings->isVisible());
+        QCOMPARE(minHeight, 0.0);
+        QVERIFY(maxHeight <= 16.0);
+        QVERIFY(aligned(3));
+
+        // Resize during a footer stretch, then cross the gap in compact mode.
+        QVERIFY(navigate(2));
+        QVERIFY(pill->property("moving").toBool());
+        window->resize(800, 600);
+        QTRY_VERIFY(resting() && aligned(2));
+        minHeight = maxHeight = pill->height();
+        QVERIFY(navigate(5));
+        QTRY_VERIFY(resting());
+        QCOMPARE(minHeight, 0.0);
+        QVERIFY(maxHeight <= 16.0);
+        QVERIFY(aligned(5));
+        QVERIFY(navigate(3));
+        QTRY_VERIFY(resting());
         QVERIFY(navigate(5));
         QVERIFY(navigate(3));
         QVERIFY(!stack->property("transitionRunning").toBool());
         QVERIFY(navigate(4));
         QVERIFY(motion(false));
         QVERIFY(resting());
+        QVERIFY(aligned(4));
         QVERIFY(motion(true));
         QVERIFY(navigate(5));
         auto* presentation = qobject_cast<PlaybackPresentationController*>(backend.presentation());

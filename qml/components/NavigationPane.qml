@@ -10,6 +10,8 @@ ColumnLayout {
     property int selected: 0
     required property bool motionEnabled
     readonly property bool indicatorMoving: selectionPill.moving
+    onWidthChanged: selectionPill.settle()
+    onHeightChanged: selectionPill.settle()
     function findItem(page) {
         for (const group of [primary, secondary]) {
             for (let i = 0; i < group.count; ++i) {
@@ -38,6 +40,7 @@ ColumnLayout {
     component NavigationItem: ItemDelegate {
         id: delegate
         required property var modelData
+        required property bool footer
         // Qt 6.11 FluentWinUI3 normally paints an independent pill per delegate.
         Binding {
             target: delegate.background?.selector ?? null
@@ -110,7 +113,7 @@ ColumnLayout {
             { title: I18n.nav.play, icon: "play", page: 1 },
             { title: I18n.nav.media, icon: "window", page: 5 }
         ]
-        NavigationItem {}
+        NavigationItem { footer: false }
     }
     Item { Layout.fillHeight: true }
     Repeater {
@@ -120,6 +123,6 @@ ColumnLayout {
             { title: I18n.nav.about, icon: "info", page: 4 },
             { title: I18n.nav.settings, icon: "settings", page: 3 }
         ]
-        NavigationItem {}
+        NavigationItem { footer: true }
     }
 }

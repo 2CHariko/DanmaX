@@ -26,6 +26,9 @@ QtObject {
     readonly property int indicatorExtendDuration: 200
     readonly property int indicatorRetractDuration: 400
     readonly property var indicatorExtendCurve: [0.9, 0.1, 1, 0.2, 1, 1]
+    readonly property int indicatorCollapseDuration: 100
+    readonly property int indicatorExpandDuration: 180
+    readonly property int navigationIndicatorMaxHeight: 60
     readonly property int navigationIndicatorHeight: 16
     readonly property int navigationIndicatorWidth: 3
     readonly property int dragFeedbackDuration: 120

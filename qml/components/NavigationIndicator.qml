@@ -1,8 +1,7 @@
 import QtQuick
 import "../theme"
 
-// Same-level WinUI NavigationView motion. Extend the leading edge first,
-// then pull the trailing edge to the new row. Both use actual layout positions.
+// Stretch only within a group. Change groups while the pill has zero height.
 Rectangle {
     id: pill
     objectName: "navigationIndicator"
@@ -13,41 +12,87 @@ Rectangle {
     property real startBottom: 0
     property real leading: 1
     property real trailing: 1
-    readonly property bool moving: movement.running
+    property real reveal: 1
+    readonly property bool moving: movement.running || collapse.running || expand.running
     readonly property real destination: row ? row.parent.y + row.y + row.height / 2 : 0
     readonly property real extent: row?.down ? 10 : Ui.navigationIndicatorHeight
-    readonly property real topEdge: interpolate(startTop, destination < startTop ? leading : trailing)
-    readonly property real bottomEdge: interpolate(startBottom, destination > startBottom ? leading : trailing)
+    // Publish both edges together so a row change never mixes old and new coordinates.
+    readonly property point edges: Qt.point(
+        interpolate(startTop, destination < startTop ? leading : trailing),
+        interpolate(startBottom, destination > startBottom ? leading : trailing))
+    readonly property real center: (edges.x + edges.y) / 2
+    readonly property real span: Math.min(edges.y - edges.x, Ui.navigationIndicatorMaxHeight - extent)
     width: Ui.navigationIndicatorWidth
     radius: width / 2
-    height: row ? extent + bottomEdge - topEdge : 0
-    y: topEdge - extent / 2
+    height: row ? (extent + span) * reveal : 0
+    y: center - height / 2
     z: 1
     Accessible.ignored: true
 
     function interpolate(start, progress) {
-        return start + (destination - start) * progress
+        return progress === 1 ? destination : start + (destination - start) * progress
+    }
+    function alignToTarget() {
+        leading = 1
+        trailing = 1
+        row = targetItem
     }
     function settle() {
         movement.stop()
-        leading = 1
-        trailing = 1
+        collapse.stop()
+        expand.stop()
+        alignToTarget()
+        reveal = 1
     }
     onMotionEnabledChanged: if (!motionEnabled) settle()
     onVisibleChanged: if (!visible) settle()
     onTargetItemChanged: {
-        // Interruptions start at the two edges currently on screen.
-        const top = topEdge
-        const bottom = bottomEdge
-        const animate = row && targetItem && motionEnabled && visible
-        settle()
-        row = targetItem
-        if (!animate || (top === destination && bottom === destination)) return
+        if (!row || !targetItem || !motionEnabled || !visible) {
+            settle()
+            return
+        }
+        movement.stop()
+        if (row.footer !== targetItem.footer) {
+            // Further clicks in the destination group only change the landing row.
+            expand.stop()
+            if (!collapse.running) collapse.start()
+            return
+        }
+        collapse.stop()
+        if (reveal < 1 && !expand.running) expand.start()
+
+        // Retarget from the capped edges, not the unbounded stretch endpoints.
+        const top = center - span / 2
+        const bottom = center + span / 2
         startTop = top
         startBottom = bottom
         leading = 0
         trailing = 0
-        movement.start()
+        row = targetItem
+        if (top === destination && bottom === destination) alignToTarget()
+        else movement.start()
+    }
+    NumberAnimation {
+        id: collapse
+        target: pill
+        property: "reveal"
+        to: 0
+        duration: Ui.indicatorCollapseDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Ui.pageExitCurve
+        onFinished: {
+            pill.alignToTarget()
+            expand.start()
+        }
+    }
+    NumberAnimation {
+        id: expand
+        target: pill
+        property: "reveal"
+        to: 1
+        duration: Ui.indicatorExpandDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Ui.pageEnterCurve
     }
     SequentialAnimation {
         id: movement
