@@ -1,5 +1,23 @@
 #include "platform/windows/WindowQueries.h"
 #include "../UiWorkflowTests.h"
+#include <cstdio>
+
+#if defined(Q_OS_WIN)
+namespace {
+// Only wait at explicit activation boundaries. A focus change during a click,
+// hover, layer adjustment or dialog operation must still fail immediately.
+bool waitForNativeForeground(HWND target, const char* stage) {
+    QTest::qWait(200);
+    if (GetForegroundWindow() == target)
+        return true;
+    const int timeout = qBound(0, qEnvironmentVariableIntValue("DANMAKU_NATIVE_INPUT_WAIT_MS"), 60000);
+    if (!timeout)
+        return false;
+    std::fprintf(stderr, "Waiting for Windows foreground: %s (%d ms)\n", stage, timeout);
+    return QTest::qWaitFor([target] { return GetForegroundWindow() == target; }, timeout);
+}
+} // namespace
+#endif
 
 void UiWorkflowTests::nativeTopmostMaintenance() {
 #if defined(Q_OS_WIN)
@@ -244,15 +262,16 @@ void UiWorkflowTests::nativeToolbarMousePolicy() {
         QVERIFY(overlay && toolbar);
         panel->showMinimized();
         QQuickWindow player;
+        player.setTitle(QStringLiteral("DanmaX 鼠标交互测试"));
         player.setFlags(Qt::Window | Qt::FramelessWindowHint);
         player.setGeometry(overlay->geometry());
         player.setColor(QColor("#303030"));
         player.show();
         player.requestActivate();
-        QTest::qWait(200);
         const auto playerHandle = reinterpret_cast<HWND>(player.winId());
-        if (GetForegroundWindow() != playerHandle)
+        if (!waitForNativeForeground(playerHandle, "mouse fixture"))
             QSKIP("Windows foreground was not granted to the input fixture; no global mouse input was injected.");
+        QCOMPARE(GetFocus(), playerHandle);
         struct CursorRestore { QPoint point; ~CursorRestore() { QCursor::setPos(point); } } restore{QCursor::pos()};
         struct PressCounter final : QObject {
             int presses{};
@@ -262,13 +281,31 @@ void UiWorkflowTests::nativeToolbarMousePolicy() {
             }
         } counter;
         player.installEventFilter(&counter);
-        QCursor::setPos(overlay->x() + 10, overlay->y() + 100);
+        const QPoint throughPoint(overlay->x() + 10, overlay->y() + 100);
+        QCursor::setPos(throughPoint);
         backend.beginDemo(50);
         QTRY_VERIFY(overlay->isExposed());
         QVERIFY(!toolbar->isVisible());
-        POINT point{};
-        GetCursorPos(&point);
-        if (GetForegroundWindow() != playerHandle || WindowFromPoint(point) != playerHandle)
+        const auto api = overlay->rendererInterface()->graphicsApi();
+        if (qEnvironmentVariable("QT_QUICK_BACKEND") == "software")
+            QCOMPARE(api, QSGRendererInterface::Software);
+        else if (qEnvironmentVariable("QSG_RHI_BACKEND") == "d3d11")
+            QCOMPARE(api, QSGRendererInterface::Direct3D11);
+        const auto overlayHandle = reinterpret_cast<HWND>(overlay->winId());
+        QVERIFY(GetWindowLongPtrW(overlayHandle, GWL_EXSTYLE) & WS_EX_TRANSPARENT);
+        QVERIFY(GetWindowLongPtrW(overlayHandle, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
+        RECT bounds{};
+        POINT cursor{};
+        QVERIFY(GetWindowRect(overlayHandle, &bounds) && GetCursorPos(&cursor));
+        QVERIFY(PtInRect(&bounds, cursor));
+        const auto safeTarget = [](HWND foreground, HWND target, QPoint expected) {
+            POINT point{};
+            return GetForegroundWindow() == foreground && GetCursorPos(&point)
+                && (QCursor::pos() - expected).manhattanLength() <= 1
+                && WindowFromPoint(point) == target && QGuiApplication::mouseButtons() == Qt::NoButton
+                && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000);
+        };
+        if (!safeTarget(playerHandle, playerHandle, throughPoint))
             QSKIP("The desktop input fixture is occluded; no global mouse input was injected.");
         INPUT inputs[2]{};
         inputs[0].type = inputs[1].type = INPUT_MOUSE;
@@ -276,6 +313,8 @@ void UiWorkflowTests::nativeToolbarMousePolicy() {
         inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
         QCOMPARE(SendInput(2, inputs, sizeof(INPUT)), UINT(2));
         QTRY_COMPARE(counter.presses, 1);
+        QCOMPARE(GetForegroundWindow(), playerHandle);
+        QCOMPARE(GetFocus(), playerHandle);
         auto* pointer = qobject_cast<ToolbarPointerMonitor*>(backend.toolbarPointer());
         QVERIFY(pointer);
         QTRY_VERIFY(pointer->activationRect().width() > 80);
@@ -285,68 +324,77 @@ void UiWorkflowTests::nativeToolbarMousePolicy() {
             QCursor::setPos(right ? band.right() - 2 : band.left() + 2, band.top() + 2);
             QTRY_COMPARE(toolbar->property("phase").toString(), QString("shown"));
             QCOMPARE(GetForegroundWindow(), playerHandle);
+            QCOMPARE(GetFocus(), playerHandle);
             if (!right) {
-                QCursor::setPos(overlay->x() + 10, overlay->y() + 100);
+                QCursor::setPos(throughPoint);
                 QTRY_COMPARE(toolbar->property("phase").toString(), QString("hidden"));
             }
         }
         const auto toolbarHandle = reinterpret_cast<HWND>(toolbar->winId());
-        QVERIFY(GetForegroundWindow() != toolbarHandle);
+        QVERIFY(GetWindowLongPtrW(toolbarHandle, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
         auto* button = toolbar->findChild<QQuickItem*>("toolbarOpacityButton");
         auto* popup = toolbar->findChild<QQuickItem*>("toolbarOpacityPopup");
         QVERIFY(button && popup);
-        QCursor::setPos(toolbar->mapToGlobal(button->mapToScene(
-            QPointF(button->width() / 2, button->height() / 2)).toPoint()));
+        const auto center = [toolbar](QQuickItem* item) {
+            return toolbar->mapToGlobal(item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        const auto buttonPoint = center(button);
+        QCursor::setPos(buttonPoint);
         QTest::qWait(80);
-        GetCursorPos(&point);
-        if (GetForegroundWindow() != playerHandle || WindowFromPoint(point) != toolbarHandle)
+        if (!safeTarget(playerHandle, toolbarHandle, buttonPoint))
             QSKIP("The toolbar input fixture is occluded; no toolbar mouse input was injected.");
         QCOMPARE(SendInput(2, inputs, sizeof(INPUT)), UINT(2));
         QTRY_VERIFY(popup->isVisible());
         QCOMPARE(GetForegroundWindow(), playerHandle);
+        QCOMPARE(GetFocus(), playerHandle);
         // New transport buttons use the same non-activating native host.
         auto* play = toolbar->findChild<QQuickItem*>("toolbarPlaybackButton");
         auto* exit = toolbar->findChild<QQuickItem*>("toolbarExitButton");
         QVERIFY(play && exit);
         auto expectedForeground = playerHandle;
         for (auto* control : {play, exit}) {
-            QCursor::setPos(toolbar->mapToGlobal(control->mapToScene(
-                QPointF(control->width() / 2, control->height() / 2)).toPoint()));
+            const auto controlPoint = center(control);
+            QCursor::setPos(controlPoint);
             QTest::qWait(80);
-            GetCursorPos(&point);
-            if (GetForegroundWindow() != expectedForeground || WindowFromPoint(point) != toolbarHandle)
+            if (!safeTarget(expectedForeground, toolbarHandle, controlPoint))
                 QSKIP("The transport button is occluded; no global mouse input was injected.");
             QCOMPARE(SendInput(2, inputs, sizeof(INPUT)), UINT(2));
             if (control == play) QTRY_VERIFY(!backend.playing());
             else QTRY_VERIFY(!backend.running());
             QCOMPARE(GetForegroundWindow(), expectedForeground);
+            QCOMPARE(GetFocus(), expectedForeground);
             if (control == play) {
                 toolbar->findChild<QQuickItem*>("danmakuToolbar")->setProperty("pinned", true);
-                panel->show();
+                panel->showNormal();
                 panel->requestActivate();
                 expectedForeground = reinterpret_cast<HWND>(panel->winId());
                 SetForegroundWindow(expectedForeground);
-                QTest::qWait(200);
-                if (GetForegroundWindow() != expectedForeground)
+                if (!waitForNativeForeground(expectedForeground, "panel with toolbar"))
                     QSKIP("Windows did not grant the panel foreground; coexistence mouse check not exercised.");
+                QCOMPARE(GetFocus(), expectedForeground);
                 QVERIFY(toolbar->isVisible());
                 // The same physical click resumes while the panel stays foreground.
-                QCursor::setPos(toolbar->mapToGlobal(play->mapToScene(
-                    QPointF(play->width() / 2, play->height() / 2)).toPoint()));
+                const auto playPoint = center(play);
+                QCursor::setPos(playPoint);
                 QTest::qWait(80);
-                GetCursorPos(&point);
-                QCOMPARE(WindowFromPoint(point), reinterpret_cast<HWND>(toolbar->winId()));
+                if (!safeTarget(expectedForeground, toolbarHandle, playPoint))
+                    QSKIP("Panel or toolbar lost the expected mouse target; no resume click was injected.");
                 QCOMPARE(SendInput(2, inputs, sizeof(INPUT)), UINT(2));
                 QTRY_VERIFY(backend.playing());
                 QCOMPARE(GetForegroundWindow(), expectedForeground);
+                QCOMPARE(GetFocus(), expectedForeground);
                 backend.showMainWindow();
                 QTest::qWait(100);
-                GetCursorPos(&point);
+                POINT point{};
+                QVERIFY(GetCursorPos(&point));
                 QCOMPARE(WindowFromPoint(point), reinterpret_cast<HWND>(toolbar->winId()));
                 QCOMPARE(GetForegroundWindow(), expectedForeground);
+                QCOMPARE(GetFocus(), expectedForeground);
             }
         }
         QCOMPARE(backend.total(), 50);
+        QCOMPARE(counter.presses, 1); // Toolbar clicks must never reach the underlying window.
+        QTRY_VERIFY(GetCapture() == nullptr);
 #endif
     }
 
@@ -367,11 +415,11 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
         QCOMPARE(toolbar->transientParent(), overlay);
         panel->show();
         panel->requestActivate();
-        QTRY_VERIFY(panel->isActive());
-        QTest::qWait(200);
         const auto owner = reinterpret_cast<HWND>(panel->winId());
-        if (GetForegroundWindow() != owner)
+        if (!waitForNativeForeground(owner, "initial panel"))
             QSKIP("Windows foreground was not granted to the test panel; native owner policy needs an available desktop.");
+        QTRY_VERIFY(panel->isActive());
+        QCOMPARE(GetFocus(), owner);
         backend.beginDemo(50);
         QTRY_VERIFY(overlay->isExposed());
         QVERIFY(backend.toolbarPresentationAllowed());
@@ -395,12 +443,14 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
             QCOMPARE(bool(GetWindowLongPtrW(nativeOverlay, GWL_EXSTYLE) & WS_EX_TOPMOST), strategy > 0);
             QVERIFY(!panel->flags().testFlag(Qt::WindowStaysOnTopHint));
             QCOMPARE(GetForegroundWindow(), owner);
+            QCOMPARE(GetFocus(), owner);
         }
         panel->showMaximized();
         QTest::qWait(200);
         QVERIFY(toolbar->isVisible());
         QVERIFY(above(reinterpret_cast<HWND>(toolbar->winId()), owner));
         QCOMPARE(GetForegroundWindow(), owner);
+        QCOMPARE(GetFocus(), owner);
         panel->showNormal();
 
         WNDCLASSW probeClass{};
@@ -433,6 +483,7 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
         QVERIFY(tipContent && tipContent->window());
         QTRY_VERIFY(above(dialog.handle, reinterpret_cast<HWND>(tipContent->window()->winId())));
         QCOMPARE(GetForegroundWindow(), dialog.handle);
+        QCOMPARE(GetFocus(), dialog.handle);
         tip->setProperty("trigger", false);
         NativeDialog nested{CreateWindowExW(WS_EX_TOOLWINDOW, probeClass.lpszClassName, L"Nested owner probe",
             WS_POPUP | WS_CAPTION | WS_VISIBLE, 240, 240, 280, 120, dialog.handle, nullptr,
@@ -442,6 +493,8 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
         QTRY_VERIFY(GetForegroundWindow() == nested.handle);
         QTest::qWait(1100);
         QVERIFY(WindowQueries::windowOrOwnerForeground(panel->winId()));
+        QCOMPARE(GetForegroundWindow(), nested.handle);
+        QCOMPARE(GetFocus(), nested.handle);
         QVERIFY(above(nested.handle, dialog.handle));
         QVERIFY(above(dialog.handle, reinterpret_cast<HWND>(toolbar->winId())));
         QVERIFY(above(dialog.handle, owner));
@@ -458,9 +511,10 @@ void UiWorkflowTests::nativePanelAndDialogPolicy() {
         panel->showNormal();
         panel->requestActivate();
         SetForegroundWindow(owner);
-        QTest::qWait(200);
-        if (GetForegroundWindow() != owner)
-            QSKIP("Windows did not regrant the panel foreground after minimization; maximized foreground check not exercised.");
+        if (!waitForNativeForeground(owner, "restored panel"))
+            QSKIP("Windows did not regrant the panel foreground after minimization; restored panel check not exercised.");
+        QTRY_VERIFY(panel->isActive());
+        QCOMPARE(GetFocus(), owner);
         QTRY_VERIFY(GetWindowLongPtrW(owner, GWL_EXSTYLE) & WS_EX_TOPMOST);
 #if defined(QT_DEBUG)
         const auto evidence = QStringLiteral(DANMAKU_SOURCE_DIR "/out/validation/panel-layer/debug");

@@ -111,6 +111,9 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 - **层级协调与置顶维护**：`WindowLayerController` 在 GUI 线程集中维护“面板所属对话框 > 工具栏所属浮层 > 工具栏 > 主面板 > 弹幕覆盖层”的次序；置顶仅保留 `0`/`1`，通过进程外 WinEvent（16 ms 合并）与 100 ms 周期兜底检查异常并整组恢复 `HWND_TOPMOST`，不激活窗口。
 - **原生文件对话框**：在 Windows 上使用系统原生文件对话框并绑定所属窗口与任务代次，任务失效时立即作废请求并关闭对话框。
 - **RAII 生命周期**：线程、窗口钩子与句柄遵循 RAII，停止时合作取消并等待退出，严禁强制 `terminate` 工作线程。
+- **静态版退出**。Windows 上的 Qt 6.11.0 静态版在主线程的 Qt 线程局部数据释放后才析构进程级图片缓存。若缓存仍持有过期计时器，Qt 会报告跨线程停止计时器。独立目标 `danmax_quick_shutdown` 在应用退出回调中检查缓存所属线程和唯一的 30 秒计时器，释放无引用图片，再让缓存自身处理最后一次计时器事件并重置编号。此时 QML 引擎已经销毁，GUI 事件分发器仍可用。
+  - 仅 `src/app/StaticQuickShutdown.cpp` 引用 `Qt6::QuickPrivate` 的图片缓存头。动态版、渲染器、QML 样式和领域层均不依赖该实现。升级 Qt 时复核[缓存的清理行为](https://github.com/qt/qtdeclarative/blob/v6.11.0/src/quick/util/qquickpixmapcache.cpp#L1393-L1413)和[应用退出回调](https://doc.qt.io/qt-6/qcoreapplication.html#qAddPostRoutine)，若上游已修复则移除适配。
+  - `application_smoke` 和 `application_image_smoke` 在进程外检查退出日志。测试启用 `QT_FORCE_STDERR_LOGGING=1`，即使程序返回 0，出现跨线程启动或停止计时器的警告仍会失败。
 
 ## 4. 渲染、时间轴与资源规则
 

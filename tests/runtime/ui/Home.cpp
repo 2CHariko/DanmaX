@@ -132,6 +132,13 @@ void UiWorkflowTests::homePageWorkflow() {
         auto* weekday = find(home, "weekday7");
         QVERIFY(weekday);
         weekday->forceActiveFocus();
+        const int previousDay = home->property("activeWeekday").toInt();
+        QTest::keyClick(window, Qt::Key_Right);
+        auto* monday = find(home, "weekday1");
+        QVERIFY(monday && monday->hasActiveFocus());
+        QCOMPARE(home->property("activeWeekday").toInt(), previousDay);
+        QTest::keyClick(window, Qt::Key_Left);
+        QVERIFY(weekday->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(home->property("activeWeekday").toInt(), 7);
         QVERIFY(QMetaObject::invokeMethod(cachedCard, "clicked"));
@@ -141,6 +148,13 @@ void UiWorkflowTests::homePageWorkflow() {
         QVERIFY(!find(window->contentItem(), "danmakuSourceTabs"));
         QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
         QTRY_VERIFY(!window->property("navigationRunning").toBool());
+        const auto originalSize = window->size();
+        window->resize(800, 700);
+        auto* status = find(window->contentItem(), "nowPlayingStatus");
+        QVERIFY(status);
+        QTRY_VERIFY(status->isVisible());
+        QCOMPARE(status->property("text").toString(), qobject_cast<MediaSession*>(backend.media())->error());
+        window->resize(originalSize);
         metadata->fetchDetail(123);
         QTRY_VERIFY(!metadata->loadingDetail());
         auto* dialog = home->findChild<QObject*>("animeDetailDialog");
@@ -325,7 +339,10 @@ void UiWorkflowTests::homePageWorkflow() {
         QVERIFY(!backend.running());
         backend.showOnlineDanmakuForAnime(QStringLiteral("回归番剧"));
         QCOMPARE(window->property("selectedPage").toInt(), 1);
-        QCOMPARE(warnings.count(), 0);
+        QStringList errors;
+        for (const auto& signal : warnings)
+            for (const auto& error : qvariant_cast<QList<QQmlError>>(signal.first())) errors << error.toString();
+        QVERIFY2(warnings.isEmpty(), qPrintable(errors.join('\n')));
     }
 
 void UiWorkflowTests::railScrollingAndEpisodeRanges() {
@@ -591,9 +608,11 @@ ApplicationWindow {
         for (const auto scheme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
             QGuiApplication::styleHints()->setColorScheme(scheme);
             window->resize(800, 600); QTest::qWait(100);
-            ranges->forceActiveFocus(); QTest::keyClick(window, Qt::Key_F4); QTRY_VERIFY(popup->property("visible").toBool());
+            ranges->forceActiveFocus(); QTest::keyClick(window, Qt::Key_F4); QTRY_VERIFY(popup->property("opened").toBool());
             QVERIFY(window->grabWindow().save(evidence + (scheme == Qt::ColorScheme::Light ? "ranges-light.png" : "ranges-dark.png")));
             QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QVERIFY(dialog->property("visible").toBool());
         }
         QTest::keyClick(window, Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(metadata.currentDetail().isEmpty()); QCOMPARE(warnings.count(), 0);

@@ -9,7 +9,10 @@
 
 - **官方控件保真**：按钮、开关、输入框、下拉主体、滑块、标签页、对话框与滚动条均保持 Qt 官方 FluentWinUI3 默认实现、字体、圆角与交互状态，严禁调用 Qt 私有样式 API；`TabButton` 在 Qt 6.11 下允许将公开 `icon.color` 绑定至 `palette.buttonText`。
 - **主题管理**：默认跟随系统主题，用户选项仅为 **系统**、**浅色**、**深色**；主题色、字号、间距与圆角统一集中于 `qml/theme/Ui.qml` 语义层管理，禁止在各页面散落固定浅色 `palette` 或硬编码状态颜色。系统启用高对比度时单独适配并跟随系统语义。
+- **卡片与标签**。在对比度主题下，卡片悬停或按下时使用系统高亮背景。直接显示在高亮背景上的标题、说明和错误信息使用对应的高亮文本色。带独立背景的计数标签保留窗口背景色和窗口文本色。
+- **评分与封面**。首页横幅和详情页使用 `Ui.ratingFill`、`Ui.ratingBorder` 和 `Ui.ratingText`。封面上的文字和评分使用 `Ui.media*` 配色。对比度主题下，使用不透明的系统窗口背景承托封面文字。海报容器使用 `Ui.subtleFill`，计数标签使用 `Ui.badgeFill`。
 - **实时生效设置**：设置默认即时生效并保存，文本字段在完成编辑后校验提交，高频输入节流持久化；不提供统一的“应用全部”按钮，不要求无条件重启。
+- **错误反馈**。横幅的文本和操作指向同一来源。设置文件读取异常时显示“备份并保存当前设置”，写入失败时显示“重试保存”，无效输入可单独关闭。紧凑播放栏保留播放错误，键盘聚焦标题或悬停可查看完整原因。日志级别保留文字，错误和警告分别使用 `Ui.errorText` 和 `Ui.cautionText`。
 
 ## 2. 主窗口布局、Mica 材质与内置观看例外
 
@@ -21,6 +24,8 @@
 - **内置视频观看布局例外**：仅当开发版内置播放器处于播放页时隐藏侧栏、垂直分割线与视频周围页面边距，窗口模式保留返回与 QWindowKit 窗口按钮及固定底栏，全屏模式隐藏标题栏并自动收起独立控制层；观看界面与底栏菜单通过 `Ui` 局部深色语义呈现，不改写全局主题。详见 [播放底栏与内置观看布局](../playback/playback-presentation.md)。
 
 ### 2.1 同级页面导航动效
+
+侧栏和周历各保留一个 Tab 停靠点。使用上、下键在侧栏移动焦点，使用左、右键在周历移动焦点。按 Enter 或空格确认。对比度主题下，当前页使用静态系统色标记，焦点框独立移动。
 
 主窗口沿用 Qt Quick Controls 的 FluentWinUI3 样式。动效参数集中在 `Ui.qml`，按微软 WinUI 源码的关键帧在 QML 中实现，不引入 Windows App SDK。
 
@@ -39,6 +44,15 @@
 - **`AppComboBox` 与 `PopupSurface`**：
   - 浮层采用公开 QML 实现（`8 px` 外圆角、`4 px` 内嵌胶囊项、`3 × 16` 左侧指示条、`36 px` 最小行高）并复用 `RectangularShadow`（模糊 12、下偏 3、浅/深 16%/32% 透明度；软件渲染或高对比度自动禁用）。当前仅提供纯色回退，不宣称原生 Acrylic 或 ThemeShadow（历史调研见 [Acrylic 探针](../research/probes/acrylic-popup-probe.md) 与 [XAML Islands 评估](../research/winui-xaml-islands.md)）。
   - 非编辑态有有效选中项时围绕当前行原地展开并隐藏原控件视觉外观，长列表最高 `360 × 文本缩放` 且距窗边至少 `8` 逻辑单位，支持 `F4` / `Alt+Down`、方向键、`Enter` 与 `Escape`。
+  - 参考 [WinUI ComboBox 模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/ComboBox/ComboBox_themeresources.xaml#L517-L528)和[裁剪动画实现](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/dxaml/xcp/dxaml/lib/ThemeAnimations.cpp#L596-L870)。按最终尺寸布局列表，围绕锚点裁剪可见范围。展开用 250 毫秒，收起用 167 毫秒，末段 83 毫秒淡出。动画曲线为 `cubic-bezier(0, 0, 0, 1)`。编辑态保留输入框，沿贴近输入框的一侧揭开列表。关闭动画或开启对比度主题时直接切换。
+  - 仅在初次打开或尺寸变化时校准位置，动画结束不重置滚动。用 `UiWorkflowTests::comboMotionAndKeyboard` 验证展开时移动高亮项、回车提交和退场中重新打开。
+  - 鼠标悬停只更新视觉反馈。参考 [WinUI ComboBoxItem](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/dxaml/xcp/dxaml/lib/ComboBoxItem_Partial.cpp#L200-L218)，用独立的 `HoverHandler` 显示指针所在行，禁用会触发 [Qt 自动滚动定位](https://github.com/qt/qtdeclarative/blob/v6.11.0/src/quicktemplates/qquickcombobox.cpp#L435-L454)的条目悬停追踪。键盘导航继续使用 `highlightedIndex`，点击或按 Enter 确认选项。`comboHoverDoesNotScroll` 对比列表中部和首尾部分可见行的滚轮位移。
+
+### 播放栏菜单与信息弹层
+
+- 参考微软的[菜单规范](https://learn.microsoft.com/windows/apps/develop/ui/controls/menus-and-context-menus)和[浮出控件规范](https://learn.microsoft.com/windows/apps/develop/ui/controls/dialogs-and-flyouts/flyouts)。弹幕和更多使用 `AppMenu`。当前来源显示在命令列表上方，不能获取菜单项焦点。鼠标打开时不预选命令，键盘打开时聚焦首个可用命令。播放器使用 `AppFlyout` 展示状态、名称和设置按钮。窄窗仍通过更多菜单进入播放器设置。
+- `PopupMotion` 参考 [WinUI MenuFlyout 方向和关闭比例](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/dxaml/xcp/dxaml/lib/MenuFlyout_Partial.cpp#L245-L268)。在打开时测量按钮位置。窗口内优先向上展开，空间不足时选可用空间较大的一侧。内容按最终高度布局，从靠近按钮的一侧裁剪揭示，保留 4 个逻辑像素的间距。项目采用 200 毫秒展开、120 毫秒收起，关闭动效或启用高对比度时立即切换。用 `popupSurfaceAndMotion` 和 `playbackFlyouts` 检查上下两种方向、锚点和焦点。
+- 工具栏的透明度和进度浮层复用 `PopupSurface`，保留原生非激活宿主及滑块拖动逻辑。宿主边缘没有足够的阴影空间，因此这两个浮层关闭外部阴影。
 
 ## 4. 统一滚动条与完整容器滚轮契约（`AppScrollBar`）
 

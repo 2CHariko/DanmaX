@@ -63,6 +63,8 @@ ColumnLayout {
             spacing: 4
 
             Repeater {
+                id: weekdays
+                property Item focusedEntry: null
                 model: railRoot.weekdayTabs
                 delegate: Button {
                     id: tabBtn
@@ -74,6 +76,16 @@ ColumnLayout {
                     objectName: "weekday" + (index + 1)
                     text: modelData
                     highlighted: active
+                    activeFocusOnTab: weekdays.focusedEntry ? weekdays.focusedEntry === tabBtn
+                        : active || (index === 0 && (railRoot.selectedWeekday < 1 || railRoot.selectedWeekday > weekdays.count))
+                    onActiveFocusChanged: {
+                        if (activeFocus) weekdays.focusedEntry = tabBtn
+                        else if (weekdays.focusedEntry === tabBtn) weekdays.focusedEntry = null
+                    }
+                    Keys.onLeftPressed: weekdays.itemAt((index + weekdays.count - 1) % weekdays.count).forceActiveFocus(Qt.TabFocusReason)
+                    Keys.onRightPressed: weekdays.itemAt((index + 1) % weekdays.count).forceActiveFocus(Qt.TabFocusReason)
+                    Keys.onReturnPressed: click()
+                    Keys.onEnterPressed: click()
                     leftPadding: 12
                     rightPadding: 12
                     implicitWidth: Math.max(Math.round(56 * Ui.textScale), contentItem.implicitWidth + leftPadding + rightPadding)

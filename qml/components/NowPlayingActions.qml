@@ -11,7 +11,7 @@ Row {
     required property bool compactActions
     readonly property QtObject player: backend.nowPlaying
     readonly property QtObject presentation: backend.presentation
-    readonly property bool menuVisible: danmakuMenu.visible || playerMenu.visible || moreMenu.visible
+    readonly property bool menuVisible: danmakuMenu.visible || playerFlyout.visible || moreMenu.visible
     signal openVideo()
     signal openStandalone()
     signal replaceXml()
@@ -19,37 +19,56 @@ Row {
     signal showSettings()
 
     function closeMenus() {
-        danmakuMenu.close(); playerMenu.close(); moreMenu.close()
+        danmakuMenu.close(); playerFlyout.close(); moreMenu.close()
     }
-    function openAnchoredMenu(menu, anchor) {
-        closeMenus()
-        if (!anchor) { menu.popup(); return }
-        const w = menu.implicitWidth > 0 ? menu.implicitWidth : menu.width
-        const h = menu.implicitHeight > 0 ? menu.implicitHeight : menu.height
-        menu.popup(anchor, Math.min(0, anchor.width - w), -h - 4)
+    component Command: MenuItem {
+        leftPadding: Ui.menuItemInset
+        rightPadding: Ui.menuItemInset
+        topPadding: 4
+        bottomPadding: 5
+        palette.text: Ui.commandColor(enabled, actions.watchingTheme)
+    }
+    component PopupButton: ToolButton {
+        required property var panel
+        function togglePanel(keyboard) {
+            const wasOpen = panel.visible
+            actions.closeMenus()
+            if (wasOpen) return
+            panel.keyboardOpen = keyboard
+            panel.open()
+        }
+        onClicked: togglePanel(false)
+        Keys.onPressed: event => {
+            if ([Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Down].includes(event.key)) {
+                event.accepted = true
+                if (!event.isAutoRepeat) togglePanel(true)
+            }
+        }
+        onVisibleChanged: if (!visible && panel) panel.close()
+        ToolTip.visible: hovered && !actions.menuVisible
+        ToolTip.text: text
+        Accessible.name: text
     }
 
     spacing: 4
-    ToolButton {
+    PopupButton {
         id: danmakuButton
+        panel: danmakuMenu
         objectName: "nowPlayingDanmaku"
         text: I18n.nowPlaying.danmakuMenuBtn
-        icon.source: Ui.icon("logs", actions.watchingTheme || Ui.dark)
+        icon.source: Ui.icon("comment-multiple", actions.watchingTheme || Ui.dark)
+        readonly property color commandColor: Ui.commandColor(enabled, actions.watchingTheme)
+        palette.buttonText: commandColor
+        icon.color: commandColor
         display: actions.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
         enabled: actions.player.canSelectSource
-        onClicked: actions.openAnchoredMenu(danmakuMenu, danmakuButton)
-        ToolTip.visible: hovered
-        ToolTip.text: text
-        Accessible.name: text
     }
-    ToolButton {
+    PopupButton {
         id: playerButton
+        objectName: "nowPlayingPlayer"
+        panel: playerFlyout
         text: I18n.nowPlaying.playerMenuBtn
         visible: !actions.player.standalone && !actions.compactActions
-        onClicked: actions.openAnchoredMenu(playerMenu, playerButton)
-        ToolTip.visible: hovered
-        ToolTip.text: text
-        Accessible.name: text
     }
     ToolButton {
         objectName: "nowPlayingFullscreen"
@@ -62,103 +81,121 @@ Row {
         ToolTip.visible: hovered
         ToolTip.text: I18n.format(I18n.nowPlaying.fullscreenTooltipFormat, text)
     }
-    ToolButton {
+    PopupButton {
         id: moreButton
+        panel: moreMenu
         objectName: "nowPlayingMore"
         text: I18n.nowPlaying.moreMenuBtn
-        icon.source: Ui.icon("chevron-down", actions.watchingTheme || Ui.dark)
+        icon.source: Ui.icon("more-horizontal", actions.watchingTheme || Ui.dark)
         display: actions.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
-        onClicked: actions.openAnchoredMenu(moreMenu, moreButton)
-        ToolTip.visible: hovered
-        ToolTip.text: text
-        Accessible.name: text
     }
     AppMenu {
         id: danmakuMenu
+        anchorItem: danmakuButton
+        parent: anchorItem
         watchingTheme: actions.watchingTheme
         palette: actions.palette
         objectName: "nowPlayingDanmakuMenu"
         focus: true
-        onOpened: currentIndex = 1
-        MenuItem {
-            text: I18n.format(I18n.nowPlaying.currentSourceFormat, actions.player.source.length ? actions.player.source : I18n.nowPlaying.noSource)
-            enabled: false
-        }
-        MenuItem {
+        headerText: I18n.format(I18n.nowPlaying.currentSourceFormat, actions.player.source.length ? actions.player.source : I18n.nowPlaying.noSource)
+        Command {
             objectName: "nowPlayingVisibility"
             text: I18n.nowPlaying.showDanmaku
             checkable: true
             checked: actions.backend.danmakuVisible
             onTriggered: actions.backend.danmakuVisible = checked
         }
-        MenuItem {
+        Command {
             objectName: "loadCurrentXml"
             text: actions.player.count > 0 ? I18n.nowPlaying.replaceXml : I18n.nowPlaying.loadXml
             enabled: actions.player.canSelectSource
             onTriggered: actions.replaceXml()
         }
-        MenuItem {
+        Command {
             text: I18n.nowPlaying.searchDanmaku
             onTriggered: actions.player.searchDanmaku()
         }
-        MenuItem {
+        Command {
             objectName: "selectCachedDanmaku"
             text: I18n.nowPlaying.selectCached
             onTriggered: actions.showSources()
         }
-        MenuItem {
+        Command {
             text: I18n.nowPlaying.retryMatching
             visible: actions.player.video
             height: visible ? implicitHeight : 0
             onTriggered: actions.backend.media.retryMatching()
         }
         MenuSeparator {}
-        MenuItem {
+        Command {
             objectName: "unloadDanmaku"
             text: I18n.nowPlaying.unloadDanmaku
             enabled: actions.player.count > 0
             onTriggered: actions.player.unloadDanmaku()
         }
     }
-    AppMenu {
-        id: playerMenu
+    AppFlyout {
+        id: playerFlyout
+        objectName: "nowPlayingPlayerFlyout"
+        anchorItem: playerButton
         watchingTheme: actions.watchingTheme
         palette: actions.palette
-        focus: true
-        onOpened: currentIndex = 1
-        MenuItem {
-            text: I18n.format(I18n.nowPlaying.currentPlayerFormat, actions.backend.videoOpen.playerName)
-            enabled: false
-        }
-        MenuItem {
-            text: I18n.nowPlaying.playerSettings
-            onTriggered: actions.showSettings()
+        onOpened: if (keyboardOpen) playerSettings.forceActiveFocus(Qt.TabFocusReason)
+        body: ColumnLayout {
+            width: parent ? parent.width : implicitWidth
+            spacing: 4
+            Label {
+                text: I18n.nowPlaying.currentPlayer
+                font.pixelSize: Ui.captionSize
+                color: actions.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText
+            }
+            Label {
+                Layout.fillWidth: true
+                text: actions.backend.videoOpen.playerName
+                textFormat: Text.PlainText
+                font.pixelSize: Ui.bodySize
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+                color: actions.watchingTheme ? Ui.playbackText : Ui.textColor
+            }
+            Button {
+                id: playerSettings
+                objectName: "nowPlayingPlayerSettings"
+                Layout.topMargin: 8
+                Layout.fillWidth: true
+                text: I18n.nowPlaying.playerSettings
+                onClicked: {
+                    playerFlyout.close()
+                    actions.showSettings()
+                }
+            }
         }
     }
     AppMenu {
         id: moreMenu
+        anchorItem: moreButton
+        parent: anchorItem
         watchingTheme: actions.watchingTheme
         palette: actions.palette
         objectName: "nowPlayingMoreMenu"
         focus: true
-        onOpened: currentIndex = actions.compactActions && !actions.player.standalone ? 0 : 1
-        MenuItem {
+        Command {
             text: I18n.nowPlaying.playerSettings
             visible: actions.compactActions && !actions.player.standalone
             height: visible ? implicitHeight : 0
             onTriggered: actions.showSettings()
         }
-        MenuItem {
+        Command {
             text: I18n.nowPlaying.openVideo
             onTriggered: actions.openVideo()
         }
-        MenuItem {
+        Command {
             objectName: "openStandaloneDanmaku"
             text: I18n.nowPlaying.openStandalone
             onTriggered: actions.openStandalone()
         }
         MenuSeparator {}
-        MenuItem {
+        Command {
             objectName: "stopPlayback"
             text: actions.backend.embeddedVideo ? I18n.nowPlaying.endEmbedded : actions.player.ownsPlayer ? I18n.nowPlaying.endOwnedPlayer : actions.player.standalone ? I18n.nowPlaying.endStandalone : I18n.nowPlaying.endSession
             enabled: actions.player.active || actions.player.openingStandalone

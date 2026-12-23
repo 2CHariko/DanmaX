@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "../theme"
 import "../i18n"
 
-Rectangle {
+PopupSurface {
     id: seekPopup
     required property QtObject backend
     required property real maximumWidth
@@ -19,10 +19,7 @@ Rectangle {
     anchors.horizontalCenter: parent.horizontalCenter
     width: Math.min(320 * Ui.textScale, Math.max(0, seekPopup.maximumWidth - 12))
     height: seekContent.implicitHeight + 20
-    radius: 8
-    color: Ui.dark ? "#262626" : "#FFFFFF"
-    border.width: 1
-    border.color: Ui.cardBorder
+    shadowEnabled: false
     onVisibleChanged: if (!visible) seekSlider.pendingSeek = false
     ColumnLayout {
         id: seekContent

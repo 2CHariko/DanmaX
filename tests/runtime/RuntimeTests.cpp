@@ -224,7 +224,12 @@ int main(int argc, char** argv) {
         expected["timeOffset"] = 3.25;
         check(!settings.error().isEmpty() && settings.values() == expected,
               "Reject invalid range, fractions, non-finite numbers, lists, enums and booleans per field");
-        check(settings.retrySave() && settings.error().isEmpty(), "Recover invalid fields by atomic save");
+        check(settings.backupRequired(), "Reading invalid fields requires a backup before saving");
+        const auto loadError = settings.error();
+        check(!settings.setValue("speed", 0) && settings.inputRejected(), "Validation feedback is dismissible");
+        settings.dismissInputError();
+        check(settings.error() == loadError && settings.backupRequired(), "Dismissing validation preserves the load error");
+        check(settings.retrySave() && settings.error().isEmpty() && !settings.backupRequired(), "Recover invalid fields by atomic save");
         const auto backups = QDir(invalid.path()).entryList({"settings.ini.backup-*"});
         check(backups.size() == 1, "Preserve invalid original before first overwrite");
         if (!backups.isEmpty()) {

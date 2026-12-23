@@ -8,6 +8,14 @@ ColumnLayout {
     id: nav
     property bool compact: false
     property int selected: 0
+    property Item focusedEntry: null
+    function moveFocus(entry, delta) {
+        const total = primary.count + secondary.count
+        const start = entry.index + (entry.footer ? primary.count : 0)
+        const next = (start + delta + total) % total
+        const target = next < primary.count ? primary.itemAt(next) : secondary.itemAt(next - primary.count)
+        if (target) target.forceActiveFocus(Qt.TabFocusReason)
+    }
     required property bool motionEnabled
     readonly property bool indicatorMoving: selectionPill.moving
     onWidthChanged: selectionPill.settle()
@@ -40,6 +48,7 @@ ColumnLayout {
     component NavigationItem: ItemDelegate {
         id: delegate
         required property var modelData
+        required property int index
         required property bool footer
         // Qt 6.11 FluentWinUI3 normally paints an independent pill per delegate.
         Binding {
@@ -60,7 +69,25 @@ ColumnLayout {
         rightPadding: nav.compact ? leftPadding : 12
         display: nav.compact ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
         highlighted: nav.selected === modelData.page
-        activeFocusOnTab: true
+        activeFocusOnTab: nav.focusedEntry ? nav.focusedEntry === delegate : highlighted
+        onActiveFocusChanged: {
+            if (activeFocus) nav.focusedEntry = delegate
+            else if (nav.focusedEntry === delegate) nav.focusedEntry = null
+        }
+        Keys.onUpPressed: nav.moveFocus(delegate, -1)
+        Keys.onDownPressed: nav.moveFocus(delegate, 1)
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
+        Rectangle {
+            visible: Ui.highContrast && delegate.highlighted
+            x: 4
+            anchors.verticalCenter: parent.verticalCenter
+            width: 4
+            height: 18
+            radius: 2
+            color: delegate.hovered ? Ui.colors.highlightedText : Ui.colors.windowText
+            Accessible.ignored: true
+        }
         Accessible.name: modelData.title
         Accessible.selected: highlighted
         ToolTip.visible: hovered && nav.compact

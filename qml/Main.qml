@@ -192,8 +192,12 @@ ApplicationWindow {
                 spacing: 12
 
             RowLayout {
-                visible: (root.backend.error.length > 0 && root.backend.error !== root.backend.media.error)
-                    || root.backend.settings.error.length > 0
+                id: errorBanner
+                objectName: "errorBanner"
+                readonly property bool general: root.backend.error.length > 0 && root.backend.error !== root.backend.media.error
+                readonly property QtObject settings: root.backend.settings
+                readonly property string message: general ? root.backend.error : settings.error
+                visible: message.length > 0
                 Layout.fillWidth: true
                 Layout.leftMargin: root.pageContentInset
                 Layout.rightMargin: root.pageContentInset
@@ -202,13 +206,19 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     color: root.watching ? Ui.playbackText : Ui.textColor
                     textFormat: Text.PlainText
-                    text: root.backend.error.length > 0 && root.backend.error !== root.backend.media.error
-                        ? root.backend.error : root.backend.settings.error
+                    text: errorBanner.message
+                    Accessible.role: Accessible.AlertMessage
                     Accessible.name: I18n.common.errorPrefix + text
                 }
                 Button {
-                    text: root.backend.settings.error.length > 0 ? I18n.common.retrySave : I18n.common.close
-                    onClicked: root.backend.settings.error.length > 0 ? root.backend.settings.retrySave() : root.backend.clearError()
+                    objectName: "errorBannerAction"
+                    text: errorBanner.general || errorBanner.settings.inputRejected ? I18n.common.close
+                        : errorBanner.settings.backupRequired ? I18n.common.backupAndSave : I18n.common.retrySave
+                    onClicked: {
+                        if (errorBanner.general) root.backend.clearError()
+                        else if (errorBanner.settings.inputRejected) errorBanner.settings.dismissInputError()
+                        else errorBanner.settings.retrySave()
+                    }
                 }
             }
 

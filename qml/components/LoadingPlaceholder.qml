@@ -50,8 +50,8 @@ Item {
     SequentialAnimation on pulse {
         running: placeholder.pulsing
         loops: Animation.Infinite
-        NumberAnimation { from: 1; to: 0.55; duration: 800; easing.type: Easing.InOutSine }
-        NumberAnimation { from: 0.55; to: 1; duration: 800; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 1; to: Ui.skeletonPulseMin; duration: Ui.skeletonPulseDuration; easing.type: Easing.InOutSine }
+        NumberAnimation { from: Ui.skeletonPulseMin; to: 1; duration: Ui.skeletonPulseDuration; easing.type: Easing.InOutSine }
     }
     readonly property var blocks: {
         const w = Math.max(0, width), s = Ui.textScale, shapes = []
@@ -67,7 +67,7 @@ Item {
                 const x = i * (cw + 12)
                 block(x, 40 * s, cw, 168 * s)
                 block(x, 220 * s, cw * 0.85, 12 * s)
-                block(x, 242 * s, cw * 0.55, 10 * s)
+                block(x, 242 * s, cw * Ui.skeletonPulseMin, 10 * s)
             }
         } else if (appearance === "hero") {
             const poster = Math.min(w * 0.45, 280 * s), tw = Math.max(0, w - poster - 24)

@@ -181,9 +181,9 @@ Dialog {
                 visible: dialogRoot.error.length > 0
                 implicitHeight: errorLayout.implicitHeight + 24
                 radius: Ui.cardRadius
-                color: Ui.dark ? Qt.rgba(0.9, 0.2, 0.2, 0.12) : Qt.rgba(0.9, 0.1, 0.1, 0.08)
+                color: Ui.errorFill
                 border.width: 1
-                border.color: Ui.dark ? Qt.rgba(0.9, 0.3, 0.3, 0.35) : Qt.rgba(0.9, 0.2, 0.2, 0.25)
+                border.color: Ui.errorBorder
 
                 RowLayout {
                     id: errorLayout
@@ -195,7 +195,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: dialogRoot.error
                         wrapMode: Text.WordWrap
-                        color: Ui.dark ? "#FF9999" : "#C42B1C"
+                        color: Ui.errorText
                         Accessible.role: Accessible.AlertMessage
                     }
 
@@ -258,7 +258,7 @@ Dialog {
                     Layout.fillWidth: true
                     implicitHeight: summaryText.implicitHeight + 20
                     radius: Ui.cardRadius
-                    color: Ui.dark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0, 0, 0, 0.02)
+                    color: Ui.subtleFill
                     border.width: 1
                     border.color: Ui.cardBorder
 

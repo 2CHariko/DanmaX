@@ -9,6 +9,7 @@ ItemDelegate {
     property string title: ""
     property string description: ""
     property bool isExternal: true
+    readonly property bool useHighlightText: Ui.highContrast && (down || hovered)
     signal actionTriggered()
 
     Layout.fillWidth: true
@@ -23,13 +24,13 @@ ItemDelegate {
 
     background: Rectangle {
         radius: Ui.cardRadius
-        color: card.down ? (Ui.dark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0.90, 0.90, 0.90, 0.95))
+        color: card.down ? Ui.cardBackgroundPressed
              : card.hovered ? Ui.cardBackgroundHover
              : Ui.cardBackground
         border.width: card.visualFocus ? 2 : 1
         border.color: card.visualFocus ? Ui.accentColor : Ui.cardBorder
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { enabled: Ui.motionEnabled; ColorAnimation { duration: Ui.hoverColorDuration } }
     }
 
     contentItem: RowLayout {
@@ -55,7 +56,7 @@ ItemDelegate {
                 text: card.title
                 font.pixelSize: Ui.bodySize
                 font.weight: Font.Normal
-                color: Ui.textColor
+                color: card.useHighlightText ? Ui.colors.highlightedText : Ui.textColor
                 Layout.fillWidth: true
                 elide: Text.ElideRight
             }
@@ -64,7 +65,7 @@ ItemDelegate {
                 text: card.description
                 visible: text.length > 0
                 font.pixelSize: Ui.captionSize
-                color: Ui.secondaryText
+                color: card.useHighlightText ? Ui.colors.highlightedText : Ui.secondaryText
                 Layout.fillWidth: true
                 elide: Text.ElideRight
             }

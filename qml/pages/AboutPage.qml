@@ -131,7 +131,7 @@ PageFrame {
                             id: linkText
                             text: linkItem.modelData.label
                             font.pixelSize: Ui.bodySize
-                            color: linkArea.containsMouse ? (Ui.dark ? Qt.lighter(Ui.accentColor, 1.2) : Qt.darker(Ui.accentColor, 1.2)) : Ui.accentColor
+                            color: Ui.highContrast ? palette.link : linkArea.containsMouse ? Ui.linkHoverText : Ui.accentColor
                             font.underline: linkArea.containsMouse
                         }
 

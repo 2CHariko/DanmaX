@@ -7,6 +7,7 @@ Image {
     required property QtObject cacheService
     property url remoteSource: ""
     property real imageOpacity: 1
+    property bool showPlaceholderLines: true
     property real revealProgress: 1
     property bool sawPlaceholder: false
     readonly property bool coverLoading: Boolean(request && request.loading) || status === Image.Loading
@@ -25,6 +26,7 @@ Image {
         anchors.fill: parent
         visible: imageRoot.status !== Image.Ready
         loading: imageRoot.coverLoading
+        showLines: imageRoot.showPlaceholderLines
         onRevealedChanged: if (revealed) imageRoot.sawPlaceholder = true
     }
     NumberAnimation { id: reveal; target: imageRoot; property: "revealProgress"; from: 0; to: 1; duration: Ui.contentTransitionDuration }

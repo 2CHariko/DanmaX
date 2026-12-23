@@ -12,7 +12,12 @@ ApplicationWindow {
     visible: true; width: 800; height: 600
     function motion(enabled) { Ui.systemAnimationsEnabled = enabled }
     AppComboBox { objectName: "choice"; x: 24; y: 40; width: 240; model: ["第一项", "第二项", "第三项"] }
-    AppMenu { objectName: "menu"; x: 300; y: 80; MenuItem { text: "显示弹幕"; checkable: true; checked: true } MenuItem { text: "搜索弹幕" } }
+    Item { id: anchor; x: 300; y: 44; width: 208; height: 32 }
+    AppMenu {
+        objectName: "menu"; parent: anchor; anchorItem: anchor
+        MenuItem { text: "显示弹幕"; checkable: true; checked: true }
+        MenuItem { text: "搜索弹幕" }
+    }
 }
 )", QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/SurfaceProbe.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -25,7 +30,11 @@ ApplicationWindow {
         QVERIFY(QMetaObject::invokeMethod(window, "motion", Q_ARG(QVariant, true)));
         QVERIFY(QMetaObject::invokeMethod(popup, "open")); QTRY_VERIFY(popup->property("opened").toBool());
         QVERIFY(comboFrames.size() > 2);
-        QVERIFY(QMetaObject::invokeMethod(menu, "open")); QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTest::qWait(50);
+        QCOMPARE(menu->property("y").toReal(), 36.0); // Opens below when there is no room above.
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("y").toReal(), 36.0);
         QVERIFY(menuFrames.size() > 2);
         const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
         for (const auto theme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
@@ -138,6 +147,215 @@ ApplicationWindow {
         QTest::keyClick(window, Qt::Key_Escape); QTRY_VERIFY(!popup->property("visible").toBool());
         QCOMPARE(warnings.size(), 0); window->close();
     }
+
+void UiWorkflowTests::comboMotionAndKeyboard() {
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls.FluentWinUI3
+import "components"
+ApplicationWindow {
+    visible: true; width: 800; height: 600
+    AppComboBox {
+        x: 220; y: 270; width: 240; objectName: "motionChoice"; hoverEnabled: false
+        model: 120; currentIndex: 60
+    }
+}
+)", QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/MotionProbe.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto* choice = window->findChild<QQuickItem*>("motionChoice");
+    QVERIFY(choice);
+    auto* popup = choice->property("popup").value<QObject*>();
+    auto* list = choice->property("popupList").value<QQuickItem*>();
+    QVERIFY(popup && list);
+    choice->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_F4);
+    QTRY_VERIFY_WITH_TIMEOUT(choice->property("popupRevealProgress").toReal() > 0, 200);
+    QVERIFY(!popup->property("opened").toBool());
+    const auto currentRow = [list] { return list->property("currentItem").value<QQuickItem*>(); };
+    auto* row = currentRow();
+    QVERIFY(row);
+    const auto center = [](QQuickItem* item) { return item->mapToScene(QPointF(0, item->height() / 2)).y(); };
+    QVERIFY(qAbs(center(row) - center(choice)) <= 1.0);
+    const auto height = list->height();
+    for (int i = 0; i < 5; ++i) QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QCOMPARE(list->height(), height);
+    QCOMPARE(choice->property("highlightedIndex").toInt(), 65);
+    QCOMPARE(choice->property("currentIndex").toInt(), 60);
+    row = currentRow();
+    QVERIFY(row);
+    const auto top = row->mapToItem(list, QPointF()).y();
+    QVERIFY(top >= -1 && top + row->height() <= height + 1);
+    QTest::keyClick(window, Qt::Key_Return);
+    QCOMPARE(choice->property("currentIndex").toInt(), 65);
+    QVERIFY(choice->property("closing").toBool());
+    QTest::keyClick(window, Qt::Key_F4);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    QCOMPARE(choice->property("surfaceOpacity").toReal(), 1.0);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(choice->property("currentIndex").toInt(), 65);
+    QCOMPARE(warnings.size(), 0);
+    window->close();
+}
+
+void UiWorkflowTests::comboHoverDoesNotScroll() {
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls.FluentWinUI3
+import "components"
+ApplicationWindow {
+    visible: true; width: 800; height: 650
+    AppComboBox {
+        objectName: "choice"; x: 100; y: 30; width: 240
+        editable: true; renderFontFamily: true; hoverEnabled: true
+        model: Array(80).fill("Segoe UI"); currentIndex: 5
+    }
+}
+)", QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/HoverProbe.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto* choice = window->findChild<QQuickItem*>("choice");
+    QVERIFY(choice);
+    auto* popup = choice->property("popup").value<QObject*>();
+    auto* list = choice->property("popupList").value<QQuickItem*>();
+    QVERIFY(popup && list);
+    choice->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_F4);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    const int initialIndex = choice->property("highlightedIndex").toInt();
+    const auto original = QCursor::pos();
+    const auto restore = qScopeGuard([original] { QCursor::setPos(original); });
+    const auto point = [list](int y) { return list->mapToScene(QPointF(45, y)).toPoint(); };
+    const auto offset = [list] { return list->property("contentY").toReal(); };
+    const auto rowHeight = choice->property("popupRowHeight").toReal();
+    const auto start = list->property("originY").toReal() + 6 * rowHeight + 12;
+    for (const bool top : {true, false}) {
+        // Measure the platform's normal wheel step in the middle, then repeat at a clipped row.
+        qreal reference = 0;
+        for (const bool atEdge : {false, true}) {
+            list->setProperty("contentY", start);
+            const auto target = point(!atEdge ? 110 : top ? 2 : qRound(list->height()) - 2);
+            QTest::mouseMove(window, target);
+            QTest::qWait(100);
+            QVERIFY(choice->property("hoveredRow").value<QQuickItem*>());
+            QCOMPARE(offset(), start);
+            QWheelEvent wheel(target, window->mapToGlobal(target), {}, QPoint(0, top ? -120 : 120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            wheel.setTimestamp(QDateTime::currentMSecsSinceEpoch());
+            QCoreApplication::sendEvent(window, &wheel);
+            QTRY_VERIFY2_WITH_TIMEOUT(top ? offset() > start : offset() < start,
+                qPrintable(QString("top=%1 edge=%2 offset=%3").arg(top).arg(atEdge).arg(offset())), 800);
+            QTRY_VERIFY(!list->property("moving").toBool());
+            QTest::qWait(100);
+            if (!atEdge) reference = offset();
+            else QVERIFY(qAbs(offset() - reference) <= 1);
+            QCOMPARE(choice->property("highlightedIndex").toInt(), initialIndex);
+            QCOMPARE(choice->property("currentIndex").toInt(), 5);
+        }
+    }
+    const int clicked = int((offset() - list->property("originY").toReal() + 90) / rowHeight);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point(90));
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(choice->property("currentIndex").toInt(), clicked);
+    QCOMPARE(warnings.size(), 0);
+}
+
+void UiWorkflowTests::playbackFlyouts() {
+    QTemporaryDir directory;
+    AppController backend(directory.path(), nullptr, {}, directory.path());
+    auto* settings = qobject_cast<SettingsStore*>(backend.settings());
+    settings->setValue("micaEnabled", false);
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.setInitialProperties({{"backend", QVariant::fromValue(&backend)}, {"selectedPage", 1}});
+    engine.load(QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/Main.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window);
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->resize(qRound(1200 * qMax(1., QGuiApplication::font().pointSizeF() / 9.)), 700);
+    auto* player = window->findChild<QQuickItem*>("nowPlayingPlayer");
+    auto* flyout = window->findChild<QObject*>("nowPlayingPlayerFlyout");
+    auto* action = window->findChild<QQuickItem*>("nowPlayingPlayerSettings");
+    auto* more = window->findChild<QQuickItem*>("nowPlayingMore");
+    auto* menu = window->findChild<QObject*>("nowPlayingMoreMenu");
+    QVERIFY(player && flyout && action && more && menu);
+    QTRY_VERIFY(player->isVisible());
+    const auto click = [window](QQuickItem* item) {
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    };
+    const auto capture = [window](const QString& name) {
+        const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+        if (!output.isEmpty()) {
+            QDir().mkpath(output);
+            QVERIFY(window->grabWindow().save(output + "/" + name + ".png"));
+        }
+    };
+    const auto originalTheme = QGuiApplication::styleHints()->colorScheme();
+    const auto restoreTheme = qScopeGuard([originalTheme] { QGuiApplication::styleHints()->setColorScheme(originalTheme); });
+    for (auto* button : {more, player}) {
+        auto* popup = button == more ? menu : flyout;
+        click(button);
+        QTRY_VERIFY(popup->property("visible").toBool());
+        auto* surface = popup->property("background").value<QQuickItem*>();
+        QVERIFY(surface);
+        for (int ms : {35, 45, 60, 100}) {
+            QTest::qWait(ms);
+            const auto bottom = surface->mapToItem(button, QPointF(0, surface->height())).y();
+            QVERIFY2(qAbs(bottom + 4) <= 1, qPrintable(QString::number(bottom)));
+        }
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QVERIFY2(surface->height() > 60 && surface->opacity() > 0.9 && popup->property("opacity").toReal() > 0.9,
+                 qPrintable(QString("height=%1 opacity=%2 popup=%3 implicitHeight=%4")
+                                .arg(surface->height()).arg(surface->opacity()).arg(popup->property("opacity").toReal())
+                                .arg(popup->property("implicitHeight").toReal())));
+        if (button == more) {
+            QCOMPARE(menu->property("currentIndex").toInt(), -1);
+        } else {
+            QVERIFY(action->isVisible() && action->window() == window);
+            QVERIFY(action->width() > 100);
+        }
+        if (qEnvironmentVariableIsSet("DANMAKU_POPUP_ARTIFACTS")) {
+            for (const auto theme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
+                QGuiApplication::styleHints()->setColorScheme(theme);
+                QTest::qWait(100);
+                capture(QString(button == more ? "more" : "player") + (theme == Qt::ColorScheme::Light ? "-light" : "-dark"));
+            }
+        }
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::qWait(30);
+        if (popup->property("visible").toBool())
+            QVERIFY(qAbs(surface->mapToItem(button, QPointF(0, surface->height())).y() + 4) <= 1);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        if (button == more) {
+            QCOMPARE(menu->property("currentIndex").toInt(), 1);
+            QTest::keyClick(window, Qt::Key_Down);
+            QTRY_COMPARE(menu->property("currentIndex").toInt(), 2);
+            QTest::keyClick(window, Qt::Key_Escape);
+        } else {
+            QTRY_VERIFY(action->hasActiveFocus());
+            click(action);
+            QTRY_COMPARE(window->property("selectedPage").toInt(), 3);
+        }
+        QTRY_VERIFY(!popup->property("visible").toBool());
+    }
+    QCOMPARE(warnings.size(), 0);
+}
 
 void UiWorkflowTests::popupGeometryAndInput() {
         const QString output = QStringLiteral(DANMAKU_SOURCE_DIR "/out/validation/scroll-popup")

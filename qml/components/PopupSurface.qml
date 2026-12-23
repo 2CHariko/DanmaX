@@ -8,7 +8,7 @@ Rectangle {
     objectName: "popupSurface"
     implicitWidth: 200
     implicitHeight: 30
-    radius: 8
+    radius: Ui.overlayRadius
     property bool watchingTheme: false
     color: watchingTheme ? Ui.playbackPopup : Ui.popupSurface
     border.width: Ui.highContrast ? 2 : 1

@@ -28,7 +28,7 @@ Rectangle {
             Layout.preferredHeight: Math.round(160 * Ui.textScale)
             Layout.alignment: Qt.AlignTop
             radius: Ui.cardRadius
-            color: Ui.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+            color: Ui.subtleFill
             border.width: 1
             border.color: Ui.cardBorder
             clip: true
@@ -89,10 +89,10 @@ Rectangle {
                     visible: scoreText.length > 0
                     implicitWidth: scoreInner.implicitWidth + 10
                     implicitHeight: scoreInner.implicitHeight + 4
-                    radius: 4
-                    color: Ui.dark ? Qt.rgba(1, 0.75, 0, 0.16) : Qt.rgba(1, 0.6, 0, 0.12)
+                    radius: Ui.controlRadius
+                    color: Ui.ratingFill
                     border.width: 1
-                    border.color: Ui.dark ? Qt.rgba(1, 0.8, 0, 0.35) : Qt.rgba(0.9, 0.5, 0, 0.3)
+                    border.color: Ui.ratingBorder
 
                     Label {
                         id: scoreInner
@@ -100,7 +100,7 @@ Rectangle {
                         text: I18n.format(I18n.home.heroRatingFormat, parent.scoreText)
                         font.pixelSize: Ui.captionSize
                         font.weight: Font.Bold
-                        color: Ui.dark ? "#FFD043" : "#BC4B09"
+                        color: Ui.ratingText
                     }
                 }
 

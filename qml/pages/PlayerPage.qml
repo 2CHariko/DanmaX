@@ -62,6 +62,8 @@ PageFrame {
     property QtObject backend: page.backend
     readonly property QtObject player: backend.nowPlaying
     title: I18n.player.title
+    readonly property bool idle: !player.video && !player.standalone && !player.openingStandalone
+        && !player.busy && !backend.videoOpen.pending && !backend.videoOpen.needsPlayer && !player.error.length
     description: I18n.player.description
     ColumnLayout {
         Layout.fillWidth: true
@@ -70,8 +72,9 @@ PageFrame {
         spacing: 12
         Item {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 144 * Ui.textScale
-            Layout.preferredHeight: 192 * Ui.textScale
+            visible: !information.idle || !Ui.highContrast
+            Layout.preferredWidth: (information.idle ? 56 : 144) * Ui.textScale
+            Layout.preferredHeight: (information.idle ? 56 : 192) * Ui.textScale
             CachedCoverImage {
                 anchors.fill: parent
                 visible: page.player.coverUrl.length > 0
@@ -81,7 +84,7 @@ PageFrame {
             }
             FluentIcon {
                 anchors.centerIn: parent
-                width: 72; height: 72
+                width: information.idle ? 48 * Ui.textScale : 72; height: width
                 visible: page.player.coverUrl.length === 0 && !Ui.highContrast
                 source: Ui.icon(page.player.video ? "window" : "play")
                 fillMode: Image.PreserveAspectFit
@@ -98,15 +101,16 @@ PageFrame {
             horizontalAlignment: Text.AlignHCenter
             Accessible.role: Accessible.Heading
         }
-        Label { Layout.fillWidth: true; text: page.player.subtitle; textFormat: Text.PlainText; color: Ui.secondaryText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
+        Label { Layout.fillWidth: true; visible: text.length > 0; text: page.player.subtitle; textFormat: Text.PlainText; color: Ui.secondaryText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
         Label { Layout.fillWidth: true; text: page.player.source.length > 0 ? I18n.player.sourcePrefix + page.player.source : ""; visible: text.length > 0; textFormat: Text.PlainText; color: Ui.secondaryText; wrapMode: Text.WrapAnywhere; horizontalAlignment: Text.AlignHCenter }
         Label {
             Layout.fillWidth: true
+            visible: !information.idle
             text: I18n.format(I18n.player.danmakuCountFormat, page.player.count) + (page.player.video ? " · " + page.backend.videoOpen.playerName : "")
             color: Ui.secondaryText
             horizontalAlignment: Text.AlignHCenter
         }
-        Label { Layout.fillWidth: true; text: page.player.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: Ui.secondaryText }
+        Label { Layout.fillWidth: true; visible: !information.idle; text: page.player.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: Ui.secondaryText }
         Label { Layout.fillWidth: true; text: page.player.error; textFormat: Text.PlainText; visible: text.length > 0; color: Ui.cautionText; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; Accessible.role: Accessible.AlertMessage }
         BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: page.player.busy; running: visible }
         RowLayout {

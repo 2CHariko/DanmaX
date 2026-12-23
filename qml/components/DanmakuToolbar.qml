@@ -86,18 +86,20 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(contentLayout.naturalWidth + 20, Math.max(0, root.maximumWidth - 12))
         height: contentLayout.height + 8
-        radius: 8
+        radius: Ui.overlayRadius
         opacity: root.expanded ? 1.0 : 0.0
 
-        color: Ui.dark ? "#202020" : "#F6F6F6"
+        color: Ui.solidSurface
         border.width: 1
         border.color: Ui.cardBorder
 
         Behavior on anchors.topMargin {
-            NumberAnimation { id: slideAnimation; duration: 180; easing.type: Easing.OutCubic }
+            enabled: Ui.motionEnabled
+            NumberAnimation { id: slideAnimation; duration: Ui.toolbarSlideDuration; easing.type: Easing.OutCubic }
         }
         Behavior on opacity {
-            NumberAnimation { id: fadeAnimation; duration: 160 }
+            enabled: Ui.motionEnabled
+            NumberAnimation { id: fadeAnimation; duration: Ui.toolbarFadeDuration }
         }
 
         ToolbarActions {

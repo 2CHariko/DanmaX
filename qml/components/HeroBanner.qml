@@ -15,7 +15,6 @@ Control {
     readonly property string animeCover: anime ? (anime.cover || "") : ""
     readonly property string animeScore: anime ? (anime.score || "") : ""
     readonly property string animeAirDate: anime ? (anime.airDate || "") : ""
-    readonly property color heroSurface: Ui.dark ? "#1F1F1F" : "#F3F3F3"
 
     Layout.fillWidth: true
     Layout.preferredHeight: Math.round(248 * Ui.textScale)
@@ -23,7 +22,7 @@ Control {
 
     background: Rectangle {
         radius: Ui.cardRadius
-        color: heroRoot.heroSurface
+        color: Ui.solidSurface
         border.width: 1
         border.color: Ui.cardBorder
         clip: true
@@ -31,6 +30,8 @@ Control {
         // 右侧半幅大图背景
         CachedCoverImage {
             id: heroImage
+            visible: !Ui.highContrast
+            showPlaceholderLines: false
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -45,12 +46,13 @@ Control {
 
         // 横向线性渐变蒙层：左侧纯色承托文字，右侧向海报透明过渡
         Rectangle {
+            visible: !Ui.highContrast
             anchors.fill: parent
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: heroRoot.heroSurface }
-                GradientStop { position: 0.40; color: heroRoot.heroSurface }
-                GradientStop { position: 0.65; color: Ui.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.85) : Qt.rgba(0.95, 0.95, 0.95, 0.85) }
+                GradientStop { position: 0.0; color: Ui.solidSurface }
+                GradientStop { position: 0.40; color: Ui.solidSurface }
+                GradientStop { position: 0.65; color: Ui.tint(Ui.solidSurface, 0.85) }
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
@@ -74,7 +76,7 @@ Control {
                 Rectangle {
                     height: featuredLabel.implicitHeight + 4
                     width: featuredLabel.implicitWidth + 12
-                    radius: 4
+                    radius: Ui.controlRadius
                     color: Ui.accentColor
 
                     Label {
@@ -91,10 +93,10 @@ Control {
                     visible: heroRoot.animeScore.length > 0
                     height: scoreLabel.implicitHeight + 4
                     width: scoreLabel.implicitWidth + 10
-                    radius: 4
-                    color: Ui.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)
+                    radius: Ui.controlRadius
+                    color: Ui.ratingFill
                     border.width: 1
-                    border.color: Ui.cardBorder
+                    border.color: Ui.ratingBorder
 
                     Label {
                         id: scoreLabel
@@ -102,7 +104,7 @@ Control {
                         text: I18n.format(I18n.home.heroRatingFormat, heroRoot.animeScore)
                         font.pixelSize: Ui.captionSize
                         font.weight: Font.Bold
-                        color: Ui.dark ? "#FFD043" : "#BC4B09"
+                        color: Ui.ratingText
                     }
                 }
 
@@ -156,7 +158,7 @@ Control {
                     enabled: heroRoot.animeTitle.length > 0
                     text: I18n.home.heroWatchNow
                     highlighted: true
-                    icon.source: Ui.icon("play")
+                    icon.source: Ui.icon("search")
                     Accessible.name: I18n.home.heroWatchNow + "：" + heroRoot.animeTitle
                     onClicked: {
                         if (heroRoot.animeTitle.length > 0) {

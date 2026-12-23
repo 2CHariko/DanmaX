@@ -136,7 +136,7 @@ ColumnLayout {
 
                         Label {
                             text: entry.time + " · " + entry.level
-                            color: entry.level === "ERROR" ? "#FF6B6B" : (entry.level === "WARNING" ? "#FFB84D" : Ui.secondaryText)
+                            color: entry.level === "ERROR" ? Ui.errorText : (entry.level === "WARNING" ? Ui.cautionText : Ui.secondaryText)
                             font.weight: entry.level === "ERROR" ? Font.DemiBold : Font.Normal
                             Layout.fillWidth: true
                             wrapMode: Text.WrapAnywhere

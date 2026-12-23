@@ -36,6 +36,12 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `build-qt-static.ps1` | `[-Jobs <1-32>] [-Reconfigure]` | 使用 MSVC `/MT` 编译项目专用静态 Qt SDK |
 | `prepare-libvlc.ps1` | `[-Offline]` | 准备 `toolchain/libvlc.lock.json` 锁定的 libVLC 3.0.23 开发运行库 |
 
+启用应用测试时，CMake 将本机已安装的部分 Windows 界面字体复制到构建目录下的 `test-fonts/`。只有使用 `offscreen` 的 CTest 用例通过 `QT_QPA_FONTDIR` 读取这些副本。字体副本不进入 `bin/` 或发布包。离屏平台的控件配色可能与 Windows 不同，请在 Windows 窗口中验收主题、对比度和焦点。
+
+`application_smoke` 和 `application_image_smoke` 会检查进程退出前的标准错误输出。如果 Qt 报告跨线程启动或停止计时器，即使进程返回 0，CTest 也会判定测试失败。可在构建目录的 `Testing/Temporary/LastTest.log` 中查看原始警告。
+
+使用 `--smoke-test --capture-state font-popup --seconds 30` 可延长字体下拉框的退出测试。默认演示弹幕只在开始时发送一批。图片渲染测试要求至少一次采样记录到图片节点。结束时若仍有活动弹幕，最后一次采样也必须包含图片节点。
+
 ### 1.3 打包、发布与共用库
 
 | 脚本 | 常用参数 | 用途说明 |
@@ -53,6 +59,7 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `validate.ps1` | `[-Benchmark]` | 动态版页面主题烟雾测试与 500/2000 弹幕负载基准采样 |
 | `validate-static.ps1` | `-Executable <path>` | 静态单 EXE 验收：无 DLL 释放审计、冷热启动、中文路径与加载模块检查 |
 | `validate-ui.ps1` | `-Executable <path> [-ScrollPopup] [-SettingsGroups]` | FluentWinUI3 界面回归：滚动条通道、长下拉展开与浅深主题 |
+| `validate-native-input.ps1` | `[-Backend d3d11\|software] [-ForegroundWaitSeconds 0-60]` | 在 Windows 交互桌面验证焦点、鼠标穿透和工具栏操作。默认使用 D3D11，任一用例跳过即判定本轮未通过 |
 | `validate-portable.ps1` | `-Executable <path>` | 旧版 CAB 自解压单 EXE 完整性检查 |
 | `prepare-av-fixtures.ps1` | `[-Cases h264,hevc,vp9,av1,delay] [-ProbeOnly]` | 使用项目内已有的 FFmpeg 生成测试片，使用声明的 MSVC 与 Windows SDK 编译时间标记探针 |
 | `measure-av-markers.ps1` | `-Report <报告目录>` | 重算音画时间差、配对数量及绝对差 P95。正值表示声音较晚 |
@@ -61,6 +68,19 @@ DanmaX 使用 `scripts/` 目录下的自动化 PowerShell 7（`pwsh`）脚本驱
 | `compare-performance.ps1` | `-Current <目录> [-Baseline <目录>]` | 汇总 `compare-renderers.ps1 -Rounds 3` 的同组中位数。传入基线时检查已记录的环境并计算变化百分比 |
 | `compare-renderers.ps1` | `[-Seconds <int>] [-Preset <Preset>] [-Rounds <int>] [-Executable <项目内路径>] [-Backends <路径列表>]` | 默认分别测试 `text` 与 `image`。在 PowerShell 中使用 `./scripts/compare-renderers.ps1 -Backends image,auto -Counts 2000 -Rounds 3` 对比图片与自动路径。可指定同一预设的历史程序，以便在相同机器上复测。 |
 | `compare-texture-budgets.ps1` | `-Xml <path> [-Count <int>] [-Scales <double[]>]` | 对比固定 64 MiB 与自适应 512 MiB 文字纹理预算表现 |
+
+#### 验证原生窗口焦点和鼠标输入
+
+先构建 `windows-release` 的 `ui_workflow_tests`。保存当前工作，确保测试窗口不会被其他窗口遮挡。脚本会移动系统鼠标，并向测试窗口发送点击。验证期间请勿操作鼠标。分别运行以下命令。
+
+```powershell
+./scripts/validate-native-input.ps1 -Backend d3d11
+./scripts/validate-native-input.ps1 -Backend software
+```
+
+若 Windows 暂未授予测试窗口前台，脚本默认在每个主动激活步骤额外等待最多 15 秒。可在等待期间切换到对应测试窗口。指定 `-ForegroundWaitSeconds 0` 可按常规测试时限复测。额外等待不适用于鼠标操作后的焦点断言。若前台窗口、鼠标位置或命中窗口不符合预期，测试会跳过对应点击。详细日志位于 `out/validation/native-input/`。
+
+测试通过 Win32 检查前台窗口、键盘焦点、鼠标捕获与窗口层级。输入目标为 Qt 测试窗口，对话框使用 Win32 所属窗口测试探针。真实播放器、系统文件对话框和多屏混合 DPI 需要单独验收。
 
 #### 复现加载与渲染对照
 

@@ -5,23 +5,78 @@ import "../theme"
 Menu {
     id: menu
     property bool watchingTheme: false
+    property Item anchorItem: null
+    property string headerText: ""
+    property bool keyboardOpen: false
+    readonly property real revealProgress: motion.progress
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
-    property real revealProgress: 1
-    height: implicitHeight * revealProgress
+    x: motion.offsetX
+    y: motion.offsetY
+    height: motion.extent
+    opacity: Math.min(1, motion.progress * 3)
+    topPadding: 2
+    bottomPadding: 2
+    leftPadding: 4
+    rightPadding: 4
     leftInset: 0
     rightInset: 0
     topInset: 0
     bottomInset: 0
-    margins: Ui.popupEdgeMargin
+    margins: Ui.flyoutEdgeMargin
     background: PopupSurface { watchingTheme: menu.watchingTheme }
-    enter: Transition {
-        NumberAnimation {
-            target: menu
-            property: "revealProgress"
-            from: Ui.motionEnabled ? 0.33 : 1
-            to: 1
-            duration: Ui.popupOpenDuration
-            easing.type: Easing.OutCubic
+    enter: motion.opening
+    exit: motion.closing
+    contentItem: PopupMotion {
+        id: motion
+        popup: menu
+        anchorItem: menu.anchorItem
+        implicitWidth: Math.ceil(200 * Ui.textScale)
+        implicitHeight: list.contentHeight
+        ListView {
+            id: list
+            width: motion.width
+            height: motion.bodyHeight
+            y: motion.bodyY
+            model: menu.contentModel
+            currentIndex: menu.currentIndex
+            interactive: contentHeight > height
+            keyNavigationEnabled: false
+            ScrollIndicator.vertical: ScrollIndicator {}
+            header: Label {
+                width: list.width
+                height: menu.headerText.length ? implicitHeight : 0
+                visible: height > 0
+                text: menu.headerText
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                leftPadding: Ui.menuItemInset; rightPadding: Ui.menuItemInset
+                topPadding: 6; bottomPadding: 8
+                font.pixelSize: Ui.captionSize
+                color: menu.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText
+                background: Item {
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width; height: 1
+                        color: menu.watchingTheme ? Ui.playbackBorder : Ui.popupBorder
+                    }
+                }
+            }
+        }
+    }
+    onAboutToShow: {
+        currentIndex = -1
+        list.forceLayout()
+        list.positionViewAtBeginning()
+    }
+    onOpened: {
+        if (!keyboardOpen || currentIndex >= 0) return
+        for (let i = 0; i < count; ++i) {
+            const item = itemAt(i)
+            if (item && item.visible && item.enabled && item instanceof MenuItem) {
+                currentIndex = i
+                item.forceActiveFocus(Qt.TabFocusReason)
+                break
+            }
         }
     }
 }

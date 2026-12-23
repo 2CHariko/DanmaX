@@ -8,9 +8,14 @@ QtObject {
     property SequentialAnimation coverAnimation: SequentialAnimation {
         running: ui.activeCoverPlaceholders > 0 && ui.motionEnabled
         loops: Animation.Infinite
-        NumberAnimation { target: ui; property: "coverPulse"; from: 1; to: 0.55; duration: 800; easing.type: Easing.InOutSine }
-        NumberAnimation { target: ui; property: "coverPulse"; from: 0.55; to: 1; duration: 800; easing.type: Easing.InOutSine }
+        NumberAnimation { target: ui; property: "coverPulse"; from: 1; to: ui.skeletonPulseMin; duration: ui.skeletonPulseDuration; easing.type: Easing.InOutSine }
+        NumberAnimation { target: ui; property: "coverPulse"; from: ui.skeletonPulseMin; to: 1; duration: ui.skeletonPulseDuration; easing.type: Easing.InOutSine }
     }
+    readonly property int skeletonPulseDuration: 800
+    readonly property real skeletonPulseMin: 0.55
+    readonly property int hoverColorDuration: 100
+    readonly property int toolbarSlideDuration: 180
+    readonly property int toolbarFadeDuration: 160
     readonly property SystemPalette colors: SystemPalette { colorGroup: SystemPalette.Active }
     property bool embeddedVideoActive: false
     property bool micaActive: false
@@ -46,7 +51,8 @@ QtObject {
     readonly property color contentAreaSurface: highContrast ? "transparent"
         : (micaActive ? (dark ? Qt.rgba(1, 1, 1, 0.035) : Qt.rgba(1, 1, 1, 0.75))
                       : (dark ? Qt.rgba(1, 1, 1, 0.04) : "#F3F3F3"))
-    readonly property color contentSurface: contentAreaSurface
+    // Opaque surface for hosts without Mica, such as the hero banner and the overlay toolbar.
+    readonly property color solidSurface: highContrast ? colors.window : (dark ? "#202020" : "#F3F3F3")
     readonly property bool dark: Application.styleHints.colorScheme === Qt.Dark
     readonly property int sectionGap: 24
     function icon(name, darkOverride) { return "qrc:/fluent/" + name + ((darkOverride === undefined ? dark : darkOverride) ? "-dark" : "") + ".svg" }
@@ -69,7 +75,7 @@ QtObject {
     readonly property color captionCloseText: highContrast ? colors.highlightedText : "#FFFFFF"
     readonly property color textColor: highContrast ? colors.windowText : (dark ? "#FFFFFF" : "#1A1A1A")
     readonly property bool highContrast: Application.styleHints.accessibility.contrastPreference === Qt.HighContrast
-    readonly property color secondaryText: highContrast ? colors.text : (dark ? "#9D9D9D" : "#5D5D5D")
+    readonly property color secondaryText: highContrast ? colors.windowText : (dark ? "#9D9D9D" : "#5D5D5D")
     readonly property int pagePadding: 32
     readonly property int titleBarVerticalPadding: 8
     readonly property int pageHeaderGap: 8
@@ -79,8 +85,21 @@ QtObject {
     readonly property int subtitleSize: Math.round(20 * textScale)
     readonly property int comboPopupHeight: Math.round(360 * textScale)
     readonly property int popupOpenDuration: motionEnabled ? 250 : 0
+    readonly property int flyoutOpenDuration: motionEnabled ? 200 : 0
+    readonly property int flyoutCloseDuration: motionEnabled ? 120 : 0
+    readonly property int flyoutGap: 4
+    readonly property int flyoutPadding: 16
+    readonly property int flyoutEdgeMargin: 12
+    readonly property int menuItemInset: 11
+    readonly property int comboCloseDuration: motionEnabled ? 167 : 0
+    readonly property int comboIndicatorDuration: 167
+    // Both phases follow the same duration so toggling motion never yields a negative delay.
+    readonly property int comboFadeDelay: Math.ceil(comboCloseDuration / 2)
+    readonly property int comboFadeDuration: Math.floor(comboCloseDuration / 2)
+    readonly property var comboCurve: [0, 0, 0, 1, 1, 1]
     readonly property color popupSurface: highContrast ? colors.window : (dark ? "#292C34" : "#F9FAFC")
-    readonly property color popupBorder: highContrast ? colors.windowText : Qt.rgba(0, 0, 0, dark ? 0.16 : 0.08)
+    readonly property color popupBorder: highContrast ? colors.windowText
+        : dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
     readonly property color popupItemHover: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.035))
     readonly property color popupItemPressed: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.055))
     readonly property color popupShadowColor: Qt.rgba(0, 0, 0, dark ? 0.32 : 0.16)
@@ -99,21 +118,52 @@ QtObject {
         return windowWidth < expandedNavigationWidth ? pageMarginNarrow : pageMarginWide
     }
     readonly property int expandedNavigationWidth: 1008
-    readonly property int minimalNavigationWidth: 640
+    // The playback bar measures its own width, and its buttons grow with the text scale.
+    readonly property real playbackBarCompactWidth: 1008 * textScale
     readonly property int settingsWidth: 1040
-    readonly property int contentMaxWidth: 920
     readonly property color cardBackground: highContrast ? colors.window
         : (dark ? Qt.rgba(1, 1, 1, 0.05) : (micaActive ? Qt.rgba(1, 1, 1, 0.70) : "#FFFFFF"))
     readonly property color cardBackgroundHover: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0.95, 0.95, 0.95, 0.90))
+    readonly property color cardBackgroundPressed: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0.90, 0.90, 0.90, 0.95))
     readonly property color cardBorder: highContrast ? colors.windowText : (dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08))
+    readonly property color cardBorderHover: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22))
+    // Inset panels inside cards and dialogs, and small chips such as counters.
+    readonly property color subtleFill: highContrast ? colors.window : (dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03))
+    readonly property color badgeFill: highContrast ? colors.window : (dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05))
+    function tint(base, alpha) { return Qt.rgba(base.r, base.g, base.b, alpha) }
     readonly property color accentColor: highContrast ? colors.highlight : (dark ? "#60CDFF" : "#005FB8")
+    readonly property color linkHoverText: dark ? Qt.lighter(accentColor, 1.2) : Qt.darker(accentColor, 1.2)
     readonly property color accentBadgeText: highContrast ? colors.highlightedText : (dark ? "#000000" : "#FFFFFF")
     readonly property color successText: highContrast ? colors.windowText : (dark ? "#6CCB5F" : "#107C10")
     readonly property color cautionText: highContrast ? colors.windowText : (dark ? "#EAA300" : "#BC4B09")
+    readonly property color cautionFill: highContrast ? colors.window : tint(cautionText, dark ? 0.10 : 0.06)
+    readonly property color cautionBorder: highContrast ? colors.windowText : tint(cautionText, dark ? 0.45 : 0.35)
+    // WinUI SystemFillColorCritical.
+    readonly property color errorText: highContrast ? colors.windowText : (dark ? "#FF99A4" : "#C42B1C")
+    readonly property color errorFill: highContrast ? colors.window : tint(errorText, dark ? 0.12 : 0.08)
+    readonly property color errorBorder: highContrast ? colors.windowText : tint(errorText, dark ? 0.35 : 0.25)
+    readonly property color ratingText: highContrast ? colors.windowText : (dark ? "#FFD043" : "#BC4B09")
+    readonly property color ratingFill: highContrast ? colors.window : tint(ratingText, dark ? 0.16 : 0.12)
+    readonly property color ratingBorder: highContrast ? colors.windowText : tint(ratingText, dark ? 0.35 : 0.30)
+    // Text and chips drawn over cover art always sit on a dark scrim, in either theme.
+    readonly property color mediaText: highContrast ? colors.windowText : "#FFFFFF"
+    readonly property color mediaSecondaryText: highContrast ? colors.windowText : Qt.rgba(1, 1, 1, 0.75)
+    readonly property color mediaRatingText: highContrast ? colors.windowText : "#FFD043"
+    readonly property color mediaBadgeSurface: highContrast ? colors.window : Qt.rgba(0, 0, 0, 0.65)
+    readonly property color mediaBadgeBorder: highContrast ? colors.windowText : Qt.rgba(1, 1, 1, 0.15)
+    readonly property color mediaScrimMid: Qt.rgba(0, 0, 0, 0.45)
+    readonly property color mediaScrimEnd: Qt.rgba(0, 0, 0, 0.88)
+    readonly property color disabledText: highContrast ? colors.mid : (dark ? "#929292" : "#898989")
+    function commandColor(enabled, watching) {
+        if (watching) return enabled ? playbackText : playbackDisabled
+        return enabled ? colors.buttonText : disabledText
+    }
     readonly property int sectionHeaderSize: Math.round(15 * textScale)
     readonly property int captionSize: Math.round(12 * textScale)
     readonly property int cardGap: 4
     readonly property int cardRadius: 6
+    readonly property int controlRadius: 4
+    readonly property int overlayRadius: 8
     readonly property int cardMinHeight: Math.round(70 * textScale)
     readonly property int cardPaddingX: 16
     readonly property int cardPaddingY: 16

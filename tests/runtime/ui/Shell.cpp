@@ -50,9 +50,20 @@ void UiWorkflowTests::mainShellLayoutAndVectorIcons() {
                     QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, invalid)));
                     QCOMPARE(window->property("selectedPage").toInt(), 3);
                 }
-                logs->forceActiveFocus(Qt::TabFocusReason); QTest::keyClick(window, Qt::Key_Tab);
+                logs->forceActiveFocus(Qt::TabFocusReason); QTest::keyClick(window, Qt::Key_Down);
                 QTRY_VERIFY(about->hasActiveFocus());
-                QTest::keyClick(window, Qt::Key_Tab); QTRY_VERIFY(settingsItem->hasActiveFocus());
+                QCOMPARE(window->property("selectedPage").toInt(), 3);
+                QTest::keyClick(window, Qt::Key_Down); QTRY_VERIFY(settingsItem->hasActiveFocus());
+                QTest::keyClick(window, Qt::Key_Up); QTRY_VERIFY(about->hasActiveFocus());
+                QTest::keyClick(window, Qt::Key_Return); QTRY_COMPARE(window->property("selectedPage").toInt(), 4);
+                QTRY_VERIFY(!window->property("navigationRunning").toBool());
+                // Confirming a destination transfers focus to the page heading.
+                about->forceActiveFocus(Qt::TabFocusReason);
+                QVERIFY(about->activeFocusOnTab());
+                QVERIFY(!settingsItem->activeFocusOnTab());
+                QTest::keyClick(window, Qt::Key_Tab);
+                QVERIFY2(!settingsItem->hasActiveFocus() && !about->hasActiveFocus(),
+                         qPrintable(window->activeFocusItem()->objectName()));
                 QVERIFY(QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, 0)));
                 if (!output.isEmpty()) {
                     QVERIFY(QDir().mkpath(output)); QTRY_VERIFY(!window->property("navigationRunning").toBool());
@@ -60,6 +71,19 @@ void UiWorkflowTests::mainShellLayoutAndVectorIcons() {
                 }
             }
         }
+        // A general error must never dispatch the settings action underneath it.
+        QVERIFY(!settings->setValue("speed", 0));
+        const QString validationError = settings->error();
+        const QString logError = QStringLiteral("测试日志写入失败");
+        QVERIFY(QMetaObject::invokeMethod(backend.logs(), "writeFailed", Q_ARG(QString, logError)));
+        auto* banner = item("errorBanner");
+        auto* action = item("errorBannerAction");
+        QVERIFY(banner && action && banner->isVisible());
+        QCOMPARE(banner->property("message").toString(), logError);
+        QVERIFY(QMetaObject::invokeMethod(action, "click"));
+        QCOMPARE(banner->property("message").toString(), validationError);
+        QVERIFY(QMetaObject::invokeMethod(action, "click"));
+        QVERIFY(!banner->isVisible());
         // Decode the embedded SVGs at several physical sizes; missing deployment
         // plugins or stale resource globs must fail instead of silently losing icons.
         const QDir icons(":/fluent"); const auto files = icons.entryList({"*.svg"}, QDir::Files);

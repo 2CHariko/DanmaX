@@ -35,10 +35,6 @@ Item {
         color: Ui.cardBackground
         clip: true
 
-        border.width: cardRoot.activeFocus ? 2 : 1
-        border.color: cardRoot.activeFocus ? Ui.accentColor :
-                      (hoverArea.containsMouse ? (Ui.dark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22)) : Ui.cardBorder)
-
         // 海报大图（异步加载，限制解码宽度以节约纹理显存）
         CachedCoverImage {
             id: posterImg
@@ -56,16 +52,20 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: Math.round(72 * Ui.textScale)
-            gradient: Gradient {
+            height: Math.max(Math.round(72 * Ui.textScale), caption.implicitHeight + 16)
+            color: Ui.colors.window
+            gradient: Ui.highContrast ? null : scrim
+            Gradient {
+                id: scrim
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.35; color: Qt.rgba(0, 0, 0, 0.45) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.88) }
+                GradientStop { position: 0.35; color: Ui.mediaScrimMid }
+                GradientStop { position: 1.0; color: Ui.mediaScrimEnd }
             }
         }
 
         // 底部标题与播出信息
         ColumnLayout {
+            id: caption
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -77,7 +77,7 @@ Item {
                 text: cardTitle
                 font.pixelSize: Ui.captionSize
                 font.weight: Font.DemiBold
-                color: "#FFFFFF"
+                color: Ui.mediaText
                 maximumLineCount: 2
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
@@ -87,7 +87,7 @@ Item {
                 Layout.fillWidth: true
                 text: cardAirDate
                 font.pixelSize: Math.max(9, Math.round(10 * Ui.textScale))
-                color: Qt.rgba(1, 1, 1, 0.75)
+                color: Ui.mediaSecondaryText
                 elide: Text.ElideRight
                 visible: text.length > 0
             }
@@ -100,10 +100,10 @@ Item {
             anchors.margins: 6
             width: ratingLabel.implicitWidth + 8
             height: ratingLabel.implicitHeight + 4
-            radius: 4
-            color: Qt.rgba(0, 0, 0, 0.65)
+            radius: Ui.controlRadius
+            color: Ui.mediaBadgeSurface
             border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.15)
+            border.color: Ui.mediaBadgeBorder
             visible: cardScore.length > 0
 
             Label {
@@ -112,7 +112,7 @@ Item {
                 text: I18n.format(I18n.home.heroRatingFormat, cardScore)
                 font.pixelSize: Math.max(9, Math.round(10 * Ui.textScale))
                 font.weight: Font.Bold
-                color: "#FFD043"
+                color: Ui.mediaRatingText
             }
         }
 
@@ -123,7 +123,7 @@ Item {
             anchors.margins: 6
             width: badgeLabel.implicitWidth + 8
             height: badgeLabel.implicitHeight + 4
-            radius: 4
+            radius: Ui.controlRadius
             color: Ui.accentColor
             visible: cardBadge.length > 0
 
@@ -136,6 +136,16 @@ Item {
                 color: Ui.accentBadgeText
             }
         }
+    }
+
+    // 海报和渐变层铺满卡片，边框须在两者之上绘制。
+    Rectangle {
+        anchors.fill: cardBg
+        radius: cardBg.radius
+        color: "transparent"
+        border.width: cardRoot.activeFocus ? 2 : 1
+        border.color: cardRoot.activeFocus ? Ui.accentColor
+                    : hoverArea.containsMouse ? Ui.cardBorderHover : Ui.cardBorder
     }
 
     MouseArea {

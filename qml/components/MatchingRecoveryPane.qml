@@ -82,11 +82,9 @@ Item {
 
                 background: Rectangle {
                     radius: Ui.cardRadius
-                    color: Ui.highContrast ? Ui.colors.window
-                         : (Ui.dark ? Qt.rgba(234 / 255, 163 / 255, 0, 0.10) : Qt.rgba(188 / 255, 75 / 255, 9 / 255, 0.06))
+                    color: Ui.cautionFill
                     border.width: 1
-                    border.color: Ui.highContrast ? Ui.colors.windowText
-                                : Qt.rgba(Ui.cautionText.r, Ui.cautionText.g, Ui.cautionText.b, Ui.dark ? 0.45 : 0.35)
+                    border.color: Ui.cautionBorder
                 }
 
                 contentItem: GridLayout {
@@ -126,8 +124,7 @@ Item {
                         radius: 12
                         implicitHeight: Math.round(24 * Ui.textScale)
                         implicitWidth: Math.min(Layout.maximumWidth, pauseLabel.implicitWidth + 16)
-                        color: Ui.highContrast ? Ui.colors.window
-                             : (Ui.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05))
+                        color: Ui.badgeFill
                         border.width: 1
                         border.color: Ui.cardBorder
 

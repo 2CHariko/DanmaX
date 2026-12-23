@@ -13,8 +13,10 @@ ComboBox {
     readonly property bool faceplateHidden: popupCoversControl && popup.visible
     readonly property real popupRowHeight: Math.max(36, Math.ceil(rowMetrics.height) + 2 * Ui.popupItemPadding)
     readonly property real desiredPopupWidth: Math.max(control.width + (popupCoversControl ? 8 : 0), renderFontFamily ? 280 : 160)
-    readonly property var popupList: popup.contentItem
-    property var listScrollBar: null
+    readonly property ListView popupList: list
+    property Item hoveredRow: null
+    property bool keyboardNavigation: false
+    readonly property AppScrollBar listScrollBar: bar
     property real popupRoom: 0
     property real popupOffsetX: 0
     property real popupOffsetY: height
@@ -22,6 +24,19 @@ ComboBox {
     property real popupInitialContentY: 0
     property real popupAnchorRatio: 0
     property real popupRevealProgress: 1
+    property real closeProgress: 0
+    property real surfaceOpacity: 1
+    property real presenterOpacity: 0
+    property bool closing: false
+    // WinUI SplitOpen/CloseThemeAnimation uses a translated, symmetric clip.
+    // Compensate at either edge so even the first/last row starts fully visible.
+    readonly property real nearEdge: Math.min(popupAnchorRatio, 1 - popupAnchorRatio)
+    readonly property real openRadius: Math.max(0.25, 0.5 - nearEdge)
+    readonly property real closeRadius: Math.max(0.075, 0.15 - nearEdge)
+    readonly property real revealRadius: openRadius + (1 - nearEdge - openRadius) * popupRevealProgress
+    readonly property real clipRadius: revealRadius + (closeRadius - revealRadius) * closeProgress
+    readonly property real clipTop: popupTargetHeight * Math.max(0, popupAnchorRatio - clipRadius)
+    readonly property real clipBottom: popupTargetHeight * Math.min(1, popupAnchorRatio + clipRadius)
     readonly property real popupTargetHeight: Math.min(desiredPopupHeight, popupRoom)
     readonly property real desiredPopupHeight: Math.min(popupLimit,
         count * popupRowHeight + popup.topPadding + popup.bottomPadding)
@@ -65,14 +80,20 @@ ComboBox {
         popupOffsetX = Math.max(margin, Math.min(targetX, window.width - margin - actualWidth)) - origin.x
     }
     function alignSelectedRow() {
-        if (!popup.visible || !popupCoversControl) return
+        if (!popup.visible || closing || currentIndex < 0 || currentIndex >= count) return
+        if (highlightedIndex >= 0 && highlightedIndex !== currentIndex) {
+            keepCurrentVisible()
+            return
+        }
         popupList.forceLayout()
-        const revealOffset = (popupTargetHeight - popup.height) * popupAnchorRatio
-        popupList.contentY = popupList.originY + popupInitialContentY + revealOffset
+        if (popupCoversControl)
+            popupList.contentY = popupList.originY + popupInitialContentY
+        else
+            popupList.positionViewAtIndex(currentIndex, popupDownward ? ListView.Beginning : ListView.End)
     }
     function keepCurrentVisible() {
         const index = highlightedIndex >= 0 ? highlightedIndex : currentIndex
-        if (popup.visible && index >= 0)
+        if (popup.visible && !closing && index >= 0 && index < count)
             popupList.positionViewAtIndex(index, ListView.Contain)
     }
     function refreshPopup() {
@@ -88,38 +109,73 @@ ComboBox {
     onDesiredPopupHeightChanged: refreshPopup()
     onDesiredPopupWidthChanged: refreshPopup()
     onEditableChanged: refreshPopup()
-    onPopupRevealProgressChanged: if (popup.visible && !popup.opened) alignSelectedRow()
-    onHighlightedIndexChanged: Qt.callLater(keepCurrentVisible)
+    onHighlightedIndexChanged: {
+        if (popup.visible && !closing && highlightedIndex >= 0) {
+            keyboardNavigation = true
+            Qt.callLater(keepCurrentVisible)
+        }
+    }
     onCurrentIndexChanged: Qt.callLater(keepCurrentVisible)
     Keys.onPressed: event => {
         if (event.key === Qt.Key_F4 || (event.key === Qt.Key_Down && (event.modifiers & Qt.AltModifier))) {
-            if (popup.visible) popup.close()
+            if (popup.visible && !closing) popup.close()
             else popup.open()
             event.accepted = true
         }
     }
 
     // Only the visuals are hidden: keep the original control, focus and editor alive.
-    contentItem.opacity: faceplateHidden ? 0 : 1
-    indicator.opacity: faceplateHidden ? 0 : 1
-    background.opacity: faceplateHidden ? 0 : 1
+    contentItem.opacity: faceplateHidden ? presenterOpacity : 1
+    indicator.opacity: faceplateHidden ? 1 - surfaceOpacity : 1
+    background.opacity: faceplateHidden ? 1 - surfaceOpacity : 1
     popup.parent: control
-    popup.height: popupTargetHeight * popupRevealProgress
+    popup.height: clipBottom - clipTop
     popup.width: Math.max(0, Math.min(desiredPopupWidth,
         control.Window.window ? control.Window.window.width - 2 * Ui.popupEdgeMargin : desiredPopupWidth))
     popup.x: popupOffsetX
     // Reveal around the selected row; editable/empty fields retain edge anchoring.
-    popup.y: popupOffsetY + (popupTargetHeight - popup.height) * popupAnchorRatio
+    popup.y: popupOffsetY + clipTop
     popup.topMargin: Ui.popupEdgeMargin
     popup.bottomMargin: Ui.popupEdgeMargin
     popup.leftMargin: Ui.popupEdgeMargin
     popup.rightMargin: Ui.popupEdgeMargin
     popup.topPadding: 4
     popup.bottomPadding: 4
-    popup.leftPadding: 4
-    popup.rightPadding: Ui.scrollInset(listScrollBar ? listScrollBar.implicitWidth : 0)
+    popup.leftPadding: 0
+    popup.rightPadding: 0
+
+    // Only the outer window changes size. The list, delegates and scrollbar
+    // keep their final geometry; input can scroll them throughout the reveal.
+    popup.contentItem: Item {
+        clip: true
+        opacity: control.surfaceOpacity
+        enabled: !control.closing
+        Item {
+            y: -control.clipTop - control.popup.topPadding
+            width: parent.width
+            height: control.popupTargetHeight
+            ListView {
+                id: list
+                x: 4
+                y: control.popup.topPadding
+                width: Math.max(0, parent.width - x - Ui.scrollInset(bar.implicitWidth))
+                height: Math.max(0, parent.height - y - control.popup.bottomPadding)
+                clip: true
+                highlightMoveDuration: 0
+                model: control.delegateModel
+                currentIndex: control.highlightedIndex
+                ScrollBar.vertical: AppScrollBar {
+                    id: bar
+                    objectName: "comboPopupScrollBar"
+                    viewport: list
+                    Accessible.name: I18n.common.optionsScrollBarAccessible
+                }
+            }
+        }
+    }
 
     popup.background: PopupSurface {
+        opacity: control.surfaceOpacity
         // The backplate spans the gutter; the text viewport and scrollbar remain separate.
         Item {
             x: 4; y: 4
@@ -127,12 +183,12 @@ ComboBox {
             clip: true
             Rectangle {
                 objectName: "comboPopupHighlight"
-                readonly property Item row: control.popupList ? control.popupList.currentItem : null
-                visible: row !== null && row.enabled && (row.highlighted || row.hovered || row.down)
-                y: row ? row.y - control.popupList.contentY : 0
+                readonly property Item row: control.keyboardNavigation ? list.currentItem : control.hoveredRow
+                visible: row !== null && row.enabled
+                y: row ? row.y - control.popupList.contentY - control.clipTop : 0
                 width: parent.width
                 height: row ? row.height : 0
-                radius: 4
+                radius: Ui.controlRadius
                 color: row && row.down ? Ui.popupItemPressed : Ui.popupItemHover
             }
         }
@@ -145,10 +201,32 @@ ComboBox {
         NumberAnimation {
             target: control
             property: "popupRevealProgress"
-            from: Ui.motionEnabled ? 0.33 : 1
+            from: Ui.motionEnabled ? 0 : 1
             to: 1
             duration: Ui.popupOpenDuration
-            easing.type: Easing.OutCubic
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Ui.comboCurve
+        }
+        SequentialAnimation {
+            NumberAnimation { target: control; property: "presenterOpacity"; from: 1; to: 0.5; duration: Ui.comboFadeDuration }
+            PropertyAction { target: control; property: "presenterOpacity"; value: 0 }
+        }
+    }
+    popup.exit: Transition {
+        NumberAnimation {
+            target: control
+            property: "closeProgress"
+            from: 0; to: 1
+            duration: Ui.comboCloseDuration
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Ui.comboCurve
+        }
+        SequentialAnimation {
+            PauseAnimation { duration: Ui.comboFadeDelay }
+            ParallelAnimation {
+                NumberAnimation { target: control; property: "surfaceOpacity"; to: 0; duration: Ui.comboFadeDuration }
+                NumberAnimation { target: control; property: "presenterOpacity"; to: 1; duration: Ui.comboFadeDuration }
+            }
         }
     }
 
@@ -168,8 +246,21 @@ ComboBox {
         leftPadding: Ui.popupTextInset
         rightPadding: Ui.popupItemPadding
         implicitHeight: control.popupRowHeight
-        highlighted: control.highlightedIndex === index
-        hoverEnabled: control.hoverEnabled
+        highlighted: control.keyboardNavigation ? control.highlightedIndex === index : control.hoveredRow === itemDelegate
+        // QQuickComboBox::itemHovered scrolls partially visible delegates into view.
+        // Keep pointer feedback separate from the index used for keyboard navigation.
+        hoverEnabled: false
+        HoverHandler {
+            enabled: control.hoverEnabled && itemDelegate.enabled && !control.closing
+            onHoveredChanged: {
+                if (hovered) {
+                    control.hoveredRow = itemDelegate
+                    control.keyboardNavigation = false
+                } else if (control.hoveredRow === itemDelegate) {
+                    control.hoveredRow = null
+                }
+            }
+        }
 
         background: Item {}
         Rectangle {
@@ -178,12 +269,20 @@ ComboBox {
             x: 2; anchors.verticalCenter: parent.verticalCenter
             width: 3; height: 16; radius: 1.5
             color: Ui.accentColor
+            transform: Scale {
+                origin.y: 8
+                yScale: itemDelegate.down ? 0.625 : 1
+                Behavior on yScale {
+                    enabled: Ui.motionEnabled
+                    NumberAnimation { duration: Ui.comboIndicatorDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.comboCurve }
+                }
+            }
         }
         contentItem: Label {
             id: itemLabel
             text: control.textAt(itemDelegate.index) || (itemDelegate.model && control.textRole ? itemDelegate.model[control.textRole] : (typeof itemDelegate.modelData === "string" ? itemDelegate.modelData : ""))
             color: !itemDelegate.enabled ? Ui.secondaryText
-                : Ui.highContrast && (itemDelegate.highlighted || itemDelegate.hovered) ? Ui.colors.highlightedText : Ui.textColor
+                : Ui.highContrast && itemDelegate.highlighted ? Ui.colors.highlightedText : Ui.textColor
             // An empty family is an explicit override, not font inheritance.
             font.family: control.renderFontFamily ? itemLabel.text : itemDelegate.font.family
             elide: Text.ElideRight
@@ -191,34 +290,33 @@ ComboBox {
         }
     }
 
-    Component {
-        id: scrollComponent
-        AppScrollBar {
-            objectName: "comboPopupScrollBar"
-            viewport: control.popupList
-            Accessible.name: I18n.common.optionsScrollBarAccessible
-        }
-    }
     Component.onCompleted: {
         if (contentItem) {
             contentItem.Keys.onPressed.connect(function(event) {
                 if (event.key === Qt.Key_F4 || (event.key === Qt.Key_Down && (event.modifiers & Qt.AltModifier))) {
-                    if (popup.visible) popup.close()
+                    if (popup.visible && !closing) popup.close()
                     else popup.open()
                     event.accepted = true
                 }
             })
         }
-        listScrollBar = scrollComponent.createObject(popupList)
-        popupList.ScrollBar.vertical = listScrollBar
     }
     Connections {
         target: control.popup
-        function onAboutToShow() { control.placePopup() }
-        function onOpened() {
-            if (control.popupCoversControl) control.alignSelectedRow()
-            else control.keepCurrentVisible()
+        function onAboutToShow() {
+            control.hoveredRow = null
+            control.keyboardNavigation = false
+            control.closing = false
+            control.closeProgress = 0
+            control.surfaceOpacity = 1
+            control.placePopup()
         }
+        function onVisibleChanged() {
+            if (control.popup.visible)
+                Qt.callLater(control.alignSelectedRow)
+        }
+        function onAboutToHide() { control.closing = true }
+        function onClosed() { control.closing = false; control.hoveredRow = null }
     }
     Connections {
         target: control.Window.window

@@ -17,7 +17,8 @@ Control {
     signal showPlaying()
     readonly property QtObject presentation: backend.presentation
     property bool watchingTheme: presentation.watching
-    readonly property bool compactActions: width < 1008 * Ui.textScale
+    readonly property bool compactActions: width < Ui.playbackBarCompactWidth
+    readonly property bool hasError: player.error.length > 0
     readonly property bool interacting: seekRow.pressed || actions.menuVisible || keyboardFocus
     property bool keyboardFocus: false
     function focusTransport() { keyboardFocus = true; center.focusTransport() }
@@ -58,6 +59,19 @@ Control {
             watchingTheme: bar.watchingTheme
             formatTime: bar.time
         }
+        Label {
+            visible: bar.hasError && !textInfo.visible
+            Layout.fillWidth: true
+            text: bar.player.error
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: bar.watchingTheme ? Ui.playbackCaution : Ui.errorText
+            Accessible.role: Accessible.AlertMessage
+            activeFocusOnTab: visible
+            ToolTip.visible: activeFocus || errorHover.hovered
+            ToolTip.text: text
+            HoverHandler { id: errorHover }
+        }
         Item {
             id: transport
             Layout.fillWidth: true
@@ -81,15 +95,22 @@ Control {
                     display: AbstractButton.TextOnly
                     Accessible.role: Accessible.Button
                     Accessible.name: I18n.format(I18n.nowPlaying.titleAccessibleFormat, text)
+                    Accessible.description: bar.player.error
                     onClicked: bar.showPlaying()
-                    ToolTip.visible: hovered
-                    ToolTip.text: bar.player.title
+                    ToolTip.visible: hovered || (visualFocus && bar.hasError)
+                    ToolTip.text: bar.hasError ? bar.player.error : bar.player.title
                 }
                 Label {
-                    width: parent.width; visible: !bar.compactActions
+                    objectName: "nowPlayingStatus"
+                    width: parent.width; visible: bar.hasError || !bar.compactActions
                     text: bar.player.error.length ? bar.player.error : bar.player.status
                     textFormat: Text.PlainText; elide: Text.ElideRight; maximumLineCount: 1
-                    color: bar.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText
+                    color: bar.hasError ? (bar.watchingTheme ? Ui.playbackCaution : Ui.errorText)
+                        : (bar.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText)
+                    Accessible.role: bar.hasError ? Accessible.AlertMessage : Accessible.StaticText
+                    ToolTip.visible: bar.hasError && statusHover.hovered
+                    ToolTip.text: text
+                    HoverHandler { id: statusHover }
                     font.pixelSize: Ui.captionSize
                 }
             }

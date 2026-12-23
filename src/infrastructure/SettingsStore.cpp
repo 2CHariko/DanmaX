@@ -324,18 +324,24 @@ bool SettingsStore::save() {
     emit errorChanged();
     return true;
 }
+void SettingsStore::dismissInputError() {
+    if (!inputRejected()) return;
+    inputError_.clear();
+    emit errorChanged();
+}
 bool SettingsStore::setValue(const QString& key, const QVariant& value) {
     if (!values_.contains(key)) {
-        error_ = QStringLiteral("未知设置项：") + key;
+        inputError_ = QStringLiteral("未知设置项：") + key;
         emit errorChanged();
         return false;
     }
     const auto v = checked(key, value, defaults()[key]);
     if (!v.isValid()) {
-        error_ = QStringLiteral("设置值无效：") + key;
+        inputError_ = QStringLiteral("设置值无效：") + key;
         emit errorChanged();
         return false;
     }
+    dismissInputError();
     if (values_[key] == v)
         return error_.isEmpty() ? true : save();
     const bool debounce = error_.isEmpty() && (key == "chineseConversion" || defaults()[key].metaType().id() == QMetaType::Int ||
@@ -350,11 +356,13 @@ bool SettingsStore::setValue(const QString& key, const QVariant& value) {
     return save();
 }
 bool SettingsStore::reset() {
+    dismissInputError();
     values_ = defaults();
     applyTheme();
     emit changed();
     return save();
 }
 bool SettingsStore::retrySave() {
+    dismissInputError();
     return save();
 }

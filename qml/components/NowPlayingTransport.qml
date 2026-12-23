@@ -11,20 +11,25 @@ Row {
     required property bool watchingTheme
 
     function focusTransport() { toggleButton.forceActiveFocus(Qt.TabFocusReason) }
+    component TransportButton: ToolButton {
+        readonly property color commandColor: Ui.commandColor(enabled, controls.watchingTheme)
+        palette.buttonText: commandColor
+        icon.color: commandColor
+    }
     objectName: "nowPlayingTransport"
     spacing: 4
-    ToolButton {
+    TransportButton {
         id: backwardButton
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(implicitWidth, forwardButton.implicitWidth)
         objectName: "nowPlayingBackward"
-        text: I18n.nowPlaying.seekBack; icon.source: Ui.icon("chevron-left", controls.watchingTheme || Ui.dark)
+        text: I18n.nowPlaying.seekBack; icon.source: Ui.icon("skip-back-10", controls.watchingTheme || Ui.dark)
         enabled: controls.player.canSeek; onClicked: controls.player.seekRelative(-10)
         ToolTip.visible: hovered; ToolTip.text: text
         display: controls.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
         Accessible.name: text
     }
-    ToolButton {
+    TransportButton {
         id: toggleButton
         anchors.verticalCenter: parent.verticalCenter
         objectName: "nowPlayingToggle"
@@ -39,12 +44,12 @@ Row {
         ToolTip.visible: hovered; ToolTip.text: text + " · " + controls.player.controlHint
         onClicked: controls.player.togglePlayback()
     }
-    ToolButton {
+    TransportButton {
         id: forwardButton
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(implicitWidth, backwardButton.implicitWidth)
         objectName: "nowPlayingForward"
-        text: I18n.nowPlaying.seekForward; icon.source: Ui.icon("chevron-right", controls.watchingTheme || Ui.dark)
+        text: I18n.nowPlaying.seekForward; icon.source: Ui.icon("skip-forward-30", controls.watchingTheme || Ui.dark)
         enabled: controls.player.canSeek; onClicked: controls.player.seekRelative(30)
         ToolTip.visible: hovered; ToolTip.text: text
         display: controls.compactActions ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon

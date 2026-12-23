@@ -138,6 +138,7 @@ int main(int argc, char* argv[]) {
             AppPaths::prepare(app.applicationFilePath(), parser.value("data-dir"), parser.value("cache-dir"));
         qmlRegisterType<DanmakuItem>("DanmaX.Native", 1, 0, "DanmakuCanvas");
         qmlRegisterType<RecoveryXmlPicker>("DanmaX.Native", 1, 0, "RecoveryXmlPicker");
+        bool sawImageNodes = false;
         AppController controller(paths.data, nullptr, {}, paths.cache);
         if (parser.isSet("theme"))
             qobject_cast<SettingsStore*>(controller.settings())->setValue("theme", parser.value("theme"));
@@ -363,19 +364,30 @@ int main(int argc, char* argv[]) {
         if (parser.isSet("smoke-test") || parser.isSet("benchmark")) {
             const int count =
                 parser.isSet("benchmark") ? std::clamp(parser.value("benchmark").toInt(), 50, 5000) : 40;
+            const bool checkImages = parser.isSet("smoke-test") && !parser.isSet("file") &&
+                                     qEnvironmentVariable("DANMAKU_RENDER_BACKEND") != "text";
+            if (checkImages) {
+                // The demo emits one batch at t=0. It can expire before a long capture ends.
+                QObject::connect(&controller, &AppController::metricsChanged, &controller, [&] {
+                    if (!sawImageNodes)
+                        sawImageNodes = controller.metrics().value("imageNodes").toInt() > 0;
+                });
+            }
             if (!parser.isSet("file"))
                 controller.beginDemo(count);
             const int duration =
                 parser.isSet("benchmark") ? std::clamp(parser.value("seconds").toInt(), 1, 300) * 1000
                     : parser.isSet("seconds") ? std::clamp(parser.value("seconds").toInt(), 1, 30) * 1000 : 1500;
-            QTimer::singleShot(duration, &app, [&] {
+            QTimer::singleShot(duration, &app, [&, checkImages] {
                 bool passed = controller.position() > 0 && !qmlWarning && app.allWindows().size() >= 2;
                 if (parser.isSet("smoke-test"))
                     passed = passed && mainWindow->property("currentPageName").toString() ==
                         (parser.isSet("capture-state") ? QStringLiteral("settings") : parser.value("page"));
-                if (parser.isSet("smoke-test") && !parser.isSet("file") &&
-                    qEnvironmentVariable("DANMAKU_RENDER_BACKEND") != "text")
-                    passed = passed && controller.metrics().value("imageNodes").toInt() > 0;
+                if (checkImages) {
+                    const auto metrics = controller.metrics();
+                    passed = passed && sawImageNodes &&
+                             (metrics.value("active").toInt() == 0 || metrics.value("imageNodes").toInt() > 0);
+                }
                 if (parser.isSet("capture"))
                     passed = mainWindow->grabWindow().save(parser.value("capture")) && passed;
                 if (parser.isSet("capture-overlay") && !overlayCaptured)
@@ -387,9 +399,9 @@ int main(int argc, char* argv[]) {
                 if (parser.isSet("report"))
                     controller.writeReport(parser.value("report"));
                 if (!passed)
-                    std::fprintf(stderr, "Smoke failed: position=%.3f qmlWarning=%d windows=%lld imageNodes=%d active=%d suppressedWhileHidden=%llu maintenanceTicks=%llu\n",
+                    std::fprintf(stderr, "Smoke failed: position=%.3f qmlWarning=%d windows=%lld imageNodes=%d sawImageNodes=%d active=%d suppressedWhileHidden=%llu maintenanceTicks=%llu\n",
                                  controller.position(), qmlWarning, static_cast<long long>(app.allWindows().size()),
-                                 controller.metrics().value("imageNodes").toInt(),
+                                 controller.metrics().value("imageNodes").toInt(), sawImageNodes,
                                  controller.metrics().value("active").toInt(),
                                  controller.metrics().value("suppressedWhileHidden").toULongLong(),
                                  controller.metrics().value("maintenanceTicks").toULongLong());

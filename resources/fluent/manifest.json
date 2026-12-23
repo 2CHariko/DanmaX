@@ -152,6 +152,31 @@
       "sha256": "22d70445c47ba6d76e8629cf8cb9f95fbed283d0d9ea57459a590d549a3effab",
       "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Full%20Screen%20Minimize/SVG/ic_fluent_full_screen_minimize_20_regular.svg",
       "file": "full-screen-exit.svg"
+    },
+    {
+      "sha256": "129144c1fe23744ebf4e369470b886ae626f4f8853d4fda39b669e8e56474e9d",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Skip%20Back%2010/SVG/ic_fluent_skip_back_10_20_regular.svg",
+      "file": "skip-back-10.svg"
+    },
+    {
+      "sha256": "45d4463cf426b62c59781572995f4347bd88b5ba30cd457aead97835c9db2de4",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Skip%20Forward%2030/SVG/ic_fluent_skip_forward_30_20_regular.svg",
+      "file": "skip-forward-30.svg"
+    },
+    {
+      "sha256": "5cc969f49ca33c856fb72804f9355e84db26dc6c23f2a1fc85995b67ad1c0c8d",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/More%20Horizontal/SVG/ic_fluent_more_horizontal_20_regular.svg",
+      "file": "more-horizontal.svg"
+    },
+    {
+      "sha256": "406e03d5a15332be4b922e32f2d4d759dbc7b77e711f8e4aa9a8906f23380597",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Comment%20Multiple/SVG/ic_fluent_comment_multiple_20_regular.svg",
+      "file": "comment-multiple.svg"
+    },
+    {
+      "sha256": "5ac1eac82df532662cd1bad2c8e55763846e1b258740bcbb0612a48d22630d40",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Search/SVG/ic_fluent_search_20_regular.svg",
+      "file": "search.svg"
     }
   ],
   "derivedAssets": [
@@ -304,6 +329,31 @@
       "sha256": "489ab122fb0df78c8b60fdd8e925643e35256d17958d8fbf8389746688068670",
       "file": "full-screen-exit-dark.svg",
       "source": "full-screen-exit.svg"
+    },
+    {
+      "sha256": "6359f4a88e6c40579033f3ef0ed3f91d1a3383d604ff9261aaf777b0f86b1970",
+      "file": "skip-back-10-dark.svg",
+      "source": "skip-back-10.svg"
+    },
+    {
+      "sha256": "1251207f4a2aa93345a0d775d44d484374093542c554f3373ee34615064ae385",
+      "file": "skip-forward-30-dark.svg",
+      "source": "skip-forward-30.svg"
+    },
+    {
+      "sha256": "55a7523d61636c71aad21be537a8bb3876c76a248d51fc737d7caf333ea124e4",
+      "file": "more-horizontal-dark.svg",
+      "source": "more-horizontal.svg"
+    },
+    {
+      "sha256": "4b056d7c75c0ed16e057c3b3ef277e2a0fe1a5818a8a8b8e92fdcd1b0cc9e02d",
+      "file": "comment-multiple-dark.svg",
+      "source": "comment-multiple.svg"
+    },
+    {
+      "sha256": "218ece979110612dacc31712c6b767a80d8eb8ed6aeb3594cbbc49118f2d23a9",
+      "file": "search-dark.svg",
+      "source": "search.svg"
     }
   ],
   "rendering": "Official SVG paths preserved; dark SVGs replace #212121 with #DEDEDE. Regenerate offline with scripts/prepare-fluent-assets.ps1 -Offline."

@@ -125,6 +125,7 @@ ColumnLayout {
                 id: itemDelegate
                 required property var modelData
                 required property int index
+                readonly property bool useHighlightText: Ui.highContrast && hovered
                 width: cachedList.width
                 leftPadding: Ui.cardPaddingX
                 rightPadding: Ui.cardPaddingX
@@ -136,7 +137,7 @@ ColumnLayout {
                     color: itemDelegate.hovered ? Ui.cardBackgroundHover : Ui.cardBackground
                     border.width: 1
                     border.color: Ui.cardBorder
-                    Behavior on color { ColorAnimation { duration: 100 } }
+                    Behavior on color { enabled: Ui.motionEnabled; ColorAnimation { duration: Ui.hoverColorDuration } }
                 }
 
                 contentItem: RowLayout {
@@ -150,7 +151,7 @@ ColumnLayout {
                             text: itemDelegate.modelData.animeTitle + " · " + itemDelegate.modelData.episodeTitle
                             font.weight: Font.DemiBold
                             font.pixelSize: Ui.bodySize
-                            color: Ui.textColor
+                            color: itemDelegate.useHighlightText ? Ui.colors.highlightedText : Ui.textColor
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                         }
@@ -162,7 +163,7 @@ ColumnLayout {
                                 radius: 9
                                 implicitHeight: 18
                                 implicitWidth: countBadge.implicitWidth + 12
-                                color: Ui.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+                                color: Ui.badgeFill
                                 border.width: 1
                                 border.color: Ui.cardBorder
 
@@ -179,7 +180,7 @@ ColumnLayout {
                                 text: (itemDelegate.modelData.server || I18n.cache.unknownServer) +
                                       (itemDelegate.modelData.downloadedAt ? " · " + new Date(itemDelegate.modelData.downloadedAt).toLocaleString(Qt.locale(), Locale.ShortFormat) : "")
                                 font.pixelSize: Ui.captionSize
-                                color: Ui.secondaryText
+                                color: itemDelegate.useHighlightText ? Ui.colors.highlightedText : Ui.secondaryText
                                 elide: Text.ElideMiddle
                                 Layout.fillWidth: true
                             }
@@ -189,7 +190,7 @@ ColumnLayout {
                             visible: !itemDelegate.modelData.valid
                             text: itemDelegate.modelData.error || I18n.cache.invalidHint
                             font.pixelSize: Ui.captionSize
-                            color: Ui.dark ? "#FF99A4" : "#D13438"
+                            color: itemDelegate.useHighlightText ? Ui.colors.highlightedText : Ui.errorText
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                             Accessible.name: I18n.cache.errorPrefix + text
@@ -258,7 +259,7 @@ ColumnLayout {
         visible: pane.library.error.length > 0
         text: pane.library.error
         font.pixelSize: Ui.captionSize
-        color: Ui.dark ? "#FF99A4" : "#D13438"
+        color: Ui.errorText
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         Accessible.name: I18n.cache.errorPrefix + text

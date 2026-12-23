@@ -153,7 +153,7 @@ SettingsSection {
 
                         background: Rectangle {
                             radius: Ui.cardRadius
-                            color: Ui.dark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0, 0, 0, 0.02)
+                            color: Ui.subtleFill
                             border.width: 1
                             border.color: Ui.cardBorder
                         }
@@ -196,9 +196,9 @@ SettingsSection {
 
                             background: Rectangle {
                                 radius: Ui.cardRadius
-                                color: Ui.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.02)
+                                color: Ui.subtleFill
                                 border.width: 1
-                                border.color: serverRow.issue.length > 0 ? (Ui.dark ? "#FF99A4" : "#C42B1C") : Ui.cardBorder
+                                border.color: serverRow.issue.length > 0 ? Ui.errorBorder : Ui.cardBorder
                             }
 
                             contentItem: ColumnLayout {
@@ -288,7 +288,7 @@ SettingsSection {
                                 Label {
                                     visible: text.length > 0
                                     text: serverRow.issue
-                                    color: Ui.dark ? "#FF99A4" : "#C42B1C"
+                                    color: Ui.errorText
                                     font.pixelSize: Ui.captionSize
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap

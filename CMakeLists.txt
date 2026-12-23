@@ -407,6 +407,32 @@ if(DANMAKU_BUILD_APP)
             --data-dir "${CMAKE_BINARY_DIR}/test-image-data" --cache-dir "${CMAKE_BINARY_DIR}/test-image-cache")
         set_tests_properties(application_image_smoke PROPERTIES TIMEOUT 20
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;DANMAKU_RENDER_BACKEND=image")
+        # Process teardown happens after main() returns, outside the app's log model.
+        set_property(TEST application_smoke application_image_smoke APPEND PROPERTY
+            ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+        set_property(TEST application_smoke application_image_smoke APPEND PROPERTY
+            FAIL_REGULAR_EXPRESSION "Timers cannot be (started|stopped) from another thread")
+
+        # Qt's offscreen plugin uses FreeType instead of the Windows font database.
+        # Limit discovery to installed UI fonts. Keep test copies outside bin/ and packages.
+        set(test_font_dir "${CMAKE_BINARY_DIR}/test-fonts")
+        file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" system_font_dir)
+        foreach(font IN ITEMS segoeui.ttf seguisb.ttf segoeuib.ttf Deng.ttf Dengb.ttf NotoSansSC-VF.ttf)
+            if(EXISTS "${system_font_dir}/${font}")
+                configure_file("${system_font_dir}/${font}" "${test_font_dir}/${font}" COPYONLY)
+            endif()
+        endforeach()
+        if(IS_DIRECTORY "${test_font_dir}")
+            get_property(project_tests DIRECTORY PROPERTY TESTS)
+            foreach(test IN LISTS project_tests)
+                get_property(test_env TEST "${test}" PROPERTY ENVIRONMENT)
+                if("QT_QPA_PLATFORM=offscreen" IN_LIST test_env)
+                    set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=${test_font_dir}")
+                endif()
+            endforeach()
+            set_property(TEST application_smoke application_image_smoke APPEND PROPERTY
+                FAIL_REGULAR_EXPRESSION "QFontDatabase: Cannot find font directory")
+        endif()
     endif()
 endif()
 if(DANMAKU_BUILD_WINUI_ISLAND_PROBE)

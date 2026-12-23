@@ -37,9 +37,9 @@ ColumnLayout {
 
         background: Rectangle {
             radius: Ui.cardRadius
-            color: Ui.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.04)
+            color: Ui.cautionFill
             border.width: 1
-            border.color: Ui.dark ? "#EAA300" : "#BC4B09"
+            border.color: Ui.cautionBorder
         }
 
         contentItem: RowLayout {
@@ -84,7 +84,7 @@ ColumnLayout {
             radius: 11
             implicitHeight: 22
             implicitWidth: serverLabel.implicitWidth + 16
-            color: Ui.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+            color: Ui.badgeFill
             border.width: 1
             border.color: Ui.cardBorder
 
@@ -326,7 +326,7 @@ ColumnLayout {
 
         background: Rectangle {
             radius: Ui.cardRadius
-            color: Ui.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03)
+            color: Ui.subtleFill
             border.width: 1
             border.color: Ui.cardBorder
         }
@@ -344,7 +344,7 @@ ColumnLayout {
         visible: pane.library.error.length > 0
         text: pane.library.error
         font.pixelSize: Ui.captionSize
-        color: Ui.dark ? "#FF99A4" : "#D13438"
+        color: Ui.errorText
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
         Accessible.name: I18n.online.errorPrefix + text

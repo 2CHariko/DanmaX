@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import "components"
+import "theme"
 
 Window {
     id: toolbarWin
@@ -30,6 +31,8 @@ Window {
         transitionTimer.stop()
         if (!presentationAllowed) {
             phase = "hidden"
+        } else if (!Ui.motionEnabled) {
+            phase = contentExpanded ? "shown" : "hidden"
         } else if (contentExpanded) {
             phase = "opening"
             transitionTimer.start()

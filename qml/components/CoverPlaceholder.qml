@@ -4,6 +4,7 @@ import "../theme"
 Item {
     id: placeholder
     property bool loading: false
+    property bool showLines: true
     property bool revealed: false
     property bool registered: false
     readonly property bool pulsing: visible && loading && revealed && Ui.motionEnabled
@@ -31,11 +32,12 @@ Item {
         color: Ui.skeletonFill
         opacity: placeholder.pulsing ? Ui.coverPulse : 1
         Column {
+            visible: placeholder.showLines
             anchors.centerIn: parent
             width: parent.width * 0.6
             spacing: 8 * Ui.textScale
-            Rectangle { width: parent.width; height: 10 * Ui.textScale; radius: 4; color: Ui.skeletonFill }
-            Rectangle { width: parent.width * 0.65; height: 10 * Ui.textScale; radius: 4; color: Ui.skeletonFill }
+            Rectangle { width: parent.width; height: 10 * Ui.textScale; radius: Ui.controlRadius; color: Ui.skeletonFill }
+            Rectangle { width: parent.width * 0.65; height: 10 * Ui.textScale; radius: Ui.controlRadius; color: Ui.skeletonFill }
         }
     }
 }
