@@ -106,6 +106,9 @@ public:
     int status{200};
     int detailDelay{}, episodeDelay{}, episodeStatus{200}, episodeCount{4};
     int calendarRequests{}, subjectRequests{}, episodeRequests{};
+    QList<QByteArray> nextTargets;
+    int nextDelay{};
+    QHash<int, QByteArray> nextPages;
     int searchRequests{}, searchDelay{}, searchStatus{200};
     int coverRequests{}, coverDelay{}, coverStatus{200}, failEpisodeOffset{-1};
     bool emptySummary{};
@@ -156,6 +159,12 @@ public:
                         body = subjects.value(id, mockSubjectJson(id));
                         if (emptySummary) { auto obj = QJsonDocument::fromJson(body).object(); obj["summary"] = ""; body = QJsonDocument(obj).toJson(); }
                         delay = detailDelay;
+                    } else if (target.startsWith("/p1/subjects/")) {
+                        nextTargets.append(target);
+                        delay = nextDelay;
+                        const auto offset = QUrlQuery(QUrl(QString::fromUtf8(target))).queryItemValue("offset").toInt();
+                        body = nextPages.value(offset);
+                        if (body.isEmpty()) responseStatus = 503;
                     } else if (target.startsWith("/v0/episodes")) {
                         const QUrlQuery query(QUrl(QStringLiteral("http://localhost") + QString::fromUtf8(target)));
                         body = mockEpisodesJson(query.queryItemValue("subject_id").toLongLong(), episodeCount, query.queryItemValue("offset").toInt());
@@ -350,6 +359,66 @@ private slots:
         request->setUrl(QUrl(server.url() + "/cover-reset")); QVERIFY(request->loading());
         covers->reset(); QVERIFY(!request->loading());
         QTest::qWait(220); QVERIFY(request->source().isEmpty());
+    }
+    void nextFiltersBeforePagingAndCachesAllPages() {
+        MockBangumiServer server; QTemporaryDir dir;
+        for (int offset : {0, 1000}) {
+            QJsonArray rows;
+            for (int i = offset; i < std::min(offset + 1000, 1003); ++i)
+                rows.append(QJsonObject{{"subjectID", 101}, {"id", i + 1}, {"sort", i + 1},
+                    {"type", i == 2 || i == 1000 ? 2 : 0}, {"nameCN", QStringLiteral("正片")}, {"name", "original"}});
+            server.nextPages[offset] = QJsonDocument(QJsonObject{{"total", 1003}, {"data", rows}}).toJson();
+        }
+        AnimeMetadataService service(dir.path()); service.setBaseUrl(server.url()); service.fetchDetail(101);
+        QTRY_VERIFY(!service.loadingDetail());
+        QCOMPARE(server.nextTargets.size(), 2);
+        QCOMPARE(server.nextTargets.first(), QByteArray("/p1/subjects/101/episodes?limit=1000&offset=0"));
+        QCOMPARE(service.episodeTotal(), 1001);
+        const auto first = service.currentDetail().value("episodes").toList();
+        QCOMPARE(first.size(), 100);
+        QCOMPARE(first.first().toMap().value("title").toString(), QStringLiteral("正片"));
+        QCOMPARE(first.last().toMap().value("id").toInt(), 101);
+        service.fetchEpisodePage(10); QTRY_VERIFY(!service.loadingEpisodes());
+        const auto last = service.currentDetail().value("episodes").toList();
+        QCOMPARE(last.size(), 1);
+        QCOMPARE(last.first().toMap().value("id").toInt(), 1003);
+        QCOMPARE(server.nextTargets.size(), 2);
+        QCOMPARE(server.episodeRequests, 0);
+
+        // A failed tail must not publish or persist the partially updated first batch.
+        server.nextPages[0].replace("original", "changed");
+        server.nextPages.remove(1000);
+        server.episodeStatus = 503;
+        const auto key = server.url() + "|2|episodes-page-v1|101:0";
+        const auto before = readRecord(service.cacheStore(), key);
+        QVERIFY(before.valid);
+        service.fetchEpisodePage(0, true); QTRY_VERIFY(!service.loadingEpisodes());
+        QCOMPARE(server.episodeRequests, 1);
+        QVERIFY(!service.detailError().isEmpty());
+        QCOMPARE(service.currentDetail().value("episodes").toList(), first);
+        QCOMPARE(readRecord(service.cacheStore(), key).data, before.data);
+    }
+    void nextEmptyPageIsNotAnError() {
+        MockBangumiServer server; QTemporaryDir dir;
+        server.nextPages[0] = R"({"total":0,"data":[]})";
+        AnimeMetadataService service(dir.path()); service.setBaseUrl(server.url()); service.fetchDetail(101);
+        QTRY_VERIFY(!service.loadingDetail());
+        QVERIFY(service.episodesAvailable());
+        QCOMPARE(service.episodeTotal(), 0);
+        QCOMPARE(server.episodeRequests, 0);
+    }
+    void nextFailureFallsBackOnce() {
+        MockBangumiServer server; QTemporaryDir dir;
+        AnimeMetadataService service(dir.path()); service.setBaseUrl(server.url());
+        for (const QByteArray body : {QByteArray(), QByteArray("invalid"),
+                QByteArray(R"({"total":1,"data":[{"subjectID":102,"type":0,"sort":1,"id":1}]})")}) {
+            server.nextPages[0] = body;
+            service.fetchDetail(101, true); QTRY_VERIFY(!service.loadingDetail());
+            QVERIFY(service.detailError().isEmpty());
+            QCOMPARE(service.episodeTotal(), 4);
+        }
+        QCOMPARE(server.nextTargets.size(), 3);
+        QCOMPARE(server.episodeRequests, 3);
     }
     void independentDetailLoadingStates() {
         QTemporaryDir dir;
@@ -810,18 +879,20 @@ private slots:
         AnimeMetadataService service(dir.path());
         service.setBaseUrl(server.url());
         server.detailDelay = 100;
-        server.episodeDelay = 100;
+        server.nextDelay = 150;
         service.fetchDetail(101);
         QTRY_COMPARE(server.subjectRequests, 1);
+        QTRY_COMPARE(server.nextTargets.size(), 1);
         service.clearDetail();
-        QTest::qWait(150);
+        QTest::qWait(200);
         QVERIFY(service.currentDetail().isEmpty());
         QVERIFY(service.detailError().isEmpty());
-        QCOMPARE(server.episodeRequests, 1);
+        QCOMPARE(server.episodeRequests, 0);
+        server.nextDelay = 0;
         server.detailDelay = 0;
         server.episodeDelay = 100;
         service.fetchDetail(101);
-        QTRY_COMPARE(server.episodeRequests, 2);
+        QTRY_COMPARE(server.episodeRequests, 1);
         service.clearDetail();
         QTest::qWait(150);
         QVERIFY(service.currentDetail().isEmpty());

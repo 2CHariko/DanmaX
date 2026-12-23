@@ -88,6 +88,8 @@ QML UI  <──(属性绑定 / 命令)──>  Application Service (NowPlayingMo
 ### 3.2 应用层、运行时装配与基础设施
 
 - `AnimeMetadataService` 管理业务查询、订阅范围和界面状态。`MetadataRequestScheduler` 按资源合并请求，协调缓存有效期、刷新、超时和失败冷却。取消某个范围的订阅时，其他订阅仍可接收结果。网络响应和缓存命中都交给 `AnimeMetadataParser` 解析。该解析器不访问网络、磁盘或界面。
+- 番剧详情的剧集列表优先读取有效缓存。联网时先请求 Bangumi Next 的 `/p1/subjects/{id}/episodes`，每批最多 1000 条，原始记录上限为 5000 条。调度器在工作线程校验条目 ID、剧集 ID 和分页总数，只保留 `type=0` 的正片。全部批次成功后，按每页 100 集写入兼容原有格式的缓存。
+- Next 请求失败或数据无效时，调度器丢弃未完成的批次，向 Bangumi v0 的 `/v0/episodes` 请求当前页一次。两者均失败时保留已有缓存并进入失败冷却。主动取消不触发回退。合法的空列表可缓存。
 - `DanmakuLibrary` 校验搜索、剧集和弹幕结果。业务校验失败时可请求切换服务器。`DanmakuRequestScheduler` 按配置顺序访问服务器，负责超时、取消、进度和 64 MiB 响应限制。替换操作后，旧请求失去提交结果的资格。
 - `src/presentation` 负责运行时装配。`PlaybackRuntime` 管理播放器后端、媒体会话、视频视口、定位控制器与播放中心的生命周期。`OverlayFrameDriver` 绑定帧驱动并过滤旧窗口回调。`RuntimeDiagnostics` 采集指标并写入诊断报告。上述组件均不依赖 `AppController`。
 - `src/platform/windows/OverlayCoordinator` 协调覆盖层与工具栏的可见性、窗口层级和几何位置。`AppController` 保留 QML 入口，连接任务、设置和运行时组件。

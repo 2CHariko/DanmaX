@@ -40,7 +40,8 @@ void UiWorkflowTests::homePageWorkflow() {
                     disconnect(socket, &QTcpSocket::readyRead, &server, nullptr);
                     QByteArray body;
                     if (bytes->contains("/calendar")) body = QJsonDocument(calendar).toJson();
-                    else if (bytes->contains("/v0/episodes")) body = R"({"data":[{"id":901,"sort":9,"name_cn":"第9话 冒险","type":0}],"total":1})";
+                    else if (bytes->contains("/p1/subjects/123/episodes"))
+                        body = R"({"data":[{"subjectID":123,"id":901,"sort":9,"nameCN":"第9话 冒险","type":0},{"subjectID":123,"id":902,"sort":1,"type":2}],"total":2})";
                     else {
                         QJsonArray tags;
                         for (int i = 0; i < 18; ++i) tags.append(QJsonObject{{"name", QString("Tag %1").arg(i)}});

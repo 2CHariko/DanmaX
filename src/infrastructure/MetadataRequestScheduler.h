@@ -4,6 +4,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPointer>
+#include <QJsonArray>
 #include <memory>
 
 // One job per resource. Scopes share disk lookup, parsing and HTTP retries.
@@ -23,6 +24,14 @@ public:
     void request(Kind kind, QString identity, QString scope, bool force, std::function<void(Result)> callback);
 private:
     struct Watch { QString scope; std::function<void(Result)> callback; };
+    struct NextEpisodes {
+        static constexpr int limit = 1000;
+        int offset = 0, total = -1;
+        QSet<qint64> ids;
+        QJsonArray regular;
+        bool append(const QByteArray& body, qint64 subject);
+        QByteArray page(int index) const;
+    };
     struct Job {
         QString key, identity;
         Kind kind;
@@ -32,9 +41,14 @@ private:
         Result cached;
         bool active = true;
         bool force = false;
+        bool fallback = false;
+        NextEpisodes next;
+        bool useNext() const { return kind == Kind::Episodes && !fallback; }
     };
     void cached(const std::shared_ptr<Job>& job, MetadataCache::Record record, bool legacy = false);
     void network(const std::shared_ptr<Job>& job);
+    void fallback(const std::shared_ptr<Job>& job);
+    void parseNext(const std::shared_ptr<Job>& job, QByteArray body);
     void parseNetwork(const std::shared_ptr<Job>& job, QByteArray body);
     void publish(const std::shared_ptr<Job>& job, Result result, bool done);
     MetadataCache& cache_;

@@ -1,5 +1,7 @@
 #include "infrastructure/MetadataRequestScheduler.h"
 #include "version.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimer>
 #include <algorithm>
 
@@ -114,15 +116,62 @@ void MetadataRequestScheduler::cached(const std::shared_ptr<Job>& job, MetadataC
         }, Qt::QueuedConnection);
     });
 }
+// Next counts specials even with type=0. Validate the full snapshot before
+// splitting regular episodes into the existing v0-compatible cache pages.
+bool MetadataRequestScheduler::NextEpisodes::append(const QByteArray& body, qint64 subject) {
+    const auto root = QJsonDocument::fromJson(body).object();
+    const int count = root.value("total").toInt(-1);
+    const auto data = root.value("data");
+    if (count < 0 || count > 5000 || (total >= 0 && count != total)
+        || !data.isArray() || data.toArray().size() != std::min(limit, count - offset)
+        || (root.contains("offset") && root.value("offset").toInt(-1) != offset)) return false;
+    total = count;
+    const auto rows = data.toArray();
+    for (const auto& row : rows) {
+        const auto ep = row.toObject();
+        const auto id = ep.value("id").toInteger();
+        const int type = ep.value("type").toInt(-1);
+        if (ep.value("subjectID").toInteger() != subject || id <= 0 || ids.contains(id) || type < 0) return false;
+        ids.insert(id);
+        if (type != 0) continue;
+        if (ep.value("sort").toDouble(-1) < 0) return false;
+        regular.append(QJsonObject{{"id", id}, {"type", 0}, {"sort", ep.value("sort")},
+                                   {"name_cn", ep.value("nameCN")}, {"name", ep.value("name")},
+                                   {"airdate", ep.value("airdate")}});
+    }
+    offset += rows.size();
+    return true;
+}
+
+QByteArray MetadataRequestScheduler::NextEpisodes::page(int index) const {
+    QJsonArray rows;
+    const int start = index * 100;
+    for (int i = start; i < start + 100 && i < regular.size(); ++i) rows.append(regular.at(i));
+    return QJsonDocument(QJsonObject{{"total", regular.size()}, {"offset", start},
+                                     {"limit", 100}, {"data", rows}}).toJson(QJsonDocument::Compact);
+}
+
+void MetadataRequestScheduler::fallback(const std::shared_ptr<Job>& job) {
+    job->fallback = true;
+    job->next = {};
+    network(job);
+}
+
 void MetadataRequestScheduler::network(const std::shared_ptr<Job>& job) {
     if (!job->active) return;
+    auto origin = baseUrl_;
     QString path;
     if (job->kind == Kind::Calendar) path = "/calendar";
     else if (job->kind == Kind::Subject) path = "/v0/subjects/" + job->identity;
     else if (job->kind == Kind::Search) path = "/v0/search/subjects?limit=20&offset=0";
-    else path = "/v0/episodes?subject_id=" + job->identity.section(':', 0, 0)
+    else if (job->useNext()) {
+        // Injected origins (including offline tests) must never contact production.
+        if (origin == "https://api.bgm.tv") origin = QStringLiteral("https://next.bgm.tv");
+        path = QStringLiteral("/p1/subjects/%1/episodes?limit=%2&offset=%3")
+            .arg(job->identity.section(':', 0, 0)).arg(NextEpisodes::limit).arg(job->next.offset);
+    } else path = "/v0/episodes?subject_id=" + job->identity.section(':', 0, 0)
         + "&type=0&limit=100&offset=" + QString::number(job->identity.section(':', 1, 1).toInt() * 100);
-    QNetworkRequest req(QUrl(baseUrl_ + path));
+    QNetworkRequest req(QUrl(origin + path));
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral(DANMAX_HTTP_USER_AGENT));
     req.setRawHeader("Accept", "application/json");
     req.setTransferTimeout(timeoutMs_);
@@ -143,6 +192,7 @@ void MetadataRequestScheduler::network(const std::shared_ptr<Job>& job) {
         reply->deleteLater(); job->reply = nullptr;
         if (!job->active) return;
         if (!ok || body.size() > maxResponse) {
+            if (job->useNext()) return fallback(job);
             failedAt_[job->key] = cache_.now();
             auto result = job->cached; result.refreshing = false;
             result.error = status > 0
@@ -152,7 +202,43 @@ void MetadataRequestScheduler::network(const std::shared_ptr<Job>& job) {
                                     : QStringLiteral("网络连接失败或超时，请检查网络后重试"));
             publish(job, result, true); return;
         }
-        parseNetwork(job, body);
+        if (job->useNext()) parseNext(job, body);
+        else parseNetwork(job, body);
+    });
+}
+void MetadataRequestScheduler::parseNext(const std::shared_ptr<Job>& job, QByteArray body) {
+    const auto weekday = cache_.now().toLocalTime().date().dayOfWeek();
+    worker_.start([this, job, weekday, body = std::move(body), batch = std::move(job->next)]() mutable {
+        const auto subject = job->identity.section(':', 0, 0);
+        const int requested = job->identity.section(':', 1, 1).toInt();
+        bool valid = batch.append(body, subject.toLongLong());
+        QList<QByteArray> pages;
+        Result result;
+        if (valid && batch.offset == batch.total) {
+            const int pageCount = std::max(1, (int(batch.regular.size()) + 99) / 100);
+            for (int i = 0; i < pageCount; ++i)
+                pages.append(batch.page(i));
+            const auto selected = requested < pageCount ? pages.at(requested) : batch.page(requested);
+            result = AnimeMetadataParser::parseResource(Kind::Episodes, job->identity, selected, weekday);
+            valid = result.available;
+        }
+        QMetaObject::invokeMethod(this, [this, job, subject, valid, result = std::move(result),
+                batch = std::move(batch), pages = std::move(pages)]() mutable {
+            if (!job->active) return;
+            if (!valid) return fallback(job);
+            if (pages.isEmpty()) {
+                job->next = std::move(batch);
+                return network(job);
+            }
+            result.fetchedAt = cache_.now();
+            failedAt_.remove(job->key);
+            for (int i = 0; i < pages.size(); ++i) {
+                const auto key = resourceKey(Kind::Episodes, subject + ':' + QString::number(i));
+                failedAt_.remove(key);
+                cache_.write(key, false, pages.at(i), result.fetchedAt);
+            }
+            publish(job, result, true);
+        }, Qt::QueuedConnection);
     });
 }
 void MetadataRequestScheduler::parseNetwork(const std::shared_ptr<Job>& job, QByteArray body) {
