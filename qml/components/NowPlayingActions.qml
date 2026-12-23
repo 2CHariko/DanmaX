@@ -21,13 +21,6 @@ Row {
     function closeMenus() {
         danmakuMenu.close(); playerFlyout.close(); moreMenu.close()
     }
-    component Command: MenuItem {
-        leftPadding: Ui.menuItemInset
-        rightPadding: Ui.menuItemInset
-        topPadding: 4
-        bottomPadding: 5
-        palette.text: Ui.commandColor(enabled, actions.watchingTheme)
-    }
     component PopupButton: ToolButton {
         required property var panel
         function togglePanel(keyboard) {
@@ -98,36 +91,36 @@ Row {
         objectName: "nowPlayingDanmakuMenu"
         focus: true
         headerText: I18n.format(I18n.nowPlaying.currentSourceFormat, actions.player.source.length ? actions.player.source : I18n.nowPlaying.noSource)
-        Command {
+        AppMenuItem {
             objectName: "nowPlayingVisibility"
             text: I18n.nowPlaying.showDanmaku
             checkable: true
             checked: actions.backend.danmakuVisible
             onTriggered: actions.backend.danmakuVisible = checked
         }
-        Command {
+        AppMenuItem {
             objectName: "loadCurrentXml"
             text: actions.player.count > 0 ? I18n.nowPlaying.replaceXml : I18n.nowPlaying.loadXml
             enabled: actions.player.canSelectSource
             onTriggered: actions.replaceXml()
         }
-        Command {
+        AppMenuItem {
             text: I18n.nowPlaying.searchDanmaku
             onTriggered: actions.player.searchDanmaku()
         }
-        Command {
+        AppMenuItem {
             objectName: "selectCachedDanmaku"
             text: I18n.nowPlaying.selectCached
             onTriggered: actions.showSources()
         }
-        Command {
+        AppMenuItem {
             text: I18n.nowPlaying.retryMatching
             visible: actions.player.video
             height: visible ? implicitHeight : 0
             onTriggered: actions.backend.media.retryMatching()
         }
-        MenuSeparator {}
-        Command {
+        AppMenuSeparator { watchingTheme: actions.watchingTheme }
+        AppMenuItem {
             objectName: "unloadDanmaku"
             text: I18n.nowPlaying.unloadDanmaku
             enabled: actions.player.count > 0
@@ -161,8 +154,9 @@ Row {
             Button {
                 id: playerSettings
                 objectName: "nowPlayingPlayerSettings"
+                onActiveFocusChanged: if (activeFocus) Qt.callLater(playerFlyout.reveal, playerSettings)
                 Layout.topMargin: 8
-                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignRight
                 text: I18n.nowPlaying.playerSettings
                 onClicked: {
                     playerFlyout.close()
@@ -179,23 +173,23 @@ Row {
         palette: actions.palette
         objectName: "nowPlayingMoreMenu"
         focus: true
-        Command {
+        AppMenuItem {
             text: I18n.nowPlaying.playerSettings
             visible: actions.compactActions && !actions.player.standalone
             height: visible ? implicitHeight : 0
             onTriggered: actions.showSettings()
         }
-        Command {
+        AppMenuItem {
             text: I18n.nowPlaying.openVideo
             onTriggered: actions.openVideo()
         }
-        Command {
+        AppMenuItem {
             objectName: "openStandaloneDanmaku"
             text: I18n.nowPlaying.openStandalone
             onTriggered: actions.openStandalone()
         }
-        MenuSeparator {}
-        Command {
+        AppMenuSeparator { watchingTheme: actions.watchingTheme }
+        AppMenuItem {
             objectName: "stopPlayback"
             text: actions.backend.embeddedVideo ? I18n.nowPlaying.endEmbedded : actions.player.ownsPlayer ? I18n.nowPlaying.endOwnedPlayer : actions.player.standalone ? I18n.nowPlaying.endStandalone : I18n.nowPlaying.endSession
             enabled: actions.player.active || actions.player.openingStandalone

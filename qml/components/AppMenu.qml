@@ -15,25 +15,40 @@ Menu {
     y: motion.offsetY
     height: motion.extent
     opacity: Math.min(1, motion.progress * 3)
-    topPadding: 2
-    bottomPadding: 2
-    leftPadding: 4
-    // Menu sizes its actions to the full contentItem width. Keep the gutter
-    // outside it so overflow never changes row widths or feeds back into height.
-    rightPadding: 4 + Ui.scrollInset(menuBar.implicitWidth)
+    readonly property real scrollTextInset: list.interactive ? menuBar.implicitWidth : 0
+    padding: Ui.highContrast ? 2 : 1
+    topPadding: padding + Ui.menuPresenterPadding
+    bottomPadding: topPadding
+    leftPadding: padding
+    rightPadding: padding
+    implicitWidth: {
+        let preferred = headerText.length && list.headerItem ? list.headerItem.implicitWidth : 0
+        for (let i = 0; i < count; ++i) {
+            const entry = itemAt(i)
+            if (entry && entry.height > 0)
+                preferred = Math.max(preferred, entry.implicitWidth)
+        }
+        return Math.min(motion.maxWidth, Math.max(Ui.flyoutMinWidth,
+            Math.ceil(preferred + leftPadding + rightPadding)))
+    }
     leftInset: 0
     rightInset: 0
     topInset: 0
     bottomInset: 0
     margins: Ui.flyoutEdgeMargin
-    background: PopupSurface { watchingTheme: menu.watchingTheme }
+    background: PopupSurface {
+        chromaLimit: Ui.menuChromaLimit
+        watchingTheme: menu.watchingTheme
+        anchorItem: menu.anchorItem
+        fullHeight: motion.fullHeight
+        revealTop: -motion.bodyY
+    }
     enter: motion.opening
     exit: motion.closing
     contentItem: PopupMotion {
         id: motion
         popup: menu
         anchorItem: menu.anchorItem
-        implicitWidth: Math.ceil(200 * Ui.textScale)
         implicitHeight: list.contentHeight
         ListView {
             id: list
@@ -47,31 +62,23 @@ Menu {
             ScrollBar.vertical: AppScrollBar {
                 id: menuBar
                 viewport: list
+                // Direct children of Menu.contentItem are treated as menu entries by Qt.
                 parent: motion.parent
                 wheelRegion: motion.parent
                 y: motion.y + list.y
+                z: 1
                 visible: menu.opened && list.interactive
                 watchingTheme: menu.watchingTheme
                 Accessible.name: I18n.common.optionsScrollBarAccessible
             }
-            header: Label {
+            header: AppMenuHeader {
+                objectName: "menuHeader"
                 width: list.width
                 height: menu.headerText.length ? implicitHeight : 0
                 visible: height > 0
                 text: menu.headerText
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                leftPadding: Ui.menuItemInset; rightPadding: Ui.menuItemInset
-                topPadding: 6; bottomPadding: 8
-                font.pixelSize: Ui.captionSize
-                color: menu.watchingTheme ? Ui.playbackSecondary : Ui.secondaryText
-                background: Item {
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        width: parent.width; height: 1
-                        color: menu.watchingTheme ? Ui.playbackBorder : Ui.popupBorder
-                    }
-                }
+                watchingTheme: menu.watchingTheme
+                scrollTextInset: menu.scrollTextInset
             }
         }
     }

@@ -72,9 +72,30 @@ void UiWorkflowTests::videoTaskMenusAndSourceLifetime() {
         QTRY_COMPARE(slider->property("value").toDouble(), committedDraft);
         seekControl->cancelAll(); QVERIFY(!now->seekPending());
         auto* menu = bar->findChild<QObject*>("nowPlayingDanmakuMenu"); QVERIFY(menu);
-        QVERIFY(QMetaObject::invokeMethod(menu, "open")); QTRY_VERIFY(menu->property("opened").toBool());
+        auto* anchor = bar->findChild<QQuickItem*>("nowPlayingDanmaku"); QVERIFY(anchor);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          anchor->mapToScene(anchor->boundingRect().center()).toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto* plate = menu->property("background").value<QQuickItem*>(); QVERIFY(plate);
+        const auto center = anchor->mapToScene(anchor->boundingRect().center()).x();
+        const auto expected = qBound(12., center - plate->width()/2, window->width() - 12. - plate->width());
+        QVERIFY(qAbs(plate->mapToScene(QPointF()).x() - expected) <= 1);
+        QVERIFY(qAbs(plate->mapToItem(anchor, QPointF(0, plate->height())).y() + 4) <= 1);
+        auto* toggle = menu->findChild<QQuickItem*>("nowPlayingVisibility"); QVERIFY(toggle);
         auto* cacheAction = menu->findChild<QObject*>("selectCachedDanmaku"); QVERIFY(cacheAction);
         auto* cacheItem = qobject_cast<QQuickItem*>(cacheAction); QVERIFY(cacheItem);
+        QCOMPARE(toggle->property("textPadding").toReal(), 28.0);
+        QCOMPARE(cacheItem->property("textPadding"), toggle->property("textPadding"));
+        const auto captures = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+        if (!captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            QTest::mouseMove(window, cacheItem->mapToScene(cacheItem->boundingRect().center()).toPoint());
+            for (const auto& theme : {QString("dark"), QString("light")}) {
+                settings->setValue("theme", theme);
+                QTest::qWait(150);
+                QVERIFY(window->grabWindow().save(captures + "/danmaku-" + theme + ".png"));
+            }
+        }
         cacheItem->forceActiveFocus(); QTest::keyClick(window, Qt::Key_Space);
         auto* cacheDialog = window->findChild<QObject*>("cachedDanmakuDialog"); QVERIFY(cacheDialog);
         QTRY_VERIFY(cacheDialog->property("opened").toBool());
@@ -290,11 +311,18 @@ void UiWorkflowTests::externalPlayerConfigurationWorkflow() {
                 flick->setProperty("contentY", 0);
                 QWheelEvent wheel(QPointF(point), window->mapToGlobal(point), pixel ? QPoint(0,-35) : QPoint(),
                     pixel ? QPoint() : QPoint(0,-120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-                QCoreApplication::sendEvent(window, &wheel); QTest::qWait(20);
-                if (overflowing) QVERIFY(flick->property("contentY").toDouble() > 0);
-                else QCOMPARE(flick->property("contentY").toDouble(), 0.0);
-                if (overflowing && pixel) QCOMPARE(flick->property("contentY").toDouble(), std::min(35.0,
-                    flick->property("contentHeight").toDouble() - flick->height()));
+                QCoreApplication::sendEvent(window, &wheel);
+                // A discrete step waits for the scene graph's next animation tick.
+                // Pixel deltas must still take effect synchronously.
+                if (!overflowing) {
+                    QVERIFY(!bar->property("wheelMoving").toBool());
+                    QCOMPARE(flick->property("contentY").toDouble(), 0.0);
+                } else if (pixel) {
+                    QCOMPARE(flick->property("contentY").toDouble(), std::min(35.0,
+                        flick->property("contentHeight").toDouble() - flick->height()));
+                } else {
+                    QTRY_VERIFY_WITH_TIMEOUT(flick->property("contentY").toDouble() > 0, 500);
+                }
             }
             if (overflowing) {
                 flick->setProperty("contentY", 0); bar->setProperty("active", true); QTest::qWait(80);

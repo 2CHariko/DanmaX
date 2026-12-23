@@ -22,15 +22,23 @@ SystemUiPreferences::~SystemUiPreferences() {
 void SystemUiPreferences::refresh() {
     const bool enabled = query_();
     bool autoHide = autoHideScrollBars_;
-    try { autoHide = winrt::Windows::UI::ViewManagement::UISettings().AutoHideScrollBars(); }
-    catch (const winrt::hresult_error&) { /* Keep the last value on older Windows builds. */ }
-    if (animationsEnabled_ == enabled && autoHideScrollBars_ == autoHide) return;
+    bool transparency = false;
+    try {
+        winrt::Windows::UI::ViewManagement::UISettings settings;
+        SYSTEM_POWER_STATUS power{};
+        transparency = settings.AdvancedEffectsEnabled() && GetSystemPowerStatus(&power)
+                       && power.SystemStatusFlag == 0;
+        autoHide = settings.AutoHideScrollBars();
+    } catch (const winrt::hresult_error&) { /* Keep conservative defaults on older Windows builds. */ }
+    if (animationsEnabled_ == enabled && autoHideScrollBars_ == autoHide && transparencyEnabled_ == transparency) return;
+    transparencyEnabled_ = transparency;
     autoHideScrollBars_ = autoHide;
     animationsEnabled_ = enabled;
     emit changed();
 }
 bool SystemUiPreferences::nativeEventFilter(const QByteArray&, void* message, qintptr*) {
     const auto* msg = static_cast<MSG*>(message);
-    if (msg->message == WM_SETTINGCHANGE || msg->message == WM_THEMECHANGED) refresh();
+    if (msg->message == WM_SETTINGCHANGE || msg->message == WM_THEMECHANGED
+        || msg->message == WM_POWERBROADCAST) refresh();
     return false;
 }

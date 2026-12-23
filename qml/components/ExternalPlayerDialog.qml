@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import "../theme"
 import "../i18n"
 
-Dialog {
+AppDialog {
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
     id: manager
     required property QtObject editor
@@ -54,15 +54,11 @@ Dialog {
         }
     }
     objectName: "externalPlayerDialog"
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
     width: Math.min(680, Math.max(0, parent.width - 32))
     height: Math.min(implicitHeight, Math.max(0, parent.height - 32))
     title: I18n.externalPlayer.dialogTitle
     leftPadding: Ui.scrollInset(playerBar.implicitWidth, padding)
     rightPadding: leftPadding
-    closePolicy: Popup.CloseOnEscape
     standardButtons: Dialog.NoButton
     onClosed: {
         manager.pendingCard = null
@@ -90,6 +86,7 @@ Dialog {
         }
     }
     contentItem: ColumnLayout {
+        readonly property bool popupBackdropRoot: true
         width: manager.availableWidth
         implicitWidth: 600
         spacing: 12

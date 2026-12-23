@@ -11,7 +11,8 @@ ComboBox {
     property real popupLimit: Ui.comboPopupHeight
     readonly property bool popupCoversControl: !editable && currentIndex >= 0 && currentIndex < count
     readonly property bool faceplateHidden: popupCoversControl && popup.visible
-    readonly property real popupRowHeight: Math.max(36, Math.ceil(rowMetrics.height) + 2 * Ui.popupItemPadding)
+    readonly property real popupRowHeight: Math.max(Ui.comboRowMinimum,
+        Math.ceil(rowMetrics.height) + Ui.comboTextTop + Ui.comboTextBottom)
     readonly property real desiredPopupWidth: Math.max(control.width + (popupCoversControl ? 8 : 0), renderFontFamily ? 280 : 160)
     readonly property ListView popupList: list
     property Item hoveredRow: null
@@ -48,6 +49,10 @@ ComboBox {
         if (!window) return
         const margin = Ui.popupEdgeMargin
         const origin = control.mapToItem(window.contentItem, 0, 0)
+        // An odd row centered on an even-height field would otherwise leave
+        // half-covered pixels along every backplate and the flyout stroke.
+        const dpr = control.Screen.devicePixelRatio
+        const snap = value => Math.round(value * dpr) / dpr
         const available = Math.max(0, window.height - 2 * margin)
         if (popupCoversControl && available >= popupRowHeight + popup.topPadding + popup.bottomPadding) {
             const center = origin.y + control.height / 2
@@ -60,7 +65,7 @@ ComboBox {
             before = Math.min(currentIndex, aboveRows, maxRows - 1 - after)
             popupRoom = Math.min(available, (before + after + 1) * popupRowHeight + padding)
             const targetY = center - popup.topPadding - (before + 0.5) * popupRowHeight
-            popupOffsetY = Math.max(margin, Math.min(targetY, window.height - margin - popupRoom)) - origin.y
+            popupOffsetY = Math.max(margin, Math.min(snap(targetY), window.height - margin - popupRoom)) - origin.y
             popupInitialContentY = (currentIndex - before) * popupRowHeight
             popupAnchorRatio = Math.max(0, Math.min(1, (center - origin.y - popupOffsetY) / popupRoom))
             popupDownward = before === 0
@@ -72,12 +77,12 @@ ComboBox {
             popupRoom = Math.min(available, downward ? below : above)
             const actual = Math.min(desiredPopupHeight, popupRoom)
             const targetY = downward ? origin.y + control.height : origin.y - actual
-            popupOffsetY = Math.max(margin, Math.min(targetY, window.height - margin - actual)) - origin.y
+            popupOffsetY = Math.max(margin, Math.min(snap(targetY), window.height - margin - actual)) - origin.y
             popupAnchorRatio = downward ? 0 : 1
         }
         const actualWidth = Math.min(desiredPopupWidth, window.width - 2 * margin)
         const targetX = origin.x - (popupCoversControl ? 4 : 0)
-        popupOffsetX = Math.max(margin, Math.min(targetX, window.width - margin - actualWidth)) - origin.x
+        popupOffsetX = Math.max(margin, Math.min(snap(targetX), window.width - margin - actualWidth)) - origin.x
     }
     function alignSelectedRow() {
         if (!popup.visible || closing || currentIndex < 0 || currentIndex >= count) return
@@ -139,8 +144,8 @@ ComboBox {
     popup.bottomMargin: Ui.popupEdgeMargin
     popup.leftMargin: Ui.popupEdgeMargin
     popup.rightMargin: Ui.popupEdgeMargin
-    popup.topPadding: 4
-    popup.bottomPadding: 4
+    popup.topPadding: Ui.comboListPadding
+    popup.bottomPadding: Ui.comboListPadding
     popup.leftPadding: 0
     popup.rightPadding: 0
 
@@ -156,9 +161,9 @@ ComboBox {
             height: control.popupTargetHeight
             ListView {
                 id: list
-                x: 4
+                x: Ui.popupInset
                 y: control.popup.topPadding
-                width: Math.max(0, parent.width - x - Ui.scrollInset(bar.implicitWidth))
+                width: Math.max(0, parent.width - 2 * x)
                 height: Math.max(0, parent.height - y - control.popup.bottomPadding)
                 clip: true
                 highlightMoveDuration: 0
@@ -168,6 +173,8 @@ ComboBox {
                     id: bar
                     objectName: "comboPopupScrollBar"
                     viewport: list
+                    z: 1
+                    visible: list.contentHeight > list.height
                     Accessible.name: I18n.common.optionsScrollBarAccessible
                 }
             }
@@ -175,23 +182,10 @@ ComboBox {
     }
 
     popup.background: PopupSurface {
+        anchorItem: control
+        fullHeight: control.popupTargetHeight
+        revealTop: control.clipTop
         opacity: control.surfaceOpacity
-        // The backplate spans the gutter; the text viewport and scrollbar remain separate.
-        Item {
-            x: 4; y: 4
-            width: parent.width - 8; height: Math.max(0, parent.height - 8)
-            clip: true
-            Rectangle {
-                objectName: "comboPopupHighlight"
-                readonly property Item row: control.keyboardNavigation ? list.currentItem : control.hoveredRow
-                visible: row !== null && row.enabled
-                y: row ? row.y - control.popupList.contentY - control.clipTop : 0
-                width: parent.width
-                height: row ? row.height : 0
-                radius: Ui.controlRadius
-                color: row && row.down ? Ui.popupItemPressed : Ui.popupItemHover
-            }
-        }
     }
     popup.leftInset: 0
     popup.rightInset: 0
@@ -239,12 +233,15 @@ ComboBox {
 
         width: control.popupList ? control.popupList.width : control.width
         font: control.font
-        // Explicit symmetric padding also avoids the disabled Fluent delegate's
-        // undefined verticalOffset reference in Qt 6.11.
-        topPadding: Ui.popupItemPadding
-        bottomPadding: Ui.popupItemPadding
-        leftPadding: Ui.popupTextInset
-        rightPadding: Ui.popupItemPadding
+        // Keep the whole row interactive, including the gap between backplates.
+        topInset: Ui.comboOptionInset
+        bottomInset: Ui.comboOptionInset
+        leftInset: Ui.comboOptionInset
+        rightInset: Ui.comboOptionInset
+        topPadding: Ui.comboTextTop
+        bottomPadding: Ui.comboTextBottom
+        leftPadding: Ui.comboTextInset
+        rightPadding: Ui.comboTextInset + (bar.visible ? bar.implicitWidth : 0)
         implicitHeight: control.popupRowHeight
         highlighted: control.keyboardNavigation ? control.highlightedIndex === index : control.hoveredRow === itemDelegate
         // QQuickComboBox::itemHovered scrolls partially visible delegates into view.
@@ -262,13 +259,21 @@ ComboBox {
             }
         }
 
-        background: Item {}
+        background: PopupOption {
+            objectName: "comboPopupHighlight"
+            combo: true
+            selected: control.currentIndex === itemDelegate.index
+            over: itemDelegate.highlighted
+            pressed: itemDelegate.down
+            keyboard: control.keyboardNavigation && itemDelegate.highlighted && control.popup.opened
+                && control.visualFocus
+        }
         Rectangle {
             objectName: "comboSelectionIndicator"
             visible: control.currentIndex === itemDelegate.index
-            x: 2; anchors.verticalCenter: parent.verticalCenter
+            x: Ui.comboOptionInset + 1; anchors.verticalCenter: parent.verticalCenter
             width: 3; height: 16; radius: 1.5
-            color: Ui.accentColor
+            color: !itemDelegate.enabled ? Ui.disabledText : Ui.highContrast ? Ui.colors.highlightedText : Ui.accentColor
             transform: Scale {
                 origin.y: 8
                 yScale: itemDelegate.down ? 0.625 : 1
@@ -281,8 +286,9 @@ ComboBox {
         contentItem: Label {
             id: itemLabel
             text: control.textAt(itemDelegate.index) || (itemDelegate.model && control.textRole ? itemDelegate.model[control.textRole] : (typeof itemDelegate.modelData === "string" ? itemDelegate.modelData : ""))
-            color: !itemDelegate.enabled ? Ui.secondaryText
-                : Ui.highContrast && itemDelegate.highlighted ? Ui.colors.highlightedText : Ui.textColor
+            color: !itemDelegate.enabled ? Ui.disabledText
+                : Ui.highContrast && (itemDelegate.highlighted || control.currentIndex === itemDelegate.index)
+                    ? Ui.colors.highlightedText : itemDelegate.down ? Ui.secondaryText : Ui.textColor
             // An empty family is an explicit override, not font inheritance.
             font.family: control.renderFontFamily ? itemLabel.text : itemDelegate.font.family
             elide: Text.ElideRight

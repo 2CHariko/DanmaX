@@ -220,6 +220,9 @@ if(DANMAKU_BUILD_APP)
     file(GLOB fluent_icons CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fluent/*.svg")
     qt_add_resources(danmaku_runtime fluent_icons PREFIX "/fluent"
         BASE "${CMAKE_SOURCE_DIR}/resources/fluent" FILES ${fluent_icons})
+    qt_add_resources(danmaku_runtime popup_shaders PREFIX "/shaders"
+        BASE "${CMAKE_SOURCE_DIR}/resources/shaders"
+        FILES "${CMAKE_SOURCE_DIR}/resources/shaders/popup.frag.qsb")
     add_dependencies(danmaku_runtime danmax_icon)
     qt_add_resources(danmaku_runtime app_branding PREFIX "/branding"
         BASE "${DANMAX_ICON_DIR}" FILES "${DANMAX_ICON_DIR}/DanmaX.png")

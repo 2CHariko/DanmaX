@@ -15,8 +15,17 @@ ApplicationWindow {
     Item { id: anchor; x: 300; y: 44; width: 208; height: 32 }
     AppMenu {
         objectName: "menu"; parent: anchor; anchorItem: anchor
-        MenuItem { text: "显示弹幕"; checkable: true; checked: true }
-        MenuItem { text: "搜索弹幕" }
+        AppMenuItem { text: "显示弹幕"; checkable: true; checked: true }
+        AppMenuItem { text: "搜索弹幕" }
+    }
+    AppFlyout {
+        id: tall; objectName: "tallFlyout"; anchorItem: anchor
+        body: Item {
+            width: parent ? parent.width : 0
+            implicitHeight: 700
+            Button { id: last; y: 650; text: "设置" }
+        }
+        onOpened: reveal(last)
     }
 }
 )", QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/SurfaceProbe.qml")));
@@ -70,10 +79,283 @@ ApplicationWindow {
         QCOMPARE(choice->property("popupRevealProgress").toReal(), 1.0);
         QCOMPARE(menu->property("revealProgress").toReal(), 1.0);
         QVERIFY(comboFrames.size() <= 1 && menuFrames.size() <= 1);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        auto* tall = window->findChild<QObject*>("tallFlyout"); QVERIFY(tall);
+        QVERIFY(QMetaObject::invokeMethod(tall, "open"));
+        QTRY_VERIFY(tall->property("opened").toBool());
+        auto* view = tall->findChild<QQuickItem*>("flyoutViewport"); QVERIFY(view);
+        QVERIFY(view->property("interactive").toBool());
+        QVERIFY(view->property("contentY").toReal() > 0);
+        QVERIFY(view->height() + view->property("contentY").toReal() >= 680);
+        QVERIFY(QMetaObject::invokeMethod(tall, "close"));
         QVERIFY(QMetaObject::invokeMethod(window, "motion", Q_ARG(QVariant, true)));
         QCOMPARE(warnings.size(), 0);
         window->close();
     }
+
+void UiWorkflowTests::popupMaterialAndHitArea() {
+    const auto originalTheme = QGuiApplication::styleHints()->colorScheme();
+    const auto cursor = QCursor::pos();
+    const auto restore = qScopeGuard([=] {
+        QGuiApplication::styleHints()->setColorScheme(originalTheme);
+        QCursor::setPos(cursor);
+    });
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls.FluentWinUI3
+import "components"
+import "theme"
+ApplicationWindow {
+    id: host
+    visible: true; width: 600; height: 400
+    property bool warm: true
+    property bool striped: false
+    property bool neutral: false
+    property bool transparency: true
+    Binding { target: Ui; property: "transparencyEnabled"; value: host.transparency }
+    Rectangle {
+        anchors.fill: parent
+        readonly property bool popupBackdropRoot: true
+        color: host.neutral ? "#2d3340" : host.warm ? "#e04020" : "#2040e0"
+        Row {
+            x: 128; height: parent.height
+            visible: host.striped
+            Repeater {
+                model: 20
+                Rectangle { width: 6; height: host.height; color: index % 2 ? "white" : "black" }
+            }
+        }
+        AppComboBox { objectName: "shortChoice"; x: 64; y: 90; width: 160; model: ["跟随系统", "浅色", "深色"] }
+        Item { id: anchor; x: 360; y: 140; width: 160; height: 32 }
+        AppMenu {
+            objectName: "shortMenu"; parent: anchor; anchorItem: anchor
+            AppMenuItem { objectName: "firstCommand"; text: "选择"; checkable: true; checked: true }
+            AppMenuItem { objectName: "secondCommand"; text: "关闭" }
+        }
+    }
+})", QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/PopupHitProbe.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto* choice = window->findChild<QQuickItem*>("shortChoice"); QVERIFY(choice);
+    auto* popup = choice->property("popup").value<QObject*>(); QVERIFY(popup);
+    auto* surface = popup->property("background").value<QQuickItem*>(); QVERIFY(surface);
+    auto* list = choice->property("popupList").value<QQuickItem*>(); QVERIFY(list);
+    auto* menu = window->findChild<QObject*>("shortMenu"); QVERIFY(menu);
+    auto* command = window->findChild<QQuickItem*>("firstCommand"); QVERIFY(command);
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QCursor::setPos(window->mapToGlobal(QPoint(1, 1)));
+    auto open = [](QObject* panel) {
+        QVERIFY(QMetaObject::invokeMethod(panel, "open"));
+        QTRY_VERIFY(panel->property("opened").toBool());
+    };
+    auto close = [](QObject* panel) {
+        QVERIFY(QMetaObject::invokeMethod(panel, "close"));
+        QTRY_VERIFY(!panel->property("visible").toBool());
+    };
+    open(popup);
+    QCOMPARE(list->width(), surface->width() - 8);
+    const bool gpu = surface->property("effectsAvailable").toBool();
+    QCOMPARE(surface->property("materialActive").toBool(), gpu);
+    const auto sample = [&] {
+        const auto point = surface->mapToScene(QPointF(112, 58)) * window->devicePixelRatio();
+        return window->grabWindow().pixelColor(point.toPoint());
+    };
+    const QColor warm = sample();
+    close(popup);
+    QTRY_VERIFY(!surface->property("materialActive").toBool());
+    window->setProperty("warm", false);
+    open(popup);
+    const QColor cool = sample();
+    if (gpu) {
+        QVERIFY2(warm.red() > cool.red() + 8 && cool.blue() > warm.blue() + 8,
+                 qPrintable(warm.name() + " / " + cool.name()));
+        close(popup);
+        window->setProperty("striped", true);
+        open(popup);
+        const auto image = window->grabWindow();
+        const auto pixel = [&](int x) {
+            return image.pixelColor((surface->mapToScene(QPointF(x, 58)) * window->devicePixelRatio()).toPoint()).green();
+        };
+        // Alternating 6 px stripes must lose detail, not just show through a tinted panel.
+        int low = 255, high = 0;
+        for (int x = 92; x < 140; ++x) {
+            low = std::min(low, pixel(x));
+            high = std::max(high, pixel(x));
+        }
+        QVERIFY2(high - low < 15, qPrintable(QString("contrast=%1").arg(high - low)));
+        const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+        if (!output.isEmpty()) {
+            QVERIFY(QDir().mkpath(output));
+            QVERIFY(image.save(output + "/material-stripes.png"));
+        }
+    } else {
+        QCOMPARE(warm, cool);
+    }
+    close(popup);
+    window->setProperty("striped", false);
+    window->setProperty("neutral", true);
+    const auto pitch = choice->property("popupRowHeight").toReal();
+    for (auto theme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
+        const bool dark = theme == Qt::ColorScheme::Dark;
+        QGuiApplication::styleHints()->setColorScheme(theme);
+        open(popup);
+        QCOMPARE(surface->height(), 3 * pitch + 10);
+        const auto origin = surface->mapToScene(QPointF()) * window->devicePixelRatio();
+        QVERIFY(qAbs(origin.y() - qRound(origin.y())) < 0.01);
+        auto* row = list->property("currentItem").value<QQuickItem*>(); QVERIFY(row);
+        auto* plate = row->property("background").value<QQuickItem*>(); QVERIFY(plate);
+        const auto edge = list->mapToScene(QPointF(list->width() - 10, pitch * 1.5)).toPoint();
+        QTest::mouseMove(window, list->mapToScene(QPointF(90, pitch / 2)).toPoint());
+        QTRY_COMPARE(plate->property("color").value<QColor>(), QColor(dark ? "#0AFFFFFF" : "#06000000"));
+        QTest::mouseMove(window, edge);
+        QTRY_COMPARE(plate->property("color").value<QColor>(), QColor(dark ? "#0FFFFFFF" : "#09000000"));
+        auto* hovered = choice->property("hoveredRow").value<QQuickItem*>(); QVERIFY(hovered);
+        auto* next = hovered->property("background").value<QQuickItem*>(); QVERIFY(next);
+        QCOMPARE(next->property("color"), plate->property("color"));
+        QCOMPARE(next->mapToItem(plate, QPointF()).y() - plate->height(), 4.0);
+        QTest::qWait(50);
+        const auto image = window->grabWindow();
+        const auto pixel = [&](int x, qreal y) {
+            return image.pixelColor((list->mapToScene(QPointF(x, y)) * window->devicePixelRatio()).toPoint());
+        };
+        const auto gap = pixel(110, pitch).green();
+        for (int dy : {-6, 6})
+            QVERIFY((pixel(110, pitch + dy).green() - gap) * (dark ? 1 : -1) > 3);
+        if (window->devicePixelRatio() == 1) {
+            // All four intervening pixels must be clear of both backplates.
+            for (int dy = -2; dy < 2; ++dy)
+                QVERIFY(qAbs(pixel(110, pitch + dy).green() - gap) <= 4);
+        }
+        if (gpu) {
+            int low = 255, high = 0;
+            for (int x = 90; x < 130; ++x) {
+                const int green = pixel(x, pitch * 2.5).green();
+                low = std::min(low, green);
+                high = std::max(high, green);
+            }
+            QVERIFY2(high - low >= 2 && high - low <= 6, qPrintable(QString("grain=%1").arg(high - low)));
+            const auto bg = pixel(110, pitch * 2.5);
+            QVERIFY(bg.blue() - bg.red() > 7);
+        }
+        const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+        if (!output.isEmpty()) {
+            QVERIFY(QDir().mkpath(output));
+            QVERIFY(image.save(output + (dark ? "/adjacent-dark.png" : "/adjacent-light.png")));
+        }
+        if (!dark) close(popup);
+    }
+    QTest::mouseMove(window, QPoint(1, 1));
+    window->setProperty("transparency", false);
+    QTRY_VERIFY(!surface->property("materialActive").toBool());
+    QTRY_COMPARE(sample(), surface->property("color").value<QColor>());
+    const auto edge = list->mapToScene(QPointF(list->width() - 1, pitch * 2 - 1)).toPoint();
+    QTest::mouseMove(window, edge);
+    QTRY_VERIFY(choice->property("hoveredRow").value<QQuickItem*>() != nullptr);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, edge);
+    QTRY_COMPARE(choice->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    open(menu);
+    QCOMPARE(menu->property("count").toInt(), 2);
+    QCOMPARE(menu->property("height").toReal(), command->height() * 2 + 6);
+    QCOMPARE(menu->property("leftPadding"), menu->property("rightPadding"));
+    QCOMPARE(command->width(), menu->property("width").toReal() - 2);
+    auto* second = window->findChild<QQuickItem*>("secondCommand"); QVERIFY(second);
+    QCOMPARE(command->property("textPadding").toReal(), 28.0);
+    QCOMPARE(second->property("textPadding").toReal(), 28.0);
+    auto* firstPlate = command->property("background").value<QQuickItem*>(); QVERIFY(firstPlate);
+    auto* secondPlate = second->property("background").value<QQuickItem*>(); QVERIFY(secondPlate);
+    QCOMPARE(firstPlate->x(), 4.0);
+    QCOMPARE(secondPlate->mapToItem(firstPlate, QPointF()).y() - firstPlate->height(), 4.0);
+    QSignalSpy triggered(command, SIGNAL(triggered()));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      command->mapToScene(QPointF(command->width() - 2, command->height() - 1)).toPoint());
+    QTRY_COMPARE(triggered.size(), 1);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    const auto shortWidth = menu->property("width").toReal();
+    window->setProperty("transparency", true);
+    window->setProperty("neutral", false);
+    menu->setProperty("headerText", QStringLiteral("当前来源 · ") + QString("danmaku-api.").repeated(8));
+    for (const bool red : {true, false}) {
+        window->setProperty("warm", red);
+        open(menu);
+        auto* panel = menu->property("background").value<QQuickItem*>(); QVERIFY(panel);
+        QVERIFY(panel->width() > shortWidth);
+        QVERIFY(panel->mapToScene(QPointF(panel->width(), 0)).x() <= window->width() - 11);
+        QCOMPARE(panel->property("materialActive").toBool(), gpu);
+        QTest::mouseMove(window, second->mapToScene(second->boundingRect().center()).toPoint());
+        QTest::qWait(150);
+        const auto image = window->grabWindow();
+        if (gpu) {
+            const auto point = command->mapToScene(QPointF(command->width() - 40, command->height() / 2));
+            const auto color = image.pixelColor((point * window->devicePixelRatio()).toPoint());
+            const auto delta = color.red() - color.blue();
+            QVERIFY2((red ? delta : -delta) > 4 && std::abs(delta) <= 16, qPrintable(color.name()));
+        }
+        const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+        if (!output.isEmpty())
+            QVERIFY(image.save(output + (red ? "/menu-red.png" : "/menu-blue.png")));
+        close(menu);
+    }
+    QCOMPARE(warnings.size(), 0);
+}
+
+void UiWorkflowTests::settingsThemePopup() {
+    const auto theme = QGuiApplication::styleHints()->colorScheme();
+    const auto restore = qScopeGuard([theme] { QGuiApplication::styleHints()->setColorScheme(theme); });
+    QTemporaryDir directory;
+    AppController backend(directory.path(), nullptr, {}, directory.path());
+    auto* settings = qobject_cast<SettingsStore*>(backend.settings());
+    settings->setDanmakuServers({});
+    settings->setValue("micaEnabled", true);
+    WindowBackdropController backdrop(settings, nullptr);
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.setInitialProperties({{"backend", QVariant::fromValue(&backend)}, {"selectedPage", 3},
+                                 {"backdrop", QVariant::fromValue(&backdrop)}});
+    engine.load(QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/Main.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()); QVERIFY(window);
+    backdrop.attach(window);
+    window->resize(960, 760);
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QTRY_VERIFY(!window->property("navigationRunning").toBool());
+    auto* choice = window->findChild<QQuickItem*>("settingsThemeChoice"); QVERIFY(choice);
+    auto* popup = choice->property("popup").value<QObject*>(); QVERIFY(popup);
+    auto* list = choice->property("popupList").value<QQuickItem*>(); QVERIFY(list);
+    auto* surface = popup->property("background").value<QQuickItem*>(); QVERIFY(surface);
+    const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+    for (auto scheme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
+        QGuiApplication::styleHints()->setColorScheme(scheme);
+        choice->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_F4);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        if (surface->property("effectsAvailable").toBool() && backend.uiPreferences()->property("transparencyEnabled").toBool()) {
+            auto* source = surface->property("backdrop").value<QQuickItem*>(); QVERIFY(source);
+            QCOMPARE(source->objectName(), QStringLiteral("mainScene"));
+        }
+        QTest::mouseMove(window, list->mapToScene(list->boundingRect().center()).toPoint());
+        QTRY_VERIFY(choice->property("hoveredRow").value<QQuickItem*>());
+        if (!output.isEmpty()) {
+            QVERIFY(QDir().mkpath(output));
+            QTest::qWait(100);
+            QVERIFY(window->grabWindow().save(output + (scheme == Qt::ColorScheme::Dark
+                ? "/settings-dark.png" : "/settings-light.png")));
+        }
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(choice->property("currentIndex").toInt(), 0);
+    }
+    QCOMPARE(warnings.size(), 0);
+}
 
 void UiWorkflowTests::comboSelectedItemPlacement() {
         QQmlApplicationEngine engine;
@@ -110,12 +392,17 @@ ApplicationWindow {
                         auto* item = choice->property(part).value<QQuickItem*>(); QVERIFY(item); QCOMPARE(item->opacity(), 0.0);
                     }
                     auto* selected = list->property("currentItem").value<QQuickItem*>(); QVERIFY(selected);
-                    auto* highlight = window->findChild<QQuickItem*>("comboPopupHighlight"); QVERIFY(highlight);
-                    QCOMPARE(qRound(highlight->width()), qRound(popup->property("width").toReal() - 8));
+                    auto* highlight = selected->property("background").value<QQuickItem*>(); QVERIFY(highlight);
+                    QVERIFY(highlight->property("selected").toBool());
+                    QCOMPARE(highlight->width(), popup->property("width").toReal() - 12);
+                    QCOMPARE(highlight->x(), 2.0);
+                    QCOMPARE(highlight->y(), 2.0);
+                    QCOMPARE(highlight->height(), selected->height() - 4);
+                    QCOMPARE(highlight->property("radius").toReal(), 3.0);
                     auto* indicator = selected->findChild<QQuickItem*>("comboSelectionIndicator"); QVERIFY(indicator);
-                    QCOMPARE(indicator->x(), 2.0);
+                    QCOMPARE(indicator->x(), 3.0);
                     auto* label = selected->property("contentItem").value<QQuickItem*>(); QVERIFY(label);
-                    QCOMPARE(label->x(), 12.0);
+                    QCOMPARE(label->x(), 13.0);
                     const auto rowCenter = selected->mapToGlobal(QPointF(0, selected->height() / 2));
                     const auto fieldCenter = choice->mapToGlobal(QPointF(0, choice->height() / 2));
                     QVERIFY2(std::abs(rowCenter.y() - fieldCenter.y()) <= 1.0,
@@ -319,6 +606,9 @@ void UiWorkflowTests::playbackFlyouts() {
             QVERIFY2(qAbs(bottom + 4) <= 1, qPrintable(QString::number(bottom)));
         }
         QTRY_VERIFY(popup->property("opened").toBool());
+        const auto center = button->mapToScene(button->boundingRect().center()).x();
+        const auto expected = qBound(12., center - surface->width()/2, window->width() - 12. - surface->width());
+        QVERIFY(qAbs(surface->mapToScene(QPointF()).x() - expected) <= 1);
         QVERIFY2(surface->height() > 60 && surface->opacity() > 0.9 && popup->property("opacity").toReal() > 0.9,
                  qPrintable(QString("height=%1 opacity=%2 popup=%3 implicitHeight=%4")
                                 .arg(surface->height()).arg(surface->opacity()).arg(popup->property("opacity").toReal())
@@ -327,7 +617,9 @@ void UiWorkflowTests::playbackFlyouts() {
             QCOMPARE(menu->property("currentIndex").toInt(), -1);
         } else {
             QVERIFY(action->isVisible() && action->window() == window);
-            QVERIFY(action->width() > 100);
+            QCOMPARE(popup->property("topPadding").toReal(), 15.);
+            QCOMPARE(popup->property("bottomPadding").toReal(), 17.);
+            QVERIFY(action->width() >= action->implicitWidth());
         }
         if (qEnvironmentVariableIsSet("DANMAKU_POPUP_ARTIFACTS")) {
             for (const auto theme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
@@ -403,7 +695,10 @@ ApplicationWindow {
             QVERIFY(point.x() + list->width() <= window->width() - 7);
             QVERIFY(point.y() + list->height() <= window->height() - 7);
             QVERIFY(popup->property("height").toReal() <= combo->property("popupLimit").toReal() + 1);
-            QVERIFY(bar->mapToScene(QPointF()).x() >= point.x() + list->width() + 8 - 0.01);
+            QCOMPARE(qRound(bar->mapToScene(QPointF(bar->width(), 0)).x()), qRound(point.x() + list->width()));
+            QCOMPARE(qRound(list->width()), qRound(popup->property("width").toReal()) - 8);
+            if (auto* row = list->property("currentItem").value<QQuickItem*>(); row && bar->isVisible())
+                QVERIFY(row->property("rightPadding").toReal() >= bar->width() + 8);
             QCOMPARE(qRound(bar->parentItem()->width() - bar->x() - bar->width()), 4);
         };
         QVariantList rows;

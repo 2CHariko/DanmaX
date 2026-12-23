@@ -22,7 +22,14 @@ PageFrame {
         title: I18n.settings.appearanceSection; Layout.fillWidth: true
         SettingsRow {
             title: I18n.settings.themeTitle
-            AppComboBox { model: I18n.settings.themeOptions; currentIndex: ["system","light","dark"].indexOf(page.values.theme); implicitWidth: 160; Accessible.name: I18n.settings.themeAccessible; onActivated: page.put("theme", ["system","light","dark"][currentIndex]) }
+            AppComboBox {
+                objectName: "settingsThemeChoice"
+                model: I18n.settings.themeOptions
+                currentIndex: ["system","light","dark"].indexOf(page.values.theme)
+                implicitWidth: 160
+                Accessible.name: I18n.settings.themeAccessible
+                onActivated: page.put("theme", ["system","light","dark"][currentIndex])
+            }
         }
         SettingsRow {
             title: I18n.settings.backdropTitle
@@ -190,16 +197,12 @@ PageFrame {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: resetDialog
         objectName: "resetSettingsDialog"
         title: I18n.settings.resetDialogTitle
-        modal: true
-        anchors.centerIn: Overlay.overlay
-        closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.NoButton
         footer: DialogButtonBox {
-            alignment: Qt.AlignRight
             Button {
                 objectName: "confirmResetSettings"
                 text: I18n.settings.resetBtn

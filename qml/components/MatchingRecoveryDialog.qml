@@ -3,7 +3,7 @@ import QtQuick.Controls.FluentWinUI3
 import "../theme"
 import "../i18n"
 
-Dialog {
+AppDialog {
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
     id: dialog
     objectName: "matchingRecoveryDialog"
@@ -21,13 +21,8 @@ Dialog {
         if (manualSearch) { backend.cancelOnlineSearch(); close() }
         else backend.cancelMatching()
     }
-    parent: Overlay.overlay
-    x: parent ? Math.max(8, (parent.width - width) / 2) : 0
-    y: parent ? Math.max(8, (parent.height - height) / 2) : 0
     width: parent ? Math.min(parent.width - 24, Math.round(700 * Ui.textScale)) : 700
     height: parent ? Math.min(parent.height - 24, Math.round((manualSearch ? 420 : 600) * Ui.textScale)) : (manualSearch ? 420 : 600)
-    modal: true
-    focus: true
     title: manualSearch ? I18n.matching.manualSearchTitle : I18n.matching.recoveryTitle
     closePolicy: recoveryPane.choosingXml ? Popup.NoAutoClose : Popup.CloseOnEscape
     leftPadding: 0
@@ -80,8 +75,6 @@ Dialog {
         }
     }
     Component.onCompleted: if (Ui.embeddedVideoActive && recovery.active) { task = backend.taskId; open() }
-    Binding { target: dialog.enter; property: "enabled"; value: Ui.motionEnabled }
-    Binding { target: dialog.exit; property: "enabled"; value: Ui.motionEnabled }
     contentItem: MatchingRecoveryPane {
         id: recoveryPane
         backend: dialog.backend

@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "../theme"
 import "../i18n"
 
-Dialog {
+AppDialog {
     popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
     id: dialog
     objectName: "standaloneDanmakuSearchDialog"
@@ -12,14 +12,8 @@ Dialog {
     property double task: -1
     signal openSettings()
     title: I18n.matching.standaloneSearchTitle
-    parent: Overlay.overlay
-    x: parent ? Math.max(8, (parent.width - width) / 2) : 0
-    y: parent ? Math.max(8, (parent.height - height) / 2) : 0
     width: parent ? Math.min(parent.width - 24, 720 * Ui.textScale) : 720
     height: parent ? Math.min(parent.height - 24, 640 * Ui.textScale) : 640
-    modal: true
-    focus: true
-    closePolicy: Popup.CloseOnEscape
     leftPadding: Ui.scrollInset(verticalBar.implicitWidth, padding)
     rightPadding: leftPadding
     topPadding: leftPadding
@@ -43,6 +37,7 @@ Dialog {
     }
     contentItem: ScrollView {
         id: scroll
+        readonly property bool popupBackdropRoot: true
         objectName: "standaloneSearchScroll"
         clip: true
         contentWidth: availableWidth

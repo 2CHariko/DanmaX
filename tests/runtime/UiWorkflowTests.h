@@ -96,6 +96,8 @@ private slots:
     void backdropPolicyAndPersistence();
     void backdropSurfaceLifecycle();
     void popupSurfaceAndMotion();
+    void popupMaterialAndHitArea();
+    void settingsThemePopup();
     void comboSelectedItemPlacement();
     void comboMotionAndKeyboard();
     void comboHoverDoesNotScroll();

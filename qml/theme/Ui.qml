@@ -64,7 +64,7 @@ QtObject {
     readonly property color playbackAccent: highContrast ? colors.highlight : "#60CDFF"
     readonly property color playbackBorder: highContrast ? colors.windowText : "#404040"
     readonly property color playbackHighlightText: highContrast ? colors.highlightedText : "#000000"
-    readonly property color playbackPopup: highContrast ? colors.window : "#292C34"
+    readonly property color playbackPopup: highContrast ? colors.window : "#2C2C2C"
     readonly property int navigationIconSize: Math.round(20 * textScale)
     readonly property int navigationIconGap: 12
     readonly property int navigationExpandedWidth: 200
@@ -89,25 +89,72 @@ QtObject {
     readonly property int flyoutCloseDuration: motionEnabled ? 120 : 0
     readonly property int flyoutGap: 4
     readonly property int flyoutPadding: 16
+    readonly property int flyoutTopPadding: 15
+    readonly property int flyoutBottomPadding: 17
+    readonly property int flyoutMinWidth: Math.ceil(136 * textScale)
+    readonly property int flyoutMaxWidth: Math.ceil(360 * textScale)
     readonly property int flyoutEdgeMargin: 12
+    readonly property int menuPresenterPadding: 2
+    readonly property int menuItemMarginX: 4
+    readonly property int menuItemMarginY: 2
     readonly property int menuItemInset: 11
+    readonly property int menuItemTop: 4
+    readonly property int menuItemBottom: 5
+    readonly property int menuCheckColumn: 28
+    readonly property int menuSeparatorPadding: 1
+    readonly property color watchingDivider: "#15FFFFFF"
+    readonly property color menuDivider: highContrast ? colors.windowText : dark ? watchingDivider : "#0F000000"
+    readonly property real menuChromaLimit: 16 / 255
+    readonly property real flyoutChromaLimit: 28 / 255
     readonly property int comboCloseDuration: motionEnabled ? 167 : 0
     readonly property int comboIndicatorDuration: 167
     // Both phases follow the same duration so toggling motion never yields a negative delay.
     readonly property int comboFadeDelay: Math.ceil(comboCloseDuration / 2)
     readonly property int comboFadeDuration: Math.floor(comboCloseDuration / 2)
     readonly property var comboCurve: [0, 0, 0, 1, 1, 1]
-    readonly property color popupSurface: highContrast ? colors.window : (dark ? "#292C34" : "#F9FAFC")
+    // Only explicitly marked content subtrees are safe to sample. Never capture an Overlay.
+    function popupSource(anchor) {
+        for (let item = anchor; item; item = item.parent)
+            if (item.popupBackdropRoot === true) return item
+        return null
+    }
+    property bool transparencyEnabled: false
+    readonly property color popupSurface: highContrast ? colors.window : (dark ? "#2C2C2C" : "#F9F9F9")
+    readonly property color popupTint: dark ? "#2C2C2C" : "#FCFCFC"
+    readonly property real popupDarkLuminosityOpacity: 0.96
+    readonly property real popupDarkTintOpacity: 0.15
+    readonly property real popupLightLuminosityOpacity: 0.85
+    readonly property real popupLightTintOpacity: 0
+    readonly property int popupBlurMax: 40
+    readonly property real popupBlurMultiplier: 1
+    readonly property int popupInset: 4
+    readonly property int comboListPadding: 5
+    readonly property int comboRowMinimum: 37
+    readonly property int comboOptionInset: 2
+    readonly property int comboOptionRadius: 3
+    readonly property int comboTextInset: comboOptionInset + 11
+    readonly property int comboTextTop: comboOptionInset + 5
+    readonly property int comboTextBottom: comboOptionInset + 7
+    readonly property int dialogPadding: 24
+    readonly property int dialogTitleGap: 12
+    readonly property int dialogTitleSize: Math.round(20 * textScale)
+    readonly property color dialogSurface: highContrast ? colors.window : (dark ? "#2B2B2B" : "#FFFFFF")
+    readonly property color dialogScrim: highContrast ? "transparent" : "#4D000000"
+    readonly property color popupFocus: highContrast ? colors.windowText : textColor
+    readonly property color watchingHover: "#0FFFFFFF"
+    readonly property color watchingPressed: "#0BFFFFFF"
     readonly property color popupBorder: highContrast ? colors.windowText
         : dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
-    readonly property color popupItemHover: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.035))
-    readonly property color popupItemPressed: highContrast ? colors.highlight : (dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.055))
-    readonly property color popupShadowColor: Qt.rgba(0, 0, 0, dark ? 0.32 : 0.16)
-    readonly property int popupShadowBlur: 12
-    readonly property int popupShadowOffset: 3
+    readonly property color flyoutStrokeDark: "#33000000"
+    readonly property color flyoutStroke: dark ? flyoutStrokeDark : "#0F000000"
+    readonly property color popupItemHover: highContrast ? colors.highlight : (dark ? "#0FFFFFFF" : "#09000000")
+    readonly property color popupItemPressed: highContrast ? colors.highlight : (dark ? "#0BFFFFFF" : "#06000000")
+    readonly property color comboTertiaryFill: highContrast ? colors.highlight : (dark ? "#0AFFFFFF" : "#06000000")
+    readonly property color popupShadowColor: Qt.rgba(0, 0, 0, dark ? 0.36 : 0.15)
+    readonly property color popupAmbientColor: Qt.rgba(0, 0, 0, dark ? 0.28 : 0.12)
+    readonly property int popupShadowBlur: 8
+    readonly property int popupShadowOffset: 4
     readonly property int popupEdgeMargin: 20
-    readonly property int popupItemPadding: 8
-    readonly property int popupTextInset: 12
     readonly property int scrollGap: 8
     property bool autoHideScrollBars: true
     readonly property int scrollHitSize: 16

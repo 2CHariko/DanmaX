@@ -1,7 +1,7 @@
 # 下拉原地展开与 Acrylic 最小验证
 
 > [!NOTE]
-> **文档状态：独立技术探针**。当前正式组件暂缓接入真实 Acrylic，采用 `PopupSurface` 纯色回退；见 [FluentWinUI3 界面设计系统](../../ui/ui-design-system.md)。
+> **文档状态：历史技术探针**。本文记录独立窗口原生 Acrylic 的实验。正式组件现由 `PopupSurface` 管理 Qt 应用内合成和纯色回退。当前行为见 [FluentWinUI3 界面设计系统](../../ui/ui-design-system.md)。
 
 日期：2026-10-17。独立验证程序，默认关闭；本轮未替换正式 AppComboBox、AppMenu、主窗口材质或播放器代码。
 

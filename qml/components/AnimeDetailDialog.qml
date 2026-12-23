@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "../theme"
 import "../i18n"
 
-Dialog {
+AppDialog {
     id: dialogRoot
     objectName: "animeDetailDialog"
     property var detail: ({})
@@ -115,14 +115,8 @@ Dialog {
     signal watchNowRequested(string animeTitle)
     signal episodeSelected(string animeTitle, string episodeTitle, real episodeNumber)
 
-    parent: Overlay.overlay
-    x: parent ? Math.max(8, (parent.width - width) / 2) : 0
-    y: parent ? Math.max(8, (parent.height - height) / 2) : 0
     width: parent ? Math.min(parent.width - 24, Math.round(780 * Ui.textScale)) : 780
     height: parent ? Math.min(parent.height - 24, Math.round(620 * Ui.textScale)) : 620
-    modal: true
-    focus: true
-    closePolicy: Popup.CloseOnEscape
     visible: ownerVisible && (requested || hasValidDetail || loading || error.length > 0)
     title: (detail && detail.title) || I18n.home.heroDetails
     header: null
@@ -142,12 +136,11 @@ Dialog {
             onClicked: dialogRoot.closeRequested()
         }
     }
-    Binding { target: dialogRoot.enter; property: "enabled"; value: Ui.motionEnabled }
-    Binding { target: dialogRoot.exit; property: "enabled"; value: Ui.motionEnabled }
     ContentReveal { id: headerReveal; target: detailHeader }
 
     contentItem: ScrollView {
         id: detailScroll
+        readonly property bool popupBackdropRoot: true
         Accessible.name: dialogRoot.title
         clip: true
         padding: 0

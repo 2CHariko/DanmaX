@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import "../theme"
+import "../i18n"
 
 Popup {
     id: flyout
@@ -14,26 +15,60 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
     margins: Ui.flyoutEdgeMargin
     padding: Ui.flyoutPadding
+    topPadding: Ui.flyoutTopPadding
+    bottomPadding: Ui.flyoutBottomPadding
     leftInset: 0; rightInset: 0; topInset: 0; bottomInset: 0
     x: motion.offsetX
     y: motion.offsetY
     height: motion.extent
     opacity: Math.min(1, motion.progress * 3)
-    implicitWidth: Math.max(200, Math.min(240 * Ui.textScale, body.implicitWidth + 2 * padding))
-    implicitHeight: body.implicitHeight + 2 * padding
-    background: PopupSurface { watchingTheme: flyout.watchingTheme }
+    implicitWidth: Math.min(motion.maxWidth, Math.max(Ui.flyoutMinWidth,
+        Math.ceil(body.implicitWidth + leftPadding + rightPadding)))
+    implicitHeight: body.implicitHeight + topPadding + bottomPadding
+    onAboutToShow: viewport.contentY = 0
+    function reveal(item) {
+        const top = item.mapToItem(viewport.contentItem, 0, 0).y
+        viewport.contentY = Math.max(0, Math.min(top, Math.max(viewport.contentY,
+            top + item.height - viewport.height)))
+    }
+    background: PopupSurface {
+        chromaLimit: Ui.flyoutChromaLimit
+        watchingTheme: flyout.watchingTheme
+        anchorItem: flyout.anchorItem
+        fullHeight: motion.fullHeight
+        revealTop: -motion.bodyY
+    }
     enter: motion.opening
     exit: motion.closing
     contentItem: PopupMotion {
         id: motion
         popup: flyout
         anchorItem: flyout.anchorItem
-        centered: true
-        Item {
+        Flickable {
+            id: viewport
+            objectName: "flyoutViewport"
             width: motion.width
             height: motion.bodyHeight
             y: motion.bodyY
-            data: [flyout.body]
+            contentWidth: width
+            contentHeight: flyout.body.implicitHeight
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            Item {
+                width: viewport.width
+                height: viewport.contentHeight
+                data: [flyout.body]
+            }
+            ScrollBar.vertical: AppScrollBar {
+                viewport: viewport
+                parent: motion.parent
+                wheelRegion: motion.parent
+                y: motion.y + viewport.y
+                visible: flyout.opened && viewport.interactive
+                watchingTheme: flyout.watchingTheme
+                Accessible.name: I18n.common.optionsScrollBarAccessible
+            }
         }
     }
 }

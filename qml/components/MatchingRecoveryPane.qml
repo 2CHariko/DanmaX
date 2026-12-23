@@ -7,6 +7,7 @@ import "../i18n"
 
 Item {
     id: pane
+    readonly property bool popupBackdropRoot: true
     required property QtObject backend
     readonly property QtObject recovery: backend.automatic.recovery
     property bool manualSearch: false

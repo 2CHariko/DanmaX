@@ -266,16 +266,13 @@ ColumnLayout {
     }
 
     // 6. 二次确认删除对话框
-    Dialog {
+    AppDialog {
         id: deleteDialog
         objectName: "deleteCachedDanmakuDialog"
         title: I18n.cache.deleteDialogTitle
-        modal: true
         width: Math.min(420, Overlay.overlay ? Overlay.overlay.width - 24 : 400)
-        closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.NoButton
         footer: DialogButtonBox {
-            alignment: Qt.AlignRight
             Button {
                 objectName: "confirmDeleteCachedDanmaku"
                 text: I18n.cache.deleteBtn

@@ -59,19 +59,15 @@ SettingsSection {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: serverDialog
         objectName: "danmakuServerDialog"
         popupType: Ui.embeddedVideoActive ? Popup.Window : Popup.Item
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
         width: Overlay.overlay ? Math.min(Overlay.overlay.width - 32, 540) : 540
         height: Overlay.overlay ? Math.min(implicitHeight, Math.max(0, Overlay.overlay.height - 2 * Ui.scrollGap)) : implicitHeight
         title: I18n.settings.serverDialogTitle
         leftPadding: Ui.scrollInset(serverVerticalBar.implicitWidth, padding)
         rightPadding: leftPadding
-        closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.NoButton
         onRejected: serverEditor.reload()
         onClosed: if (!serverDialog.visible) serverEditor.reload()

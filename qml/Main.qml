@@ -16,6 +16,7 @@ ApplicationWindow {
     Binding { target: Ui; property: "micaActive"; value: root.backdrop ? root.backdrop.effectiveMica : false }
     Binding { target: Ui; property: "systemAnimationsEnabled"; value: root.backend.uiPreferences.animationsEnabled }
     Binding { target: Ui; property: "autoHideScrollBars"; value: root.backend.uiPreferences.autoHideScrollBars }
+    Binding { target: Ui; property: "transparencyEnabled"; value: root.backend.uiPreferences.transparencyEnabled }
     property alias selectedPage: pages.selectedPage
     readonly property bool navigationRunning: pages.transitionRunning || navPane.indicatorMoving
     readonly property bool navigationMotion: visible && visibility !== Window.Minimized
@@ -73,6 +74,7 @@ ApplicationWindow {
 
     Item {
         id: mainScene
+        readonly property bool popupBackdropRoot: true
         objectName: "mainScene"
         anchors.fill: parent
         Rectangle {
