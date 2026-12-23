@@ -62,9 +62,9 @@ ColumnLayout {
             Button {
                 id: prevRangeBtn
                 objectName: "animeEpisodesPrevious"
-                icon.source: Ui.icon("chevron-left")
-                icon.width: 16
-                icon.height: 16
+                icon.source: Ui.icon("chevron-left-16")
+                icon.width: Ui.layout.iconCompact
+                icon.height: Ui.layout.iconCompact
                 display: AbstractButton.IconOnly
                 Accessible.name: I18n.home.previousEpisodeRange
                 ToolTip.visible: hovered
@@ -94,9 +94,9 @@ ColumnLayout {
             Button {
                 id: nextRangeBtn
                 objectName: "animeEpisodesNext"
-                icon.source: Ui.icon("chevron-right")
-                icon.width: 16
-                icon.height: 16
+                icon.source: Ui.icon("chevron-right-16")
+                icon.width: Ui.layout.iconCompact
+                icon.height: Ui.layout.iconCompact
                 display: AbstractButton.IconOnly
                 Accessible.name: I18n.home.nextEpisodeRange
                 ToolTip.visible: hovered

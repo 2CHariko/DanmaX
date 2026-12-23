@@ -90,9 +90,9 @@ PageFrame {
             }
             FluentIcon {
                 anchors.centerIn: parent
-                width: information.idle ? 48 * Ui.textScale : 72; height: width
-                visible: page.player.coverUrl.length === 0 && !Ui.highContrast
-                source: Ui.icon(page.player.video ? "window" : "play")
+                width: information.idle ? Ui.layout.iconPlaceholder * Ui.textScale : Ui.layout.iconCover; height: width
+                visible: page.player.coverUrl.length === 0
+                source: Ui.icon(page.player.video ? "movies-and-tv" : "play-48")
                 fillMode: Image.PreserveAspectFit
             }
         }

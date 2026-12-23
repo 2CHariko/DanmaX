@@ -99,10 +99,10 @@ Item {
                         spacing: 10
 
                         FluentIcon {
-                            visible: !Ui.highContrast
+                            contrastColor: Ui.colors.windowText
                             source: Ui.icon("info")
-                            Layout.preferredWidth: 20
-                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: Ui.layout.iconStandard
+                            Layout.preferredHeight: Ui.layout.iconStandard
                             Layout.alignment: Qt.AlignVCenter
                         }
 
@@ -209,10 +209,10 @@ Item {
                         spacing: 8
 
                         FluentIcon {
-                            visible: !Ui.highContrast
+                            contrastColor: Ui.colors.windowText
                             source: Ui.icon("cloud")
-                            Layout.preferredWidth: 20
-                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: Ui.layout.iconStandard
+                            Layout.preferredHeight: Ui.layout.iconStandard
                             Layout.alignment: Qt.AlignVCenter
                         }
 
@@ -254,7 +254,7 @@ Item {
             // 4. 本地 XML 兜底卡片
             SettingsRow {
                 visible: pane.allowLocalXml
-                iconSource: Ui.icon("open")
+                iconSource: Ui.icon("folder-open")
                 title: I18n.matching.localXmlTitle
                 description: I18n.matching.localXmlDesc
 

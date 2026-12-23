@@ -2,8 +2,33 @@
 param([string] $Baseline = '19c69bc', [switch] $Test)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath("$PSScriptRoot/..")
+$aboutPage = Get-Content -LiteralPath "$root/qml/pages/AboutPage.qml" -Raw
+$feedbackIcons = @{ reportBugCard = 'bug'; suggestFeatureCard = 'lightbulb'; discussionsCard = 'chat-multiple' }
+foreach ($card in $feedbackIcons.Keys) {
+    $icon = $feedbackIcons[$card]
+    if ($aboutPage -notmatch ('objectName:\s*"{0}"[^{{}}]*iconSource:\s*Ui\.icon\("{1}"\)' -f $card, $icon)) {
+        throw "关于页 $card 应使用 $icon 图标。"
+    }
+}
 $base = git -C $root rev-parse --verify --end-of-options "$Baseline^{commit}"
 if ($LASTEXITCODE) { throw '无法解析基线提交。' }
+$iconContracts = @{
+    'shell/NavigationPane.qml' = @('I18n.nav.media, icon: "library"')
+    'features/anime/AnimeDetailHeader.qml' = @('Ui.icon("search-16")')
+    'features/danmaku/MatchingRecoveryPane.qml' = @('Ui.icon("folder-open")')
+    'pages/PlayerPage.qml' = @('page.player.video ? "movies-and-tv"')
+    'features/toolbar/ToolbarActions.qml' = @(
+        'Ui.icon("broom-16")', 'Ui.icon("developer-board-16")', 'Ui.icon("window-16")',
+        'root.manualMode ? "rewind-16" : "chevron-left-16"',
+        'root.manualMode ? "fast-forward-16" : "chevron-right-16"'
+    )
+}
+foreach ($path in $iconContracts.Keys) {
+    $body = Get-Content -LiteralPath "$root/qml/$path" -Raw
+    foreach ($expected in $iconContracts[$path]) {
+        if (!$body.Contains($expected)) { throw "请检查 $path 的图标映射 $expected" }
+    }
+}
 function Get-ContractNames([string[]] $Lines) {
     foreach ($line in $Lines) {
         if ($line -match 'objectName:\s*"([^"]+)"') { "object $($Matches[1])" }

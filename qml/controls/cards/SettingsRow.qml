@@ -34,10 +34,10 @@ Control {
 
             FluentIcon {
                 id: iconItem
-                visible: row.iconSource.length > 0 && !Ui.highContrast
+                visible: row.iconSource.length > 0
                 source: row.iconSource
-                Layout.preferredWidth: 20
-                Layout.preferredHeight: 20
+                Layout.preferredWidth: Ui.layout.iconStandard
+                Layout.preferredHeight: Ui.layout.iconStandard
                 fillMode: Image.PreserveAspectFit
                 Layout.alignment: Qt.AlignVCenter
             }

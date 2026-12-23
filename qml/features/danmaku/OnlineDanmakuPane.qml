@@ -133,9 +133,9 @@ ColumnLayout {
 
             ToolButton {
                 visible: keyword.text.length > 0 && !pane.library.busy
-                icon.source: Ui.icon("dismiss")
-                icon.width: Math.round(14 * Ui.textScale)
-                icon.height: Math.round(14 * Ui.textScale)
+                icon.source: Ui.icon("dismiss-16")
+                icon.width: Math.round(Ui.layout.iconCompact * Ui.textScale)
+                icon.height: Math.round(Ui.layout.iconCompact * Ui.textScale)
                 display: AbstractButton.IconOnly
                 text: I18n.online.clearKeyword
                 ToolTip.visible: hovered

@@ -112,6 +112,24 @@
 
 ## 5. 原生系统文件对话框与 Fluent SVG 图标资产
 
+### 图标选用与尺寸
+
+微软为 [Segoe Fluent Icons 字体](https://learn.microsoft.com/en-us/windows/apps/design/iconography/segoe-fluent-icons-font)推荐 16、20、24、32、40、48、64 的字号。项目将此序列用作 SVG 逻辑尺寸的参考，优先使用尺寸匹配的官方原稿。保留 Qt 官方控件的默认尺寸和滚动条专用 12 像素箭头。
+
+| `Ui.layout` 属性 | 基准尺寸 | 使用位置 |
+|---|---:|---|
+| `iconCompact` | 16 | 紧凑操作、标题栏、悬浮工具栏和外链标记 |
+| `iconStandard` | 20 | 卡片和导航，导航随文字缩放 |
+| `iconPlayback` | 32 | 播放栏主按钮 |
+| `iconPlaceholder` | 48 | 拖放提示和空闲占位 |
+| `iconCover` | 64 | 无封面的播放任务 |
+
+按操作含义选图。媒体库用 Library，弹幕匹配用 Search，本地 XML 用 Folder Open。工具栏用 Broom 清屏、Developer Board 切换调试信息、Window 打开主窗口。独立播放时用双箭头跳转 5 秒，同步模式用单箭头调整 0.5 秒偏移。提示和无障碍名称须说明步长。
+
+高对比度下，标准控件沿用系统样式。独立图标使用系统前景色作为 SVG 蒙版填色，软件渲染时按前景色亮度选择浅色或深色稿。修改图标后运行 `scripts/verify-fluent-assets.ps1`，并验证按钮状态与键盘焦点。
+
+### 图标资源与系统对话框
+
 `PlaybackFileDialogs.qml` 管理主窗口的视频、独立 XML、替换 XML 和播放器程序选择。独立 XML 绑定播放上下文，替换 XML 绑定来源会话与任务编号。请求失效时关闭选择器，迟到的结果不能替换弹幕或触发导航。
 
 - **Windows 原生文件选择器**：本地文件与目录的打开/保存必须使用系统原生对话框，**严禁设置 `DontUseNativeDialog` 或在原生创建失败时回退 Qt 绘制的非原生对话框**。绑定任务的对话框在任务失效、换片或所属匹配窗关闭时立即作废请求并请求关窗，迟到结果一律拒绝；无法满足窗口归属或关闭契约时使用 Windows SDK 原生适配并在失败时报告错误。

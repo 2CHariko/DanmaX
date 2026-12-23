@@ -221,8 +221,8 @@ SettingsSection {
                                             objectName: "serverUp" + serverRow.index
                                             enabled: serverRow.index > 0
                                             icon.source: Ui.icon("chevron-up")
-                                            icon.width: 22
-                                            icon.height: 22
+                                            icon.width: Ui.layout.iconStandard
+                                            icon.height: Ui.layout.iconStandard
                                             leftPadding: 4
                                             rightPadding: 4
                                             topPadding: 4
@@ -241,8 +241,8 @@ SettingsSection {
                                             objectName: "serverDown" + serverRow.index
                                             enabled: serverRow.index < serverModel.count - 1
                                             icon.source: Ui.icon("chevron-down")
-                                            icon.width: 22
-                                            icon.height: 22
+                                            icon.width: Ui.layout.iconStandard
+                                            icon.height: Ui.layout.iconStandard
                                             leftPadding: 4
                                             rightPadding: 4
                                             topPadding: 4
@@ -260,8 +260,8 @@ SettingsSection {
                                             id: removeBtn
                                             objectName: "serverRemove" + serverRow.index
                                             icon.source: Ui.icon("delete")
-                                            icon.width: 20
-                                            icon.height: 20
+                                            icon.width: Ui.layout.iconStandard
+                                            icon.height: Ui.layout.iconStandard
                                             leftPadding: 4
                                             rightPadding: 4
                                             topPadding: 4

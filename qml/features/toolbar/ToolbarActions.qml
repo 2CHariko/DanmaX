@@ -31,7 +31,7 @@ Flow {
     readonly property bool buttonHeld: playbackBtn.pressed || exitBtn.pressed || toggleDanmakuBtn.pressed
         || stepDecBtn.pressed || offsetResetBtn.pressed || stepIncBtn.pressed || opacityBtn.pressed
         || fontDecBtn.pressed || fontIncBtn.pressed || clearBtn.pressed || debugBtn.pressed
-        || settingsBtn.pressed || pinBtn.pressed
+        || mainWindowBtn.pressed || pinBtn.pressed
 
     // An item popup is clamped into this short HWND and can cover its button.
     // Keep the official ToolTip style in a non-activating native tooltip window.
@@ -74,8 +74,8 @@ Flow {
         leftPadding: 4; rightPadding: 4; topPadding: 4; bottomPadding: 4
         implicitWidth: 34
         implicitHeight: 34
-        icon.width: 18
-        icon.height: 18
+        icon.width: Ui.layout.iconCompact
+        icon.height: Ui.layout.iconCompact
         display: AbstractButton.IconOnly
     }
 
@@ -107,7 +107,7 @@ Flow {
         id: playbackBtn
         objectName: "toolbarPlaybackButton"
         visible: root.manualMode
-        icon.source: Ui.icon(root.playing ? "pause" : "play")
+        icon.source: Ui.icon(root.playing ? "pause-16" : "play-16")
         Accessible.name: root.completed ? I18n.toolbar.replayPlayback
             : root.playing ? I18n.toolbar.pausePlayback : I18n.toolbar.resumePlayback
         onClicked: root.togglePlayback()
@@ -115,7 +115,7 @@ Flow {
     IconAction {
         id: exitBtn
         objectName: "toolbarExitButton"
-        icon.source: Ui.icon("stop")
+        icon.source: Ui.icon("stop-16")
         Accessible.name: root.embeddedVideo ? I18n.nowPlaying.endEmbedded
             : root.ownsPlayer ? I18n.nowPlaying.endOwnedPlayer
             : root.manualMode ? I18n.nowPlaying.endStandalone : I18n.nowPlaying.endSession
@@ -127,7 +127,7 @@ Flow {
         id: toggleDanmakuBtn
         checkable: true
         checked: root.danmakuVisible
-        icon.source: Ui.icon(checked ? "eye" : "eye-off")
+        icon.source: Ui.icon(checked ? "eye-16" : "eye-off-16")
         Accessible.name: I18n.toolbar.toggleDanmaku
         tipText: checked ? I18n.toolbar.danmakuShown : I18n.toolbar.danmakuHidden
         onClicked: root.toggleDanmaku()
@@ -146,9 +146,9 @@ Flow {
             leftPadding: 2; rightPadding: 2; topPadding: 2; bottomPadding: 2
             implicitWidth: 28
             implicitHeight: 34
-            icon.source: Ui.icon("chevron-left")
-            icon.width: 16
-            icon.height: 16
+            icon.source: Ui.icon(root.manualMode ? "rewind-16" : "chevron-left-16")
+            icon.width: Ui.layout.iconCompact
+            icon.height: Ui.layout.iconCompact
             display: AbstractButton.IconOnly
             Accessible.name: root.manualMode ? I18n.toolbar.seekBack : I18n.toolbar.offsetDec
             ToolbarTip {
@@ -168,9 +168,9 @@ Flow {
             leftPadding: 6; rightPadding: 6; topPadding: 2; bottomPadding: 2
             implicitHeight: 34
             readonly property real offsetVal: root.settings && root.settings.values.timeOffset ? root.settings.values.timeOffset : 0.0
-            icon.source: Ui.icon("timer")
-            icon.width: 16
-            icon.height: 16
+            icon.source: Ui.icon("timer-16")
+            icon.width: Ui.layout.iconCompact
+            icon.height: Ui.layout.iconCompact
             text: root.manualMode ? root.formatTime(root.position)
                 : (offsetVal >= 0 ? "+" : "") + offsetVal.toFixed(1) + "s"
             display: AbstractButton.TextBesideIcon
@@ -193,9 +193,9 @@ Flow {
             leftPadding: 2; rightPadding: 2; topPadding: 2; bottomPadding: 2
             implicitWidth: 28
             implicitHeight: 34
-            icon.source: Ui.icon("chevron-right")
-            icon.width: 16
-            icon.height: 16
+            icon.source: Ui.icon(root.manualMode ? "fast-forward-16" : "chevron-right-16")
+            icon.width: Ui.layout.iconCompact
+            icon.height: Ui.layout.iconCompact
             display: AbstractButton.IconOnly
             Accessible.name: root.manualMode ? I18n.toolbar.seekForward : I18n.toolbar.offsetInc
             ToolbarTip {
@@ -218,9 +218,9 @@ Flow {
         flat: true
         leftPadding: 6; rightPadding: 6; topPadding: 2; bottomPadding: 2
         implicitHeight: 34
-        icon.source: Ui.icon("transparency-square")
-        icon.width: 16
-        icon.height: 16
+        icon.source: Ui.icon("transparency-square-16")
+        icon.width: Ui.layout.iconCompact
+        icon.height: Ui.layout.iconCompact
         text: Math.round((root.settings && root.settings.values.opacity ? root.settings.values.opacity : 0.85) * 100) + "%"
         display: AbstractButton.TextBesideIcon
         Accessible.name: I18n.toolbar.opacityTitle
@@ -296,20 +296,20 @@ Flow {
 
     Divider {}
 
-    // 5. 一键清屏（官方 Fluent delete 图标）
+    // 5. 一键清屏
     IconAction {
         id: clearBtn
-        icon.source: Ui.icon("delete")
+        icon.source: Ui.icon("broom-16")
         Accessible.name: I18n.toolbar.clearActive
         onClicked: root.clearActiveDanmaku()
     }
 
-    // 6. 性能/HUD 调试指标开关（官方 Fluent info 图标）
+    // 6. 性能/HUD 调试指标开关
     IconAction {
         id: debugBtn
         checkable: true
         checked: root.settings && root.settings.values.debug ? true : false
-        icon.source: Ui.icon("info")
+        icon.source: Ui.icon("developer-board-16")
         Accessible.name: I18n.toolbar.toggleDebug
         onClicked: {
             if (root.settings) {
@@ -319,10 +319,10 @@ Flow {
         }
     }
 
-    // 7. 打开主控制面板（官方 Fluent settings 图标）
+    // 7. 打开主控制面板
     IconAction {
-        id: settingsBtn
-        icon.source: Ui.icon("settings")
+        id: mainWindowBtn
+        icon.source: Ui.icon("window-16")
         Accessible.name: I18n.toolbar.openMainWindow
         onClicked: root.showMainWindow()
     }
@@ -335,7 +335,7 @@ Flow {
         objectName: "toolbarPinButton"
         checkable: true
         checked: root.pinned
-        icon.source: Ui.icon(root.pinned ? "pin" : "pin-off")
+        icon.source: Ui.icon(root.pinned ? "pin-16" : "pin-off-16")
         Accessible.name: root.pinned ? I18n.toolbar.unpinToolbar : I18n.toolbar.pinToolbar
         ToolbarTip {
             objectName: "toolbarPinTooltip"

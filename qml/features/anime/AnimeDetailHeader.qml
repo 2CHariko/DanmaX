@@ -147,9 +147,9 @@ Rectangle {
                 Button {
                     id: watchNowBtn
                     highlighted: true
-                    icon.source: Ui.icon("play")
-                    icon.width: 16
-                    icon.height: 16
+                    icon.source: Ui.icon("search-16")
+                    icon.width: Ui.layout.iconCompact
+                    icon.height: Ui.layout.iconCompact
                     text: I18n.home.searchDanmakuTitle
                     font.weight: Font.DemiBold
                     Accessible.name: text

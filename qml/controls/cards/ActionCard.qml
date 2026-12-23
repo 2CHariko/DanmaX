@@ -35,10 +35,11 @@ ItemDelegate {
 
         FluentIcon {
             id: iconItem
-            visible: card.iconSource.length > 0 && !Ui.highContrast
+            visible: card.iconSource.length > 0
             source: card.iconSource
-            Layout.preferredWidth: 20
-            Layout.preferredHeight: 20
+            contrastColor: card.useHighlightText ? Ui.colors.highlightedText : Ui.colors.windowText
+            Layout.preferredWidth: Ui.layout.iconStandard
+            Layout.preferredHeight: Ui.layout.iconStandard
             fillMode: Image.PreserveAspectFit
             Layout.alignment: Qt.AlignVCenter
         }
@@ -68,13 +69,14 @@ ItemDelegate {
         }
 
         FluentIcon {
-            visible: card.isExternal && !Ui.highContrast
-            Layout.preferredWidth: 14
-            Layout.preferredHeight: 14
+            visible: card.isExternal
+            Layout.preferredWidth: Ui.layout.iconCompact
+            Layout.preferredHeight: Ui.layout.iconCompact
             Layout.alignment: Qt.AlignVCenter
-            source: Ui.icon("open")
+            source: Ui.icon("open-16")
+            contrastColor: card.useHighlightText ? Ui.colors.highlightedText : Ui.colors.windowText
             fillMode: Image.PreserveAspectFit
-            opacity: 0.7
+            opacity: Ui.highContrast ? 1 : 0.7
             Accessible.ignored: true
         }
     }

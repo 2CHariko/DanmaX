@@ -75,7 +75,7 @@ PageFrame {
 
                 ActionCard {
                     objectName: "reportBugCard"
-                    iconSource: Ui.icon("logs")
+                    iconSource: Ui.icon("bug")
                     title: I18n.about.reportBugTitle
                     description: I18n.about.reportBugDesc
                     onActionTriggered: Qt.openUrlExternally("https://github.com/2CHariko/DanmaX/issues")
@@ -83,7 +83,7 @@ PageFrame {
 
                 ActionCard {
                     objectName: "suggestFeatureCard"
-                    iconSource: Ui.icon("appearance")
+                    iconSource: Ui.icon("lightbulb")
                     title: I18n.about.suggestFeatureTitle
                     description: I18n.about.suggestFeatureDesc
                     onActionTriggered: Qt.openUrlExternally("https://github.com/2CHariko/DanmaX/issues/new")
@@ -91,7 +91,7 @@ PageFrame {
 
                 ActionCard {
                     objectName: "discussionsCard"
-                    iconSource: Ui.icon("cloud")
+                    iconSource: Ui.icon("chat-multiple")
                     title: I18n.about.discussionsTitle
                     description: I18n.about.discussionsDesc
                     onActionTriggered: Qt.openUrlExternally("https://github.com/2CHariko/DanmaX/discussions")

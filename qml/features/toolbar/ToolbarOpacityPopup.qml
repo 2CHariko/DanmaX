@@ -26,10 +26,10 @@ PopupSurface {
         spacing: 8
 
         FluentIcon {
-            source: Ui.icon("transparency-square")
-            visible: !Ui.highContrast
-            Layout.preferredWidth: 18
-            Layout.preferredHeight: 18
+            source: Ui.icon("transparency-square-16")
+            contrastColor: Ui.colors.windowText
+            Layout.preferredWidth: Ui.layout.iconCompact
+            Layout.preferredHeight: Ui.layout.iconCompact
             fillMode: Image.PreserveAspectFit
             Layout.alignment: Qt.AlignVCenter
         }

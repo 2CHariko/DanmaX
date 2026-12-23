@@ -98,7 +98,7 @@ DanmaX 的默认发布格式为 **静态单 EXE**（`static-exe`），主程序�
 
 ### 5.1 Fluent System Icons
 
-项目采用微软官方开源库 Microsoft Fluent System Icons（MIT License）的 SVG 图标。现收录 **36 个原稿与 36 个深色派生稿**。其中 35 个原稿为 20 px regular 图标，另一个为滚动条使用的 12 px filled 方向箭头。
+项目采用微软官方开源库 Microsoft Fluent System Icons（MIT License）的 SVG 图标。图标包含 16、20、32、48 像素的 Regular 原稿和滚动条专用的 12 像素 Filled 方向箭头。原稿与深色派生稿逐一配对，数量以资源清单为准。
 
 - 锁定提交、原始 SVG 下载地址及原稿/派生稿 SHA-256 位于 `resources/fluent/manifest.json`，完整版权与许可见 `resources/fluent/LICENSE`，发布材料随附 `Fluent-System-Icons-LICENSE.txt`。
 - 深色派生稿仅将 `#212121` 改为 `#DEDEDE`，可通过 `scripts/prepare-fluent-assets.ps1 -Offline` 离线重建，由 `scripts/verify-fluent-assets.ps1` 校验。

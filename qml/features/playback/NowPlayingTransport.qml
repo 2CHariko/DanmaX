@@ -34,8 +34,8 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         objectName: "nowPlayingToggle"
         text: controls.player.completed ? I18n.nowPlaying.replay : controls.player.playing ? I18n.nowPlaying.pause : I18n.nowPlaying.play
-        icon.source: Ui.icon(controls.player.playing ? "pause" : "play", controls.watchingTheme || Ui.dark)
-        icon.width: 28 * Ui.textScale; icon.height: 28 * Ui.textScale
+        icon.source: Ui.icon(controls.player.playing ? "pause-32" : "play-32", controls.watchingTheme || Ui.dark)
+        icon.width: Ui.layout.iconPlayback * Ui.textScale; icon.height: Ui.layout.iconPlayback * Ui.textScale
         width: 56 * Ui.textScale; height: Math.max(48 * Ui.textScale, implicitHeight)
         display: AbstractButton.IconOnly
         enabled: controls.player.canPlay

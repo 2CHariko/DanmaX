@@ -6,7 +6,7 @@
 - **项目内隔离边界**：开发工具与依赖须落入 `.tools/`、`.deps/`、`.cache/`、`out/` 与 `.local/`（均不入库）；严禁修改永久系统 `PATH`、默认依赖外部 Qt 或引入 Boost/spdlog/vcpkg/Conan/第三方测试或 UI 库。本机 MSVC 与 Windows SDK 须在 `.local/toolchain.local.json` 显式声明，禁止静默回退；配置与构建阶段严禁自动联网；清理动作不得删除 `.local/` 或 `out/run/`。
 - **核心架构与渲染**：`src/core/` 仅依赖 C++20 标准库；采用单一单调时钟帧驱动，暂停冻结位置与寿命，跳转与换片重置状态，严禁为每条弹幕创建 `Timer`、独立线程或复杂 QML 树，严禁强制 `terminate` 工作线程。
 - **播放器拥有权与定位**：视频同步与独立弹幕为互斥任务，共用唯一引擎、覆盖层与 `SeekController`；仅控制本应用启动并核实 PID、创建时间与路径的 PotPlayer（`/new`）或 VLC 实例，严禁强杀或按进程名/标题接管用户原有播放器，严禁使用进程注入、内存扫描或剪贴板副作用。
-- **UI 与平台契约**：控制界面必须使用官方 `FluentWinUI3` 与 `Ui.qml` 语义层，所有功能图标须通过 `resources/fluent/` 使用微软官方 SVG（锁定 `manifest.json` 哈希）；本地文件/目录选择必须使用 Windows 原生对话框，严禁 `DontUseNativeDialog` 或回退 Qt 非原生界面。
+- **UI 与平台契约**：控制界面必须使用官方 `FluentWinUI3` 与 `Ui.qml` 语义层，功能图标尺寸使用 `Ui.layout` 语义值，按操作含义选图，变更后运行 `scripts/verify-fluent-assets.ps1`。所有功能图标须通过 `resources/fluent/` 使用微软官方 SVG（锁定 `manifest.json` 哈希）；本地文件/目录选择必须使用 Windows 原生对话框，严禁 `DontUseNativeDialog` 或回退 Qt 非原生界面。
 - **组件边界**。`shell/` 负责路由与跨页装配，`windows/` 管理独立窗口，`pages/` 组合业务组件。页面和业务子控件按需接收模型、状态和操作信号。`controls/` 禁止依赖业务层和应用控制器。通过 `Ui` 访问颜色、布局、动效、弹窗与滚动语义。只使用 Qt 公开控件属性。新增或移动组件时同步更新 `qml/CMakeLists.txt`、导入和测试。
 - **弹窗与材质**。下拉框、命令菜单、信息浮层和模态对话框分别复用 `AppComboBox`、`AppMenu`、`AppFlyout` 和 `AppDialog`。下拉选项按 WinUI 模板分离整行命中区和内缩高亮背景，选中与悬停相邻时保留 4 个逻辑像素的间距。短列表不留滚动通道，长列表只在溢出时叠加滚动条。仅从同窗且明确标记的内容区域采样，禁止递归采样浮层或捕获桌面。遵循系统透明效果、节能、对比度和动画设置。修改材质须同步更新着色器源码与离线编译资源。按[界面设计系统](docs/ui/ui-design-system.md)验证行尾命中、键盘焦点、深浅色材质和纯色回退。Qt 应用内合成与 Windows 原生 Mica、Acrylic 分别验收。
 - **播放栏浮层**。命令、分隔线和来源标题分别复用 `AppMenuItem`、`AppMenuSeparator` 和 `AppMenuHeader`。保持整行可点击、勾选列对齐、标题不参与键盘选项导航。三个入口通过 `PopupMotion` 居中定位并避让窗边。菜单和信息浮层分别限制背景染色，验证高饱和度背景、长来源、受限高度和键盘操作。

@@ -8,7 +8,12 @@ QtObject {
     readonly property int navigationIndicatorWidth: 3
     readonly property int dragPromptMaxWidth: 640
     readonly property int sectionGap: 24
-    readonly property int navigationIconSize: Math.round(20 * textScale)
+    readonly property int iconCompact: 16
+    readonly property int iconStandard: 20
+    readonly property int iconPlayback: 32
+    readonly property int iconPlaceholder: 48
+    readonly property int iconCover: 64
+    readonly property int navigationIconSize: Math.round(iconStandard * textScale)
     readonly property int navigationIconGap: 12
     readonly property int navigationExpandedWidth: 200
     readonly property int navigationCompactWidth: Math.max(48, Math.ceil((navigationIconSize + 24) / 4) * 4)

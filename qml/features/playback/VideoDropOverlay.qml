@@ -89,11 +89,11 @@ Item {
         opacity: feedback.dragActive ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Ui.motionEnabled ? Ui.motion.dragFeedbackDuration : 0 } }
         FluentIcon {
-            source: Ui.icon("play")
-            visible: !Ui.highContrast
+            source: Ui.icon("play-48")
+            contrastColor: Ui.colors.windowText
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 48
-            Layout.preferredHeight: 48
+            Layout.preferredWidth: Ui.layout.iconPlaceholder
+            Layout.preferredHeight: Ui.layout.iconPlaceholder
             fillMode: Image.PreserveAspectFit
         }
         Label {

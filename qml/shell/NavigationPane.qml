@@ -145,7 +145,7 @@ ColumnLayout {
         model: [
             { title: I18n.nav.home, icon: "home", page: 0 },
             { title: I18n.nav.play, icon: "play", page: 1 },
-            { title: I18n.nav.media, icon: "window", page: 5 }
+            { title: I18n.nav.media, icon: "library", page: 5 }
         ]
         NavigationItem { footer: false }
     }
