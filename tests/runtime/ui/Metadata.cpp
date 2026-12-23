@@ -6,7 +6,7 @@ void UiWorkflowTests::detailPreparationLifecycle() {
         component.setData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "features/anime"
 import "theme"
 ApplicationWindow {
     id: harness; width: 1080; height: 760; visible: true
@@ -138,7 +138,7 @@ void UiWorkflowTests::coverPlaceholderWorkflow() {
         QImage cover(140, 210, QImage::Format_RGB32); cover.fill(Qt::darkCyan); QVERIFY(cover.save(coverPath));
         QQmlApplicationEngine engine; QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
         engine.loadData(
-            "import QtQuick\nimport QtQuick.Window\nimport \"components\"\nimport \"theme\"\n"
+            "import QtQuick\nimport QtQuick.Window\nimport \"features/anime\"\nimport \"theme\"\n"
             "Window { id: harness; width: 320; height: 300; visible: true\n"
             "property bool ownerVisible: true\n"
             "readonly property int animatedCovers: Ui.activeCoverPlaceholders\n"
@@ -197,7 +197,7 @@ void UiWorkflowTests::loadingPlaceholderWorkflow() {
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
-import "components"
+import "controls/feedback"
 import "theme"
 Window {
     id: harness
@@ -214,7 +214,7 @@ Window {
             loading: busy; hasContent: available; appearance: "episodes"
             onContentReady: reveal.restart()
         }
-        Rectangle { id: content; objectName: "content"; visible: available; Layout.fillWidth: true; implicitHeight: 80; color: Ui.cardBackground }
+        Rectangle { id: content; objectName: "content"; visible: available; Layout.fillWidth: true; implicitHeight: 80; color: Ui.palette.cardBackground }
         ContentReveal { id: reveal; target: content }
         Item { Layout.fillHeight: true }
     }
@@ -293,7 +293,7 @@ void UiWorkflowTests::onlineLoadingWorkflow() {
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
-import "components"
+import "features/danmaku"
 import "theme"
 ApplicationWindow {
     id: harness

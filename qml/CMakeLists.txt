@@ -16,22 +16,91 @@ if(DANMAKU_STATIC_QT)
     target_link_options(danmaku_app PRIVATE "/MAP:${CMAKE_CURRENT_BINARY_DIR}/danmaku_app.map")
 endif()
 set_source_files_properties(theme/Ui.qml i18n/I18n.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-qt_add_qml_module(danmaku_app URI DanmaX VERSION 1.0
-    QML_FILES Main.qml OverlayWindow.qml ToolbarWindow.qml theme/Ui.qml i18n/I18n.qml
-    components/ScrollBarChrome.qml components/WheelMotion.qml
-    components/PopupShadow.qml components/PopupMaterial.qml components/PopupOption.qml components/AppDialog.qml
-    components/AppMenuItem.qml components/AppMenuHeader.qml components/AppMenuSeparator.qml
-    components/PageFrame.qml components/Disclosure.qml components/AppScrollBar.qml components/VideoOpenPane.qml components/VideoDropOverlay.qml components/ExternalPlayerPane.qml components/ExternalPlayerDialog.qml components/ExternalPlayerCard.qml
-    components/NowPlayingBar.qml components/NowPlayingSeekRow.qml components/NowPlayingTransport.qml components/NowPlayingActions.qml components/CachedDanmakuDialog.qml components/PlaybackFileDialogs.qml components/DanmakuSearchDialog.qml components/FluentIcon.qml
-    components/LoadingPlaceholder.qml components/ContentReveal.qml components/CoverPlaceholder.qml
-    components/AppComboBox.qml components/AppMenu.qml components/AppFlyout.qml components/PopupMotion.qml components/PopupSurface.qml components/AnimeSearchPane.qml components/AnimeSearchField.qml
-    components/DanmakuServerSection.qml components/DanmakuServerEditor.qml components/SettingsSection.qml components/SettingsRow.qml components/NavigationPane.qml components/NavigationIndicator.qml components/FontSelector.qml
-    components/ActionCard.qml components/WindowCaptionButtons.qml components/DanmakuToolbar.qml components/ToolbarActions.qml
-    components/ToolbarOpacityPopup.qml components/ToolbarSeekPopup.qml
-    components/OnlineDanmakuPane.qml components/CachedDanmakuPane.qml components/MatchingRecoveryDialog.qml
-    components/MatchingRecoveryPane.qml components/MatchingRecoveryWindow.qml
-    components/AnimeCard.qml components/HeroBanner.qml components/AnimeRail.qml components/AnimeDetailDialog.qml components/AnimeEpisodeSection.qml
-    components/AnimeDetailHeader.qml components/AnimeDetailTags.qml components/CachedCoverImage.qml
-    pages/HomePage.qml pages/MainPageStack.qml pages/PlayerPage.qml pages/MediaLibraryPage.qml pages/LogsPage.qml pages/SettingsPage.qml pages/AboutPage.qml)
+set(danmax_qml_files
+    Main.qml
+    controls/cards/ActionCard.qml
+    controls/cards/CardSurface.qml
+    controls/cards/Disclosure.qml
+    controls/cards/SettingsRow.qml
+    controls/cards/SettingsSection.qml
+    controls/feedback/ContentReveal.qml
+    controls/feedback/CoverPlaceholder.qml
+    controls/feedback/InfoBarSurface.qml
+    controls/feedback/LoadingPlaceholder.qml
+    controls/icons/FluentIcon.qml
+    controls/layout/PageFrame.qml
+    controls/popups/AppComboBox.qml
+    controls/popups/AppDialog.qml
+    controls/popups/AppFlyout.qml
+    controls/popups/AppMenu.qml
+    controls/popups/AppMenuHeader.qml
+    controls/popups/AppMenuItem.qml
+    controls/popups/AppMenuSeparator.qml
+    controls/popups/PopupMaterial.qml
+    controls/popups/PopupMotion.qml
+    controls/popups/PopupOption.qml
+    controls/popups/PopupShadow.qml
+    controls/popups/PopupSurface.qml
+    controls/scrolling/AppScrollBar.qml
+    controls/scrolling/ScrollBarChrome.qml
+    controls/scrolling/WheelMotion.qml
+    features/anime/AnimeCard.qml
+    features/anime/AnimeDetailDialog.qml
+    features/anime/AnimeDetailHeader.qml
+    features/anime/AnimeDetailTags.qml
+    features/anime/AnimeEpisodeSection.qml
+    features/anime/AnimeRail.qml
+    features/anime/AnimeSearchField.qml
+    features/anime/AnimeSearchPane.qml
+    features/anime/CachedCoverImage.qml
+    features/anime/HeroBanner.qml
+    features/danmaku/CachedDanmakuDialog.qml
+    features/danmaku/CachedDanmakuPane.qml
+    features/danmaku/DanmakuSearchDialog.qml
+    features/danmaku/MatchingRecoveryDialog.qml
+    features/danmaku/MatchingRecoveryPane.qml
+    features/danmaku/OnlineDanmakuPane.qml
+    features/playback/NowPlayingActions.qml
+    features/playback/NowPlayingBar.qml
+    features/playback/NowPlayingSeekRow.qml
+    features/playback/NowPlayingTransport.qml
+    features/playback/PlaybackFileDialogs.qml
+    features/playback/VideoDropOverlay.qml
+    features/playback/VideoOpenPane.qml
+    features/players/ExternalPlayerCard.qml
+    features/players/ExternalPlayerDialog.qml
+    features/players/ExternalPlayerPane.qml
+    features/settings/DanmakuServerEditor.qml
+    features/settings/DanmakuServerSection.qml
+    features/settings/FontSelector.qml
+    features/toolbar/DanmakuToolbar.qml
+    features/toolbar/ToolbarActions.qml
+    features/toolbar/ToolbarOpacityPopup.qml
+    features/toolbar/ToolbarSeekPopup.qml
+    i18n/I18n.qml
+    pages/AboutPage.qml
+    pages/HomePage.qml
+    pages/LogsPage.qml
+    pages/MediaLibraryPage.qml
+    pages/PlayerPage.qml
+    pages/SettingsPage.qml
+    shell/AppErrorBanner.qml
+    shell/MainPageStack.qml
+    shell/NavigationIndicator.qml
+    shell/NavigationPane.qml
+    shell/ShellDialogs.qml
+    shell/WindowCaptionButtons.qml
+    theme/FluentPalette.qml
+    theme/LayoutMetrics.qml
+    theme/MotionSettings.qml
+    theme/PopupStyle.qml
+    theme/ScrollStyle.qml
+    theme/Ui.qml
+    windows/MatchingRecoveryWindow.qml
+    windows/OverlayWindow.qml
+    windows/ToolbarWindow.qml
+)
+set(danmax_qml_files "${danmax_qml_files}" PARENT_SCOPE)
+qt_add_qml_module(danmaku_app URI DanmaX VERSION 1.0 QML_FILES ${danmax_qml_files})
 target_link_libraries(danmaku_app PRIVATE danmaku_runtime Qt6::Quick Qt6::QuickControls2 QWindowKit::Quick)
 danmaku_compile_options(danmaku_app)

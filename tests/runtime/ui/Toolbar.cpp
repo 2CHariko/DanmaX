@@ -102,7 +102,7 @@ void UiWorkflowTests::debugHudLongTitleLayout() {
         QVERIFY2(fixture.isReady(), qPrintable(fixture.errorString()));
         std::unique_ptr<QObject> backend(fixture.create());
         QVERIFY(backend);
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/OverlayWindow.qml")));
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/windows/OverlayWindow.qml")));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties({{"backend", QVariant::fromValue(backend.get())}}));
         auto* window = qobject_cast<QQuickWindow*>(object.get());

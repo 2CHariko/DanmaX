@@ -22,6 +22,30 @@ foreach ($scope in @('qml','src/application/AppController.h','src/application/No
 }
 Write-Host "已核对 $Baseline 的静态对象名、播放属性与命令名称。"
 
+# The application and the test fixture share this explicit QML manifest.
+$qmlRoot = Join-Path $root 'qml'
+$sources = Get-ChildItem -LiteralPath $qmlRoot -Recurse -File -Filter '*.qml'
+$paths = foreach ($source in $sources) {
+    $relative = [IO.Path]::GetRelativePath($qmlRoot, $source.FullName).Replace('\','/')
+    $lines = Get-Content -LiteralPath $source.FullName
+    if ($relative.StartsWith('controls/')) {
+        if ($lines -match '^\s*import\s+"(?:\.\./)*(?:shell|features|pages|windows)(?:/|")' -or
+            $lines -match '\bproperty\s+(?:QtObject|var)\s+backend\b') {
+            throw "通用控件依赖了业务层或控制器。请检查 $relative"
+        }
+    }
+    if ($lines -match '^\s*import\s+QtQuick\.Controls\..*\.impl\b|background\??\.selector\b') {
+        throw "控件使用了 Qt 样式内部接口。请检查 $relative"
+    }
+    $relative
+}
+$registered = foreach ($line in Get-Content -LiteralPath (Join-Path $qmlRoot 'CMakeLists.txt')) {
+    if ($line -match '^\s+([\w/.-]+\.qml)\s*$') { $Matches[1] }
+}
+$difference = Compare-Object $paths $registered -CaseSensitive
+if ($difference) { throw "QML 源码和模块清单不一致。请检查 $($difference.InputObject -join ', ')" }
+Write-Host "已核对 $($paths.Count) 个 QML 文件、通用控件依赖和公开样式接口。"
+
 if ($Test) {
     . "$PSScriptRoot/common.ps1"
     Invoke-ProjectEnvironment {

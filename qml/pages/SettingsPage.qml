@@ -1,22 +1,29 @@
 import QtQuick
-import "../theme"
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import "../components"
+import "../controls/cards"
+import "../controls/layout"
+import "../controls/popups"
+import "../features/players"
+import "../features/settings"
 import "../i18n"
 
 PageFrame {
     id: page
-    required property QtObject backend
+    required property QtObject settings
+    required property QtObject players
+    required property QtObject metadata
+    required property var screens
+    required property var fontFamilies
     property QtObject backdrop: null
-    readonly property var values: backend.settings.values
+    readonly property var values: page.settings.values
     title: I18n.settings.title
     description: I18n.settings.description
     function focusOnlineSettings() { servers.focusOnlineSettings() }
-    function put(key, value) { backend.settings.setValue(key, value) }
+    function put(key, value) { page.settings.setValue(key, value) }
 
-    ExternalPlayerPane { backend: page.backend; Layout.fillWidth: true }
+    ExternalPlayerPane { store: page.players; Layout.fillWidth: true }
 
     SettingsSection {
         title: I18n.settings.appearanceSection; Layout.fillWidth: true
@@ -57,7 +64,7 @@ PageFrame {
         SettingsRow {
             title: I18n.settings.fontFamilyTitle
             description: I18n.settings.fontFamilyDesc
-            FontSelector { families: page.backend.fontFamilies; family: page.values.fontFamily; onFamilySelected: function(name) { page.put("fontFamily", name) } }
+            FontSelector { families: page.fontFamilies; family: page.values.fontFamily; onFamilySelected: function(name) { page.put("fontFamily", name) } }
         }
         SettingsRow {
             title: I18n.settings.fontSizeTitle
@@ -127,12 +134,12 @@ PageFrame {
                 onValueModified: page.put("timeOffset", value / 10)
             }
         }
-        SettingsRow { title: I18n.settings.screenTitle; AppComboBox { model: page.backend.screens; currentIndex: Math.min(page.values.screenIndex, count - 1); implicitWidth: 240; Accessible.name: I18n.settings.screenAccessible; onActivated: page.put("screenIndex", currentIndex) } }
+        SettingsRow { title: I18n.settings.screenTitle; AppComboBox { model: page.screens; currentIndex: Math.min(page.values.screenIndex, count - 1); implicitWidth: 240; Accessible.name: I18n.settings.screenAccessible; onActivated: page.put("screenIndex", currentIndex) } }
         SettingsRow { title: I18n.settings.onTopTitle; AppComboBox { objectName: "onTopChoice"; model: I18n.settings.onTopOptions; currentIndex: page.values.onTop; implicitWidth: 160; Accessible.name: I18n.settings.onTopAccessible; onActivated: page.put("onTop", currentIndex) } }
         SettingsRow { title: I18n.settings.foregroundOnlyTitle; description: I18n.settings.foregroundOnlyDesc; Switch { checked: page.values.foregroundOnly; Accessible.name: I18n.settings.foregroundOnlyAccessible; onToggled: page.put("foregroundOnly", checked) } }
     }
 
-    DanmakuServerSection { id: servers; backend: page.backend }
+    DanmakuServerSection { id: servers; settings: page.settings }
 
     SettingsSection {
         objectName: "cacheGroup"
@@ -155,21 +162,21 @@ PageFrame {
         Layout.fillWidth: true
         SettingsRow {
             title: I18n.metadataCache.jsonTitle
-            description: I18n.format(I18n.metadataCache.usage, (page.backend.metadata.jsonCacheBytes / 1048576).toFixed(2), 64)
+            description: I18n.format(I18n.metadataCache.usage, (page.metadata.jsonCacheBytes / 1048576).toFixed(2), 64)
         }
         SettingsRow {
             title: I18n.metadataCache.coverTitle
-            description: I18n.format(I18n.metadataCache.usage, (page.backend.metadata.coverCacheBytes / 1048576).toFixed(2), 512)
+            description: I18n.format(I18n.metadataCache.usage, (page.metadata.coverCacheBytes / 1048576).toFixed(2), 512)
         }
         SettingsRow {
             title: I18n.metadataCache.clear
-            description: page.backend.metadata.clearingCache ? I18n.metadataCache.clearing : page.backend.metadata.cacheError || (page.backend.metadata.cacheCleared ? I18n.metadataCache.cleared : I18n.metadataCache.description)
+            description: page.metadata.clearingCache ? I18n.metadataCache.clearing : page.metadata.cacheError || (page.metadata.cacheCleared ? I18n.metadataCache.cleared : I18n.metadataCache.description)
             Button {
                 objectName: "clearMetadataCacheCard"
                 text: I18n.metadataCache.clearBtn
-                enabled: !page.backend.metadata.clearingCache
+                enabled: !page.metadata.clearingCache
                 Accessible.name: I18n.metadataCache.clear
-                onClicked: page.backend.metadata.clearMetadataCache()
+                onClicked: page.metadata.clearMetadataCache()
             }
         }
     }
@@ -216,6 +223,6 @@ PageFrame {
             }
         }
         Label { text: I18n.settings.resetDialogContent; wrapMode: Text.WordWrap }
-        onAccepted: page.backend.settings.reset()
+        onAccepted: page.settings.reset()
     }
 }

@@ -1,0 +1,302 @@
+import QtQuick
+import QtQuick.Controls.FluentWinUI3
+import QtQuick.Layouts
+import DanmaX.Native
+import "../../controls/cards"
+import "../../controls/feedback"
+import "../../controls/icons"
+import "../../controls/scrolling"
+import "../../i18n"
+import "../../theme"
+
+Item {
+    id: pane
+    readonly property bool popupBackdropRoot: true
+    required property QtObject session
+    readonly property QtObject recovery: session.automatic.recovery
+    property bool manualSearch: false
+    property bool allowLocalXml: false
+    property bool presented: false
+    property real minimumInset: 16
+    property bool titleCopied: false
+    implicitWidth: Math.round(660 * Ui.textScale)
+    implicitHeight: Math.round((manualSearch ? 340 : 520) * Ui.textScale)
+    readonly property QtObject activeLibrary: manualSearch ? session.library : session.automatic.library
+    readonly property real inset: Ui.scroll.inset(verticalBar.implicitWidth, minimumInset)
+    readonly property bool choosingXml: xmlPicker.busy
+    property string xmlPickerError: ""
+    signal cancelMatching()
+    signal openSettings()
+
+    onPresentedChanged: {
+        titleCopied = false
+        copiedTimer.stop()
+        if (!presented) {
+            closeChoicePopup()
+            xmlPicker.task = -1
+            xmlPicker.cancel()
+        } else {
+            xmlPickerError = ""
+            scroll.contentItem.contentY = scroll.contentItem.originY
+        }
+    }
+    Connections {
+        target: pane.recovery
+        function onChanged() {
+            pane.titleCopied = false
+            copiedTimer.stop()
+        }
+    }
+    Timer {
+        id: copiedTimer
+        interval: 1500
+        onTriggered: pane.titleCopied = false
+    }
+    function focusSearch() { return online.focusSearch() }
+    function closeChoicePopup() { return online.closeChoicePopup() }
+
+    ScrollView {
+        id: scroll
+        objectName: "recoveryScroll"
+        anchors.fill: parent
+        anchors.margins: pane.inset
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: AppScrollBar {
+            id: verticalBar
+            objectName: "recoveryVerticalScrollBar"
+            viewport: scroll
+            scrollTarget: scroll.contentItem
+            wheelRegion: pane
+            Accessible.name: I18n.matching.scrollBarAccessible
+        }
+        ColumnLayout {
+            id: contentColumn
+            width: scroll.availableWidth
+            spacing: 10
+
+            // 1. 顶部识别状态横幅
+            Control {
+                visible: !pane.manualSearch
+                Layout.fillWidth: true
+                leftPadding: Ui.layout.cardPaddingX
+                rightPadding: Ui.layout.cardPaddingX
+                topPadding: 10
+                bottomPadding: 10
+
+                background: InfoBarSurface {}
+
+                contentItem: GridLayout {
+                    id: bannerGrid
+                    columns: contentColumn.width < 480 * Ui.textScale ? 1 : 2
+                    columnSpacing: 12
+                    rowSpacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 10
+
+                        FluentIcon {
+                            visible: !Ui.highContrast
+                            source: Ui.icon("info")
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: pane.recovery.reason
+                            font.pixelSize: Ui.layout.bodySize
+                            font.weight: Font.DemiBold
+                            color: Ui.palette.textColor
+                            wrapMode: Text.WordWrap
+                            Accessible.role: Accessible.AlertMessage
+                        }
+                    }
+
+                    Rectangle {
+                        visible: pane.recovery.pauseStatus.length > 0
+                        Layout.alignment: bannerGrid.columns === 1 ? (Qt.AlignLeft | Qt.AlignVCenter) : (Qt.AlignRight | Qt.AlignVCenter)
+                        Layout.maximumWidth: Math.max(80, contentColumn.width - Ui.layout.cardPaddingX * 2)
+                        radius: 12
+                        implicitHeight: Math.round(24 * Ui.textScale)
+                        implicitWidth: Math.min(Layout.maximumWidth, pauseLabel.implicitWidth + 16)
+                        color: Ui.palette.badgeFill
+                        border.width: 1
+                        border.color: Ui.palette.cardBorder
+
+                        Label {
+                            id: pauseLabel
+                            anchors.centerIn: parent
+                            width: Math.min(implicitWidth, parent.width - 16)
+                            text: pane.recovery.pauseStatus
+                            font.pixelSize: Ui.layout.captionSize
+                            color: Ui.palette.secondaryText
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
+            // 2. 当前播放媒体信息卡片（标题与复制操作同行）
+            Control {
+                visible: !pane.manualSearch
+                Layout.fillWidth: true
+                leftPadding: Ui.layout.cardPaddingX
+                rightPadding: Ui.layout.cardPaddingX
+                topPadding: 10
+                bottomPadding: 10
+
+                background: CardSurface {}
+
+                contentItem: ColumnLayout {
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: I18n.matching.mediaInfoLabel
+                            font.pixelSize: Ui.layout.captionSize
+                            font.weight: Font.DemiBold
+                            color: Ui.palette.secondaryText
+                            elide: Text.ElideRight
+                        }
+
+                        Button {
+                            objectName: "copyRecoveryFileName"
+                            text: pane.titleCopied ? I18n.matching.copiedBtn : I18n.matching.copyFileNameBtn
+                            onClicked: {
+                                pane.session.copyRecoveryTitle()
+                                pane.titleCopied = true
+                                copiedTimer.restart()
+                            }
+                        }
+                    }
+
+                    TextArea {
+                        objectName: "recoveryFileName"
+                        Layout.fillWidth: true
+                        text: pane.recovery.title
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.WrapAnywhere
+                        Accessible.name: I18n.matching.fileNameAccessible
+                    }
+                }
+            }
+
+            // 3. 在线匹配弹幕主卡片
+            Control {
+                Layout.fillWidth: true
+                leftPadding: Ui.layout.cardPaddingX
+                rightPadding: Ui.layout.cardPaddingX
+                topPadding: 12
+                bottomPadding: 12
+
+                background: CardSurface {}
+
+                contentItem: ColumnLayout {
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        FluentIcon {
+                            visible: !Ui.highContrast
+                            source: Ui.icon("cloud")
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        Label {
+                            text: I18n.matching.onlineCardTitle
+                            font.pixelSize: Ui.layout.sectionHeaderSize
+                            font.weight: Font.DemiBold
+                            color: Ui.palette.textColor
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 4
+                            text: pane.manualSearch
+                                ? I18n.matching.onlineManualDesc
+                                : I18n.matching.onlineRecoveryDesc
+                            font.pixelSize: Ui.layout.captionSize
+                            color: Ui.palette.secondaryText
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    OnlineDanmakuPane {
+                        id: online
+                        nested: true
+                        enabled: !pane.session.loading
+                        Layout.fillWidth: true
+                        library: pane.activeLibrary
+                        loadActionText: I18n.matching.confirmLoadBtn
+                        onCancelled: pane.cancelMatching()
+                        onOpenSettings: {
+                            pane.cancelMatching()
+                            pane.openSettings()
+                        }
+                    }
+                }
+            }
+
+            // 4. 本地 XML 兜底卡片
+            SettingsRow {
+                visible: pane.allowLocalXml
+                iconSource: Ui.icon("open")
+                title: I18n.matching.localXmlTitle
+                description: I18n.matching.localXmlDesc
+
+                Button {
+                    objectName: "chooseRecoveryXml"
+                    text: I18n.matching.chooseLocalXmlBtn
+                    enabled: pane.presented && pane.session.canSelectSource && !xmlPicker.busy
+                    onClicked: {
+                        pane.xmlPickerError = ""
+                        xmlPicker.task = pane.session.taskId
+                        xmlPicker.open(pane.Window.window)
+                    }
+                }
+            }
+            Label {
+                visible: pane.allowLocalXml && pane.xmlPickerError.length > 0
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: Ui.palette.cautionText
+                text: pane.xmlPickerError
+                Accessible.role: Accessible.AlertMessage
+            }
+
+            // 5. 底部规则脚注
+            Label {
+                visible: !pane.manualSearch
+                Layout.fillWidth: true
+                text: I18n.matching.footerHint
+                font.pixelSize: Ui.layout.captionSize
+                color: Ui.palette.secondaryText
+                wrapMode: Text.WordWrap
+            }
+        }
+    }
+    RecoveryXmlPicker {
+        id: xmlPicker
+        objectName: "recoveryXmlPicker"
+        property double task: -1
+        onAccepted: function(file) {
+            if (pane.presented && task === pane.session.taskId && pane.session.canSelectSource)
+                pane.session.loadFile(file)
+        }
+        onFailed: function(message) { pane.xmlPickerError = message }
+    }
+}

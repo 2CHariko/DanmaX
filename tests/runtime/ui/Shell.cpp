@@ -1,4 +1,44 @@
 #include "../UiWorkflowTests.h"
+#include <QAccessibilityHints>
+
+void UiWorkflowTests::componentGallery() {
+    const auto original = QGuiApplication::styleHints()->colorScheme();
+    const auto restore = qScopeGuard([original] { QGuiApplication::styleHints()->setColorScheme(original); });
+    QFile file(QStringLiteral(DANMAKU_SOURCE_DIR "/tests/runtime/ui/ComponentGallery.qml"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.loadData(file.readAll(), QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/ComponentGallery.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto* dialog = window->findChild<QObject*>("galleryDialog"); QVERIFY(dialog);
+    auto* combo = window->findChild<QQuickItem*>("galleryCombo"); QVERIFY(combo);
+    auto* banner = window->findChild<QQuickItem*>("galleryWarning"); QVERIFY(banner);
+    auto* fill = banner->property("background").value<QQuickItem*>(); QVERIFY(fill);
+    const auto output = qEnvironmentVariable("DANMAKU_POPUP_ARTIFACTS");
+    if (!output.isEmpty()) QVERIFY(QDir().mkpath(output));
+    for (const auto scheme : {Qt::ColorScheme::Light, Qt::ColorScheme::Dark}) {
+        QGuiApplication::styleHints()->setColorScheme(scheme);
+        const auto suffix = scheme == Qt::ColorScheme::Dark ? "-dark.png" : "-light.png";
+        QTest::qWait(100);
+        QVERIFY(banner->height() >= 48);
+        if (QGuiApplication::styleHints()->accessibility()->contrastPreference() != Qt::ContrastPreference::HighContrast)
+            QCOMPARE(fill->property("color").value<QColor>(),
+                     QColor(scheme == Qt::ColorScheme::Dark ? "#433519" : "#FFF4CE"));
+        QVERIFY(combo->isVisible() && combo->width() >= 160);
+        if (!output.isEmpty()) QVERIFY(window->grabWindow().save(output + "/gallery" + suffix));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        if (!output.isEmpty()) QVERIFY(window->grabWindow().save(output + "/dialog" + suffix));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+    const int seconds = qBound(0, qEnvironmentVariableIntValue("DANMAKU_PREVIEW_SECONDS"), 300);
+    if (seconds > 0)
+        (void)QTest::qWaitFor([window] { return !window->isVisible(); }, seconds * 1000);
+    QCOMPARE(warnings.size(), 0);
+}
 
 void UiWorkflowTests::mainShellLayoutAndVectorIcons() {
         QTemporaryDir directory; AppController backend(directory.path());

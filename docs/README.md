@@ -88,7 +88,7 @@ docs/
 
 | 文档 | 标签 | 内容摘要 |
 |---|---|---|
-| [FluentWinUI3 界面设计系统与交互规范](ui/ui-design-system.md) | [规范] | 官方 FluentWinUI3 控件、`Ui.qml` 语义、独立卡片、`AppComboBox`、`AppScrollBar` 留白滚轮、原生对话框与 Fluent SVG 约束 |
+| [FluentWinUI3 界面设计系统与交互规范](ui/ui-design-system.md) | [规范] | QML 分层、组件预览、主题语义、卡片、弹窗、滚动、原生对话框与 Fluent SVG 约束 |
 | [DanmaX 官方看板娘设定集](ui/mascot-design.md) | [参考] | 官方角色“艾克斯”的视觉三视图、功能映射与 UI 状态差分规范 |
 
 ### 2.5 工程规范与自动化脚本（`docs/engineering/`）

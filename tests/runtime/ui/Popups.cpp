@@ -6,7 +6,7 @@ void UiWorkflowTests::popupSurfaceAndMotion() {
         engine.loadData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/popups"
 import "theme"
 ApplicationWindow {
     visible: true; width: 800; height: 600
@@ -107,7 +107,7 @@ void UiWorkflowTests::popupMaterialAndHitArea() {
     engine.loadData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/popups"
 import "theme"
 ApplicationWindow {
     id: host
@@ -363,7 +363,7 @@ void UiWorkflowTests::comboSelectedItemPlacement() {
         engine.loadData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/popups"
 ApplicationWindow {
     id: root; visible: true; width: 800; height: 600
     property real anchorY: 260
@@ -441,7 +441,7 @@ void UiWorkflowTests::comboMotionAndKeyboard() {
     engine.loadData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/popups"
 ApplicationWindow {
     visible: true; width: 800; height: 600
     AppComboBox {
@@ -498,7 +498,7 @@ void UiWorkflowTests::comboHoverDoesNotScroll() {
     engine.loadData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/popups"
 ApplicationWindow {
     visible: true; width: 800; height: 650
     AppComboBox {
@@ -660,7 +660,7 @@ void UiWorkflowTests::popupGeometryAndInput() {
         engine.loadData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/popups"
 ApplicationWindow {
     id: root
     visible: true

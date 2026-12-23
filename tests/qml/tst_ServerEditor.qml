@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../../qml/components"
+import "../../qml/features/settings"
 
 TestCase {
     name: "ServerEditor"

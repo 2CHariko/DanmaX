@@ -2,14 +2,16 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import "../components"
-import "../theme"
+import "../controls/cards"
+import "../controls/layout"
+import "../features/playback"
 import "../i18n"
+import "../theme"
 
 PageFrame {
     id: page
-    required property QtObject backend
-    readonly property QtObject session: backend.media
+    required property QtObject session
+    required property QtObject videoOpen
     title: I18n.media.title
     description: I18n.media.description
     onVisibleChanged: if (visible) session.recent.refresh()
@@ -17,43 +19,38 @@ PageFrame {
         const value = Math.max(0, Math.floor(seconds || 0))
         return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0")
     }
-    VideoOpenPane { backend: page.backend }
+    VideoOpenPane { media: page.session; videoOpen: page.videoOpen }
     SettingsSection {
         title: I18n.media.recentSection
         Label {
             Layout.fillWidth: true
             text: page.session.recent.error
             visible: text.length > 0
-            color: Ui.cautionText
+            color: Ui.palette.cautionText
             wrapMode: Text.WordWrap
         }
         Control {
             visible: page.session.recent.entries.length === 0
             Layout.fillWidth: true
-            leftPadding: Ui.cardPaddingX
-            rightPadding: Ui.cardPaddingX
+            leftPadding: Ui.layout.cardPaddingX
+            rightPadding: Ui.layout.cardPaddingX
             topPadding: 24
             bottomPadding: 24
-            background: Rectangle {
-                radius: Ui.cardRadius
-                color: Ui.cardBackground
-                border.width: 1
-                border.color: Ui.cardBorder
-            }
+            background: CardSurface {}
             contentItem: ColumnLayout {
                 spacing: 6
                 Label {
                     text: I18n.media.recentEmptyTitle
-                    font.pixelSize: Ui.bodySize
+                    font.pixelSize: Ui.layout.bodySize
                     font.weight: Font.DemiBold
-                    color: Ui.textColor
+                    color: Ui.palette.textColor
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
                 }
                 Label {
                     text: I18n.media.recentEmptyDesc
-                    font.pixelSize: Ui.captionSize
-                    color: Ui.secondaryText
+                    font.pixelSize: Ui.layout.captionSize
+                    color: Ui.palette.secondaryText
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true

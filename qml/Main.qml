@@ -2,10 +2,12 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QWindowKit 1.0
-import "components"
-import "pages"
-import "theme"
+import "features/anime"
+import "features/playback"
 import "i18n"
+import "shell"
+import "theme"
+import "windows"
 
 ApplicationWindow {
     id: root
@@ -36,7 +38,7 @@ ApplicationWindow {
         function onKeyboardInteraction() { nowPlayingBar.keyboardFocus = true }
     }
     readonly property string currentPageName: pages.pageName
-    readonly property bool compact: width < Ui.expandedNavigationWidth
+    readonly property bool compact: width < Ui.layout.expandedNavigationWidth
     readonly property real pageContentInset: pages.contentInset
     visible: false
     width: 1080; height: 760
@@ -66,9 +68,9 @@ ApplicationWindow {
         }
     }
     // Keep the swapchain alpha-capable across live material preference changes.
-    color: root.backdrop && root.backdrop.compatibilityOpaque ? Ui.windowSurface : "transparent"
+    color: root.backdrop && root.backdrop.compatibilityOpaque ? Ui.palette.windowSurface : "transparent"
     background: Rectangle {
-        color: root.watching ? Ui.playbackSurface : Ui.windowSurface
+        color: root.watching ? Ui.palette.playbackSurface : Ui.palette.windowSurface
     }
     function navigate(page) { pages.navigate(page) }
 
@@ -80,8 +82,8 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: workspace
             visible: !root.watching
-            anchors.leftMargin: (root.compact ? Ui.navigationCompactWidth : Ui.navigationExpandedWidth) + 1
-            color: Ui.contentAreaSurface
+            anchors.leftMargin: (root.compact ? Ui.layout.navigationCompactWidth : Ui.layout.navigationExpandedWidth) + 1
+            color: Ui.palette.contentAreaSurface
         }
     RowLayout {
         id: workspace
@@ -97,7 +99,7 @@ ApplicationWindow {
         Item {
             objectName: "mainNavigation"
             visible: !root.watching
-            Layout.preferredWidth: root.compact ? Ui.navigationCompactWidth : Ui.navigationExpandedWidth
+            Layout.preferredWidth: root.compact ? Ui.layout.navigationCompactWidth : Ui.layout.navigationExpandedWidth
             Layout.minimumWidth: Layout.preferredWidth
             Layout.maximumWidth: Layout.preferredWidth
             Layout.fillHeight: true
@@ -127,7 +129,7 @@ ApplicationWindow {
             visible: !root.watching
             Layout.fillHeight: true
             Layout.preferredWidth: 1
-            color: Ui.cardBorder
+            color: Ui.palette.divider
         }
 
         // 3. 右侧主内容区域
@@ -141,20 +143,20 @@ ApplicationWindow {
                 id: titleBar
                 objectName: "mainTitleBar"
                 visible: !root.presentation.fullscreen
-                Rectangle { anchors.fill: parent; visible: root.watching; color: Ui.playbackSurface }
+                Rectangle { anchors.fill: parent; visible: root.watching; color: Ui.palette.playbackSurface }
                 ToolButton {
                     id: watchingBack
                     objectName: "watchingBack"
                     visible: root.watching
                     anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter
                     text: I18n.window.back; icon.source: Ui.icon("chevron-left", true)
-                    palette.buttonText: Ui.playbackText; palette.button: Ui.playbackSurface
+                    palette.buttonText: Ui.palette.playbackText; palette.button: Ui.palette.playbackSurface
                     Accessible.name: I18n.window.backAccessible
                     onClicked: root.navigate(root.lastBrowsePage)
                 }
                 Layout.fillWidth: true
                 // Keep every page heading aligned with the homepage search layout.
-                Layout.preferredHeight: Math.max(44, homeSearch.height + 2 * Ui.titleBarVerticalPadding)
+                Layout.preferredHeight: Math.max(44, homeSearch.height + 2 * Ui.layout.titleBarVerticalPadding)
                 Layout.minimumHeight: Layout.preferredHeight
 
                 Item {
@@ -191,38 +193,17 @@ ApplicationWindow {
                 Layout.leftMargin: 0
                 Layout.rightMargin: 0
                 Layout.bottomMargin: 0
-                Layout.topMargin: root.watching ? 0 : Ui.pageHeaderGap
+                Layout.topMargin: root.watching ? 0 : Ui.layout.pageHeaderGap
                 spacing: 12
 
-            RowLayout {
-                id: errorBanner
-                objectName: "errorBanner"
-                readonly property bool general: root.backend.error.length > 0 && root.backend.error !== root.backend.media.error
-                readonly property QtObject settings: root.backend.settings
-                readonly property string message: general ? root.backend.error : settings.error
-                visible: message.length > 0
-                Layout.fillWidth: true
+            AppErrorBanner {
+                error: root.backend.error
+                mediaError: root.backend.media.error
+                settings: root.backend.settings
+                watching: root.watching
                 Layout.leftMargin: root.pageContentInset
                 Layout.rightMargin: root.pageContentInset
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: root.watching ? Ui.playbackText : Ui.textColor
-                    textFormat: Text.PlainText
-                    text: errorBanner.message
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: I18n.common.errorPrefix + text
-                }
-                Button {
-                    objectName: "errorBannerAction"
-                    text: errorBanner.general || errorBanner.settings.inputRejected ? I18n.common.close
-                        : errorBanner.settings.backupRequired ? I18n.common.backupAndSave : I18n.common.retrySave
-                    onClicked: {
-                        if (errorBanner.general) root.backend.clearError()
-                        else if (errorBanner.settings.inputRejected) errorBanner.settings.dismissInputError()
-                        else errorBanner.settings.retrySave()
-                    }
-                }
+                onDismissed: root.backend.clearError()
             }
 
             // 主页面堆栈
@@ -238,8 +219,8 @@ ApplicationWindow {
                     backend: root.backend
                     backdrop: root.backdrop
                     searchField: homeSearch
-                    onOpenVideo: pickers.openVideo()
-                    onOpenStandalone: pickers.openStandalone()
+                    onOpenVideo: dialogs.openVideo()
+                    onOpenStandalone: dialogs.openStandalone()
                 }
                 // Keep the outgoing page visible, but do not let clicks reach its controls.
                 MouseArea {
@@ -258,11 +239,17 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            backend: root.backend
-            onOpenVideo: pickers.openVideo()
-            onOpenStandalone: pickers.openStandalone()
-            onReplaceXml: pickers.replaceXml()
-            onShowSources: cachedDanmakuDialog.choose()
+            player: root.backend.nowPlaying
+            presentation: root.presentation
+            playerName: root.backend.videoOpen.playerName
+            danmakuVisible: root.backend.danmakuVisible
+            embeddedVideo: root.backend.embeddedVideo
+            onSetDanmakuVisible: value => root.backend.danmakuVisible = value
+            onRetryMatching: root.backend.media.retryMatching()
+            onOpenVideo: dialogs.openVideo()
+            onOpenStandalone: dialogs.openStandalone()
+            onReplaceXml: dialogs.replaceXml()
+            onShowSources: dialogs.showSources()
             onShowSettings: root.navigate(3)
             onShowPlaying: root.navigate(1)
         }
@@ -273,7 +260,7 @@ ApplicationWindow {
         objectName: "fullscreenControlsWindow"
         transientParent: root
         flags: Qt.Tool | Qt.FramelessWindowHint
-        color: Ui.playbackSurface
+        color: Ui.palette.playbackSurface
         width: root.width
         height: nowPlayingBar.implicitHeight
         visible: false
@@ -283,7 +270,8 @@ ApplicationWindow {
         id: dropFeedback
         anchors.fill: parent
         z: 10
-        backend: root.backend
+        media: root.backend.media
+        videoOpen: root.backend.videoOpen
         backgroundSource: mainScene
         paintFeedback: !root.backend.embeddedVideo
         // This is a sibling of the captured UI, outside the popup overlay.
@@ -292,8 +280,7 @@ ApplicationWindow {
             // passive, while menus and dialogs must still block file drops.
             && !root.Overlay.overlay.children.some(item => item.visible
                 && item !== dropFeedback.ToolTip.toolTip.contentItem?.parent)
-            && !(matchingWindow.item && matchingWindow.item.visible)
-            && !pickers.choosingPlayer
+            && !dialogs.blocksDrop
     }
 
     Window {
@@ -306,7 +293,8 @@ ApplicationWindow {
             && (dropFeedback.dragActive || root.backend.videoViewport.dragging)
         VideoDropOverlay {
             anchors.fill: parent
-            backend: root.backend
+            media: root.backend.media
+            videoOpen: root.backend.videoOpen
             backgroundSource: mainScene
             opaqueFeedback: true
             presentationOnly: true
@@ -315,38 +303,11 @@ ApplicationWindow {
         }
     }
 
-    MatchingRecoveryDialog {
-        objectName: "mediaMatchingRecoveryDialog"
-        allowLocalXml: true
-        backend: root.backend.media
-        onOpenSettings: root.navigate(3)
-        onManualSourceLoaded: root.navigate(1)
-    }
-    Loader {
-        id: matchingWindow
-        // Defer the independent window and its dialogs until an external task needs them.
-        active: false
-        sourceComponent: Component {
-            MatchingRecoveryWindow {
-                backend: root.backend
-                onOpenSettings: { root.backend.showMainWindow(); root.navigate(3) }
-            }
-        }
-        Connections {
-            target: root.backend.media.automatic.recovery
-            function onShowRequested() {
-                if (root.backend.embeddedVideo) return
-                matchingWindow.active = true
-                if (matchingWindow.item) matchingWindow.item.present()
-            }
-        }
-    }
-    DanmakuSearchDialog { backend: root.backend.standalone; onOpenSettings: root.navigate(3) }
-    CachedDanmakuDialog { id: cachedDanmakuDialog; player: root.backend.nowPlaying }
-    PlaybackFileDialogs {
-        id: pickers
+    ShellDialogs {
+        id: dialogs
+        anchors.fill: parent
         backend: root.backend
-        onPlayerPageRequested: root.navigate(1)
+        onNavigate: page => root.navigate(page)
     }
     OverlayWindow { id: overlay; backend: root.backend; visible: root.backend.overlayVisible }
     ToolbarWindow { id: toolbarWindow; backend: root.backend; overlayWindow: overlay }

@@ -1,13 +1,17 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
-import "../components"
-import "../theme"
+import "../controls/feedback"
+import "../controls/layout"
+import "../features/anime"
 import "../i18n"
+import "../theme"
 
 PageFrame {
     id: page
-    required property QtObject backend
+    required property QtObject metadata
+    required property QtObject library
+    signal loadCached(string key)
     required property Item searchField
     function focusFirstSearchResult() { searchPane.focusFirstResult() }
     signal openDanmakuForAnime(string title, string episodeTitle, real episodeNumber)
@@ -15,7 +19,7 @@ PageFrame {
     function showDetails(anime) {
         if (!anime || !(Number(anime.id) > 0)) return
         detailSubjectId = Number(anime.id)
-        backend.metadata.clearDetail()
+        page.metadata.clearDetail()
         detailDialog.present()
     }
 
@@ -26,21 +30,21 @@ PageFrame {
         Button {
             objectName: "refreshCalendar"
             text: I18n.home.refreshSchedule
-            enabled: !page.backend.metadata.loading
-            onClicked: page.backend.metadata.refreshCalendar(true)
+            enabled: !page.metadata.loading
+            onClicked: page.metadata.refreshCalendar(true)
         }
     ]
 
-    property int activeWeekday: backend.metadata.todayWeekday
-    readonly property bool coldLoading: (backend.metadata.loading && backend.metadata.weeklyCalendar.length === 0)
-        || (backend.metadata.homeClassifying && !backend.metadata.homeHeroAnime.id)
+    property int activeWeekday: page.metadata.todayWeekday
+    readonly property bool coldLoading: (page.metadata.loading && page.metadata.weeklyCalendar.length === 0)
+        || (page.metadata.homeClassifying && !page.metadata.homeHeroAnime.id)
     ContentReveal { id: heroReveal; target: heroBanner }
     ContentReveal { id: weeklyReveal; target: weeklyRail }
     ContentReveal { id: topReveal; target: topRatedRail }
 
     // 计算当前所选星期的番剧列表
     readonly property var currentWeekdayList: {
-        const cal = page.backend.metadata.homeWeeklyCalendar
+        const cal = page.metadata.homeWeeklyCalendar
         if (!cal || cal.length === 0) return []
         for (let i = 0; i < cal.length; ++i) {
             if (cal[i].weekdayId === page.activeWeekday) {
@@ -52,11 +56,11 @@ PageFrame {
 
     // 格式化本地弹幕缓存为最近在看卡片列表
     readonly property var recentWatchedList: {
-        const entries = page.backend.library.cachedEntries
+        const entries = page.library.cachedEntries
         if (!entries || entries.length === 0) return []
         const list = []
         const covers = {}
-        for (const day of page.backend.metadata.weeklyCalendar || []) {
+        for (const day of page.metadata.weeklyCalendar || []) {
             for (const anime of day.items || []) {
                 if (anime.cover) { covers[anime.title] = anime.cover; covers[anime.originalTitle] = anime.cover }
             }
@@ -84,7 +88,7 @@ PageFrame {
 
     AnimeSearchPane {
         id: searchPane
-        metadata: page.backend.metadata
+        metadata: page.metadata
         onDetailsRequested: anime => page.showDetails(anime)
         onRevealRequested: item => page.reveal(item)
     }
@@ -98,14 +102,14 @@ PageFrame {
     }
 
     Label {
-        readonly property string statusText: page.backend.metadata.loading
-            ? (page.backend.metadata.weeklyCalendar.length > 0 ? I18n.home.updatingCache : I18n.home.loadingCalendar)
-            : page.backend.metadata.error
+        readonly property string statusText: page.metadata.loading
+            ? (page.metadata.weeklyCalendar.length > 0 ? I18n.home.updatingCache : I18n.home.loadingCalendar)
+            : page.metadata.error
         visible: !searchPane.showingResults && statusText.length > 0
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         text: statusText
-        color: page.backend.metadata.loading ? Ui.secondaryText : Ui.cautionText
+        color: page.metadata.loading ? Ui.palette.secondaryText : Ui.palette.cautionText
         Accessible.role: Accessible.AlertMessage
     }
 
@@ -113,22 +117,22 @@ PageFrame {
     LoadingPlaceholder {
         objectName: "homeHeroSkeleton"
         loading: page.coldLoading && !searchPane.showingResults
-        hasContent: Boolean(page.backend.metadata.homeHeroAnime.id)
+        hasContent: Boolean(page.metadata.homeHeroAnime.id)
         appearance: "hero"
         onContentReady: heroReveal.restart()
     }
     HeroBanner {
         id: heroBanner
-        visible: !searchPane.showingResults && !page.coldLoading && Boolean(page.backend.metadata.homeHeroAnime.id)
-        anime: page.backend.metadata.homeHeroAnime
-        coverCache: page.backend.metadata.coverCache
+        visible: !searchPane.showingResults && !page.coldLoading && Boolean(page.metadata.homeHeroAnime.id)
+        anime: page.metadata.homeHeroAnime
+        coverCache: page.metadata.coverCache
         onWatchNowClicked: title => page.openDanmakuForAnime(title, "", 0)
         onDetailsClicked: anime => page.showDetails(anime)
     }
 
     // 2. 轨道一：继续追番 / 本地缓存历史（有历史记录时展示）
     AnimeRail {
-        coverCache: page.backend.metadata.coverCache
+        coverCache: page.metadata.coverCache
         visible: !searchPane.showingResults && Boolean(page.recentWatchedList && page.recentWatchedList.length > 0)
         title: I18n.home.continueWatching
         onVerticalScrollRequested: (pixels, angle) => page.scrollVertical(pixels, angle)
@@ -136,7 +140,7 @@ PageFrame {
         onCardClicked: anime => {
             if (!anime) return
             if (anime.key && anime.key.length > 0) {
-                page.backend.loadCachedDanmaku(anime.key)
+                page.loadCached(anime.key)
             } else {
                 page.openDanmakuForAnime(anime.title, "", 0)
             }
@@ -146,14 +150,14 @@ PageFrame {
     // 3. 轨道二：今日新番 / 追番周历（支持周一至周日 7 天 Tab 快速切换）
     LoadingPlaceholder {
         objectName: "homeCalendarSkeleton"
-        loading: !searchPane.showingResults && (page.coldLoading || (page.backend.metadata.homeClassifying && page.currentWeekdayList.length === 0))
+        loading: !searchPane.showingResults && (page.coldLoading || (page.metadata.homeClassifying && page.currentWeekdayList.length === 0))
         hasContent: page.currentWeekdayList.length > 0
         appearance: "cards"
         onContentReady: weeklyReveal.restart()
     }
     AnimeRail {
         id: weeklyRail
-        coverCache: page.backend.metadata.coverCache
+        coverCache: page.metadata.coverCache
         visible: !searchPane.showingResults && !page.coldLoading
         title: I18n.home.weeklyCalendar
         onVerticalScrollRequested: (pixels, angle) => page.scrollVertical(pixels, angle)
@@ -172,18 +176,18 @@ PageFrame {
     LoadingPlaceholder {
         objectName: "homeTopRatedSkeleton"
         loading: page.coldLoading && !searchPane.showingResults
-        hasContent: page.backend.metadata.homeTopRated.length > 0
+        hasContent: page.metadata.homeTopRated.length > 0
         appearance: "cards"
         onContentReady: topReveal.restart()
     }
     AnimeRail {
         id: topRatedRail
-        coverCache: page.backend.metadata.coverCache
+        coverCache: page.metadata.coverCache
         visible: !searchPane.showingResults && !page.coldLoading
         title: I18n.home.topRated
         emptyText: I18n.home.emptyTopRated
         onVerticalScrollRequested: (pixels, angle) => page.scrollVertical(pixels, angle)
-        model: page.backend.metadata.homeTopRated
+        model: page.metadata.homeTopRated
         onCardClicked: anime => {
             page.showDetails(anime)
         }
@@ -193,42 +197,42 @@ PageFrame {
     AnimeDetailDialog {
         id: detailDialog
         ownerVisible: page.visible
-        detail: page.backend.metadata.currentDetail
-        loading: page.backend.metadata.loadingDetail
-        loadingSubject: page.backend.metadata.loadingSubject
-        loadingEpisodes: page.backend.metadata.loadingEpisodes
-        episodesAvailable: page.backend.metadata.episodesAvailable
-        episodePage: page.backend.metadata.episodePage
-        episodeTotal: page.backend.metadata.episodeTotal
-        episodePageCount: page.backend.metadata.episodePageCount
-        stale: page.backend.metadata.detailStale
-        coverCache: page.backend.metadata.coverCache
-        error: page.backend.metadata.detailError
-        onLoadRequested: page.backend.metadata.fetchDetail(page.detailSubjectId)
-        onRetryRequested: page.backend.metadata.fetchDetail(page.detailSubjectId, true)
-        onEpisodePageRequested: index => page.backend.metadata.fetchEpisodePage(index)
+        detail: page.metadata.currentDetail
+        loading: page.metadata.loadingDetail
+        loadingSubject: page.metadata.loadingSubject
+        loadingEpisodes: page.metadata.loadingEpisodes
+        episodesAvailable: page.metadata.episodesAvailable
+        episodePage: page.metadata.episodePage
+        episodeTotal: page.metadata.episodeTotal
+        episodePageCount: page.metadata.episodePageCount
+        stale: page.metadata.detailStale
+        coverCache: page.metadata.coverCache
+        error: page.metadata.detailError
+        onLoadRequested: page.metadata.fetchDetail(page.detailSubjectId)
+        onRetryRequested: page.metadata.fetchDetail(page.detailSubjectId, true)
+        onEpisodePageRequested: index => page.metadata.fetchEpisodePage(index)
         onCloseRequested: {
             detailDialog.requested = false
-            page.backend.metadata.clearDetail()
+            page.metadata.clearDetail()
         }
         onWatchNowRequested: animeTitle => {
             detailDialog.requested = false
-            page.backend.metadata.clearDetail()
+            page.metadata.clearDetail()
             page.openDanmakuForAnime(animeTitle, "", 0)
         }
         onEpisodeSelected: (animeTitle, episodeTitle, episodeNumber) => {
             detailDialog.requested = false
-            page.backend.metadata.clearDetail()
+            page.metadata.clearDetail()
             page.openDanmakuForAnime(animeTitle, episodeTitle, episodeNumber)
         }
     }
 
     Component.onCompleted: {
-        page.backend.metadata.refreshCalendar(false)
+        page.metadata.refreshCalendar(false)
     }
     onVisibleChanged: {
-        if (!backend) return
-        if (!visible) backend.metadata.clearDetail()
-        else backend.metadata.refreshCalendar(false)
+        if (!page.metadata) return
+        if (!visible) page.metadata.clearDetail()
+        else page.metadata.refreshCalendar(false)
     }
 }

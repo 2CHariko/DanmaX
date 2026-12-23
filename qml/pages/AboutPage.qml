@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
-import "../components"
-import "../theme"
+import "../controls/cards"
+import "../controls/layout"
 import "../i18n"
+import "../theme"
 
 PageFrame {
     id: page
@@ -11,7 +12,7 @@ PageFrame {
 
     ColumnLayout {
         Layout.fillWidth: true
-        spacing: Ui.sectionGap
+        spacing: Ui.layout.sectionGap
 
         // 1. 顶部应用品牌信息（全视口真正水平居中）
         ColumnLayout {
@@ -31,25 +32,25 @@ PageFrame {
 
             Label {
                 text: I18n.nav.appTitle
-                font.pixelSize: Ui.titleSize
+                font.pixelSize: Ui.layout.titleSize
                 font.weight: Font.DemiBold
-                color: Ui.textColor
+                color: Ui.palette.textColor
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
             }
 
             Label {
                 text: I18n.format(I18n.about.versionFormat, Qt.application.version)
-                color: Ui.secondaryText
-                font.pixelSize: Ui.captionSize
+                color: Ui.palette.secondaryText
+                font.pixelSize: Ui.layout.captionSize
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
             }
 
             Label {
                 text: I18n.about.appDescription
-                color: Ui.secondaryText
-                font.pixelSize: Ui.captionSize
+                color: Ui.palette.secondaryText
+                font.pixelSize: Ui.layout.captionSize
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
@@ -63,14 +64,14 @@ PageFrame {
 
             Label {
                 text: I18n.about.feedbackSection
-                font.pixelSize: Ui.sectionHeaderSize
+                font.pixelSize: Ui.layout.sectionHeaderSize
                 font.weight: Font.DemiBold
-                color: Ui.textColor
+                color: Ui.palette.textColor
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: Ui.cardGap
+                spacing: Ui.layout.cardGap
 
                 ActionCard {
                     objectName: "reportBugCard"
@@ -105,9 +106,9 @@ PageFrame {
 
             Label {
                 text: I18n.about.otherLinksSection
-                font.pixelSize: Ui.sectionHeaderSize
+                font.pixelSize: Ui.layout.sectionHeaderSize
                 font.weight: Font.DemiBold
-                color: Ui.textColor
+                color: Ui.palette.textColor
             }
 
             Flow {
@@ -130,8 +131,8 @@ PageFrame {
                         Label {
                             id: linkText
                             text: linkItem.modelData.label
-                            font.pixelSize: Ui.bodySize
-                            color: Ui.highContrast ? palette.link : linkArea.containsMouse ? Ui.linkHoverText : Ui.accentColor
+                            font.pixelSize: Ui.layout.bodySize
+                            color: Ui.highContrast ? palette.link : linkArea.containsMouse ? Ui.palette.linkHoverText : Ui.palette.accentColor
                             font.underline: linkArea.containsMouse
                         }
 

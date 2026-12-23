@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../../qml/components"
+import "../../qml/features/playback"
 
 Item {
     width: 640

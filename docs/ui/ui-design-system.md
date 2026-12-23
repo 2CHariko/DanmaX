@@ -7,12 +7,39 @@
 
 ## 1. 控件库边界与主题语义
 
+### 组件分层
+
+所有正式组件由 [QML 模块清单](../../qml/CMakeLists.txt)注册到 `DanmaX 1.0`。应用和界面测试共用清单。移动组件时更新导入和清单，测试按清单生成独立的导入目录，避免加载旧位置残留的文件。
+
+| 路径 | 职责和依赖 |
+|---|---|
+| `qml/Main.qml`、`qml/shell/` | 接收 C++ 注入的控制器，装配主窗口、导航和播放栏。`MainPageStack` 将模型和操作传给页面，`ShellDialogs` 协调跨页对话框和文件选择，`AppErrorBanner` 处理错误来源及操作。 |
+| `qml/windows/` | 管理弹幕覆盖窗、工具栏和匹配恢复窗口。保留原生窗口生命周期、激活与穿透边界。 |
+| `qml/pages/` | 组合六个页面。显式声明所需模型与状态，通过信号请求跨页操作。 |
+| `qml/features/` | 按番剧、播放、播放器、弹幕、设置和工具栏划分。工具栏宿主负责连接控制器，子控件只接收所需状态和操作。 |
+| `qml/controls/` | 共享卡片、反馈、图标、页面布局、弹窗与滚动控件。禁止反向导入页面、业务组件、应用外壳或窗口。 |
+| `qml/theme/`、`qml/i18n/` | 通过 `Ui` 和 `I18n` 提供界面语义和文案。 |
+
+### 主题入口
+
+[Ui.qml](../../qml/theme/Ui.qml) 统一接收主题、文本缩放、透明效果、动画和对比度偏好。各组通过只读属性公开，组件不单独实例化它们。
+
+| 入口 | 实现 | 内容 |
+|---|---|---|
+| `Ui.palette` | `FluentPalette.qml` | 文字、卡片、分隔线、状态色与观看模式 |
+| `Ui.layout` | `LayoutMetrics.qml` | 字号、页面边距、卡片和导航尺寸 |
+| `Ui.motion` | `MotionSettings.qml` | 导航、悬停、占位和工具栏动画 |
+| `Ui.popup` | `PopupStyle.qml` | 弹窗尺寸、状态、材质、动画和采样边界 |
+| `Ui.scroll` | `ScrollStyle.qml` | 滚动条尺寸、配色、动效和滚轮步长 |
+
+### 控件行为
+
 - **官方控件保真**。按钮、开关、输入框、下拉主体、滑块和标签页保持 Qt 官方 FluentWinUI3 默认实现。仅在第 3、4 节的共享组件中通过公开属性定制弹窗和滚动条。保留 Qt 控件的焦点管理、键盘导航、无障碍和按钮角色。严禁调用 Qt 私有样式 API。Qt 6.11 下允许将 `TabButton` 的公开 `icon.color` 绑定至 `palette.buttonText`。
 - **主题管理**：默认跟随系统主题，用户选项仅为 **系统**、**浅色**、**深色**；主题色、字号、间距与圆角统一集中于 `qml/theme/Ui.qml` 语义层管理，禁止在各页面散落固定浅色 `palette` 或硬编码状态颜色。系统启用高对比度时单独适配并跟随系统语义。
 - **卡片与标签**。在对比度主题下，卡片悬停或按下时使用系统高亮背景。直接显示在高亮背景上的标题、说明和错误信息使用对应的高亮文本色。带独立背景的计数标签保留窗口背景色和窗口文本色。
-- **评分与封面**。首页横幅和详情页使用 `Ui.ratingFill`、`Ui.ratingBorder` 和 `Ui.ratingText`。封面上的文字和评分使用 `Ui.media*` 配色。对比度主题下，使用不透明的系统窗口背景承托封面文字。海报容器使用 `Ui.subtleFill`，计数标签使用 `Ui.badgeFill`。
+- **评分与封面**。首页横幅和详情页使用 `Ui.palette.ratingFill`、`Ui.palette.ratingBorder` 和 `Ui.palette.ratingText`。封面上的文字和评分使用 `Ui.palette.media*` 配色。对比度主题下，使用不透明的系统窗口背景承托封面文字。海报容器使用 `Ui.palette.subtleFill`，计数标签使用 `Ui.palette.badgeFill`。
 - **实时生效设置**：设置默认即时生效并保存，文本字段在完成编辑后校验提交，高频输入节流持久化；不提供统一的“应用全部”按钮，不要求无条件重启。
-- **错误反馈**。横幅的文本和操作指向同一来源。设置文件读取异常时显示“备份并保存当前设置”，写入失败时显示“重试保存”，无效输入可单独关闭。紧凑播放栏保留播放错误，键盘聚焦标题或悬停可查看完整原因。日志级别保留文字，错误和警告分别使用 `Ui.errorText` 和 `Ui.cautionText`。
+- **错误反馈**。横幅的文本和操作指向同一来源。设置文件读取异常时显示“备份并保存当前设置”，写入失败时显示“重试保存”，无效输入可单独关闭。紧凑播放栏保留播放错误，键盘聚焦标题或悬停可查看完整原因。日志级别保留文字，错误和警告分别使用 `Ui.palette.errorText` 和 `Ui.palette.cautionText`。
 
 ## 2. 主窗口布局、Mica 材质与内置观看例外
 
@@ -20,26 +47,28 @@
 
 - **主窗口结构**：常规最小尺寸 `800 × 600` 逻辑单位（可用工作区不足时降至工作区尺寸减 32），默认启动尺寸 `1080 × 760`；导航展开阈值为 `1008`。上部采用“左侧导航栏 + 右侧主内容区”并排布局，下部由全宽底部播放条独占；侧栏、主内容背景与 1 px 垂直分割线止于播放条顶部。
 - **侧栏导航规范**：使用标准 `ItemDelegate` 并配备左侧主题色胶囊指示条（Pill Indicator）；上部为 **首页 / 播放 / 媒体库**，底部依次为 **日志 / 关于 / 设置**。图标基准 `20`、图文间距 `12`、展开内边距 `16 / 12`，尺寸集中于 `Ui` 并响应文字缩放；窄屏收缩为纯图标模式，保留键盘焦点、可访问名称与工具提示。
-- **Mica 与沉浸式标题栏**：通过静态编译的 `QWindowKit` 与 `WindowBackdropController` 在主窗协同管理 Mica 底板与 Windows 11 Snap Layouts 贴靠布局。左侧导航栏透出原生 Mica，右侧主内容区叠加半透明基底色（`Ui.contentAreaSurface`）；顶部搜索框位于窗口按钮左侧居中区域（最大宽度 `440`、紧凑高度不低于 `28`），通过 QWindowKit 公开 API 排除拖拽命中。
+- **Mica 与沉浸式标题栏**：通过静态编译的 `QWindowKit` 与 `WindowBackdropController` 在主窗协同管理 Mica 底板与 Windows 11 Snap Layouts 贴靠布局。左侧导航栏透出原生 Mica，右侧主内容区叠加半透明基底色（`Ui.palette.contentAreaSurface`）；顶部搜索框位于窗口按钮左侧居中区域（最大宽度 `440`、紧凑高度不低于 `28`），通过 QWindowKit 公开 API 排除拖拽命中。
 - **内置视频观看布局例外**：仅当开发版内置播放器处于播放页时隐藏侧栏、垂直分割线与视频周围页面边距，窗口模式保留返回与 QWindowKit 窗口按钮及固定底栏，全屏模式隐藏标题栏并自动收起独立控制层；观看界面与底栏菜单通过 `Ui` 局部深色语义呈现，不改写全局主题。详见 [播放底栏与内置观看布局](../playback/playback-presentation.md)。
 
 ### 2.1 同级页面导航动效
 
 侧栏和周历各保留一个 Tab 停靠点。使用上、下键在侧栏移动焦点，使用左、右键在周历移动焦点。按 Enter 或空格确认。对比度主题下，当前页使用静态系统色标记，焦点框独立移动。
 
-主窗口沿用 Qt Quick Controls 的 FluentWinUI3 样式。动效参数集中在 `Ui.qml`，按微软 WinUI 源码的关键帧在 QML 中实现，不引入 Windows App SDK。
+主窗口沿用 Qt Quick Controls 的 FluentWinUI3 样式。页面动效参数集中在 `Ui.motion`，按微软 WinUI 源码的关键帧在 QML 中实现，不引入 Windows App SDK。
 
 - **页面切换**。参考 [EntranceNavigationTransitionInfo](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/dxaml/phone/lib/ThemeTransitions.cpp#L3180-L3207)。`selectedPage` 表示导航目标，`MainPageStack.currentIndex` 表示正在显示的页面。旧页先用 150 毫秒淡出，随后切换常驻页面。新页以完整不透明度从下方 140 个逻辑像素处上移，持续 300 毫秒。页面标题和正文一起移动。标题栏、侧栏和底栏不随页面移动。
 - **选中条**。参考 [NavigationView 同级选中条](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/NavigationView/NavigationView.cpp#L2452-L2510)。选中条与页面退场同时启动。DanmaX 按导航项所属的上、下两组选择动画，使用以下项目参数。
   - **组内移动**。前端用 200 毫秒伸展，后端用 400 毫秒收回。相邻项保持原伸缩效果。跨项时选中条中心继续移动，高度最多为 60 个逻辑像素。再次点击时从当前可见的两端继续运动。
   - **跨组切换**。选中条在原处用 100 毫秒收缩到零，移至目标行后用 180 毫秒展开到正常高度。收缩期间改选同一目标组中的其他项时，只更新落点。选中条不经过两组间的空白区域。
-  - **布局变化**。侧栏尺寸改变时立即对齐所选项。Qt 6.11 的 `ItemDelegate` 自带独立选中条，升级 Qt 时须检查背景中的 `selector` 和共享选中条是否重复绘制。
+  - **布局变化**。侧栏尺寸改变时立即对齐所选项。导航项通过 `ItemDelegate.background` 公开属性绘制状态底色，遵循 [NavigationViewItem 状态映射](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/NavigationView/NavigationView_themeresources.xaml#L9-L20)。常规主题只显示一个共享选中条。禁止读取或修改 Qt 样式内部的 `selector`。
 - **中断和焦点**。退场期间再次选择只更新目标页，选回原页即复位。退场结束后，若键盘焦点仍在页面堆栈上，焦点转到目标页标题。用户移到其他控件的焦点保持不变。导航到当前页不会重播转场。
 - **即时切换**。初始化、隐藏或最小化窗口、系统关闭动画、高对比度和内置视频观看期间跳过动效。进入或离开原生视频页时保持视频窗口静止。需要读坐标或操作目标页的测试等待 `navigationRunning` 结束。可设置 `DANMAKU_VIDEO_UI_ARTIFACTS` 并运行 `UiWorkflowTests::navigationMotion` 留存图像。采样过程会影响帧间隔，不能用于判定实时帧率。
 
 ## 3. Fluent 卡片组合与统一组件
 
-- **独立卡片体系**：`SettingsRow` 与 `ActionCard` 统一采用 `Ui.cardMinHeight`（`70 px`）、`Ui.cardPaddingX/Y`（`16 px` 内衬）、圆角、半透明背景（`Ui.cardBackground`）与 1 px 微细描边（`Ui.cardBorder`），卡片间保持 `4 px` 垂直间距（`Ui.cardGap`）。
+`CardSurface` 使用 [WinUI 主题资源](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/Common_themeresources_any.xaml)中的卡片背景和描边。分隔线使用 `Ui.palette.divider`。警告和错误横幅通过 `InfoBarSurface` 复用 [InfoBar](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/InfoBar/InfoBar_themeresources.xaml) 的状态底色、描边和最小高度。正文、操作和无障碍角色由宿主提供。工具栏提示窗按 [ToolTip 模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/ToolTip_themeresources.xaml#L76)设置内边距，保留独立非激活窗口。
+
+- **独立卡片体系**：`SettingsRow` 与 `ActionCard` 统一采用 `Ui.layout.cardMinHeight`（`70 px`）、`Ui.layout.cardPaddingX` 和 `Ui.layout.cardPaddingY`（`16 px` 内衬）、圆角、半透明背景（`Ui.palette.cardBackground`）与 1 px 微细描边（`Ui.palette.cardBorder`），卡片间保持 `4 px` 垂直间距（`Ui.layout.cardGap`）。
 - **分组容器**：`SettingsSection` 仅提供外置分组标题、说明与卡片流编排（`card: false` 时无外层大底板，仅在复合控制面板显式启用整体底板）。页面最大宽度 `1040`、组间距 `24`、宽窗边距 `32`、窄窗 `16`。设置页中的文字缓存、番剧元信息缓存、诊断与重置分组均默认展开展示（“关于”已独立为侧栏页面）。
 
 ### 浮层材质和模态对话框
@@ -66,7 +95,7 @@
 
 - **命令布局**。按 [WinUI MenuFlyout 模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/MenuFlyout_themeresources.xaml#L253-L274)采用鼠标输入的紧凑间距。以下尺寸均为逻辑像素，四边数值按左、上、右、下排列。菜单描边内上下各留 2。`AppMenuItem` 的背景内缩为 4、2、4、2，文字内边距为 11、4、11、5。高亮之间留 4，命中区覆盖整行。存在可勾选命令时，Qt 为所有命令统一预留 28 的勾选列。`AppMenuSeparator` 使用贯穿内容区的 1 像素分隔线，上下各留 1。
 - **尺寸和定位**。宽度根据标题和命令内容计算。项目采用 136 至 360 的范围并跟随文本缩放。窗口内浮层优先对准触发按钮中心，按设备像素对齐，距窗边预留 12。宽度不足时优先满足窗边约束。`AppMenuHeader` 使用纯文本，超长来源在行尾省略，悬停可查看全文。播放器按 [FlyoutPresenter 模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/FlyoutPresenter_themeresources.xaml#L19-L29)设置 16、15、16、17 的内边距。设置按钮靠右。高度受限时通过 `Flickable` 和 `AppScrollBar` 滚动，键盘聚焦时将按钮移入视口。
-- **背景色控制**。WinUI 菜单使用 Desktop Acrylic，信息浮层使用应用内 Acrylic。项目只采样同窗内容，通过 `Ui.menuChromaLimit` 和 `Ui.flyoutChromaLimit` 分别压缩鲜艳背景的色差。限值 16/255 和 28/255 是项目近似参数。下拉框沿用原有着色策略，不应用这两个限值。用 `popupMaterialAndHitArea` 检查高饱和度红蓝背景下的菜单色差、勾选列和行尾点击，用 `videoTaskMenusAndSourceLifetime`、`playbackFlyouts` 和 `popupSurfaceAndMotion` 检查三个入口的位置、键盘焦点及受限高度滚动。
+- **背景色控制**。WinUI 菜单使用 Desktop Acrylic，信息浮层使用应用内 Acrylic。项目只采样同窗内容，通过 `Ui.popup.menuChromaLimit` 和 `Ui.popup.flyoutChromaLimit` 分别压缩鲜艳背景的色差。限值 16/255 和 28/255 是项目近似参数。下拉框沿用原有着色策略，不应用这两个限值。用 `popupMaterialAndHitArea` 检查高饱和度红蓝背景下的菜单色差、勾选列和行尾点击，用 `videoTaskMenusAndSourceLifetime`、`playbackFlyouts` 和 `popupSurfaceAndMotion` 检查三个入口的位置、键盘焦点及受限高度滚动。
 - 参考微软的[菜单规范](https://learn.microsoft.com/windows/apps/develop/ui/controls/menus-and-context-menus)和[浮出控件规范](https://learn.microsoft.com/windows/apps/develop/ui/controls/dialogs-and-flyouts/flyouts)。弹幕和更多使用 `AppMenu`。当前来源显示在命令列表上方，不能获取菜单项焦点。鼠标打开时不预选命令，键盘打开时聚焦首个可用命令。播放器使用 `AppFlyout` 展示状态、名称和设置按钮。窄窗仍通过更多菜单进入播放器设置。
 - `PopupMotion` 参考 [WinUI MenuFlyout 方向和关闭比例](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/dxaml/xcp/dxaml/lib/MenuFlyout_Partial.cpp#L245-L268)。在打开时测量按钮位置。窗口内优先向上展开，空间不足时选可用空间较大的一侧。内容按最终高度布局，从靠近按钮的一侧裁剪揭示，保留 4 个逻辑像素的间距。项目采用 200 毫秒展开、120 毫秒收起，关闭动效或启用高对比度时立即切换。用 `popupSurfaceAndMotion` 和 `playbackFlyouts` 检查上下两种方向、锚点和焦点。
 - 工具栏的透明度和进度浮层复用 `PopupSurface`，保留原生非激活宿主及滑块拖动逻辑。宿主边缘没有足够的阴影空间，因此这两个浮层关闭外部阴影。
@@ -74,7 +103,7 @@
 ## 4. 统一滚动条与完整容器滚轮契约（`AppScrollBar`）
 
 - **组件边界**。页面、列表、对话框、下拉浮层和菜单统一使用 `AppScrollBar`。Qt Quick 的 `ScrollBar` 与 `Flickable` 或 `ListView` 保持关联，负责滑块定位、拖动和触摸滑行。`ScrollBarChrome` 管理轨道、箭头和显隐状态。`WheelMotion` 只处理所属视口单轴的滚动请求。禁止在页面中另设滚轮动画或向窗口重发事件。
-- **尺寸与布局**。按 [Microsoft 滚动控件指南](https://learn.microsoft.com/windows/apps/develop/ui/controls/scroll-controls)和 [WinUI 3 滚动条模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/ScrollBar_themeresources.xaml#L173-L198)设置 `Ui.qml`。交互区宽 16，轨道宽 12，滑块从 2 展开至 6，最短 30，单位均为逻辑像素。空间不足时优先保留滑块。独立通道距容器边缘 4，与内容至少间隔 8。通过 `Ui.scrollInset()` 一次性预留空间，展开、收起或淡出不得挤压内容。启用方向使用 `AsNeeded`，无需方向使用 `AlwaysOff`。
+- **尺寸与布局**。按 [Microsoft 滚动控件指南](https://learn.microsoft.com/windows/apps/develop/ui/controls/scroll-controls)和 [WinUI 3 滚动条模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/ScrollBar_themeresources.xaml#L173-L198)设置 `Ui.qml`。交互区宽 16，轨道宽 12，滑块从 2 展开至 6，最短 30，单位均为逻辑像素。空间不足时优先保留滑块。独立通道距容器边缘 4，与内容至少间隔 8。通过 `Ui.scroll.inset()` 一次性预留空间，展开、收起或淡出不得挤压内容。启用方向使用 `AsNeeded`，无需方向使用 `AlwaysOff`。
 - **紧凑浮层例外**。下拉列表和菜单使用覆盖式滚动条。下拉视口左右外边距均为 4，命令菜单的视口延伸到描边内侧。短列表不为滚动条预留空间。长列表保留相同的行宽和高亮内缩。滚动条优先接收自身范围内的输入，文字不进入滚动条命中区。禁止用行宽和溢出状态相互绑定。
 - **交互与主题**。滚动时显示细条，悬停 400 毫秒后展开，离开 500 毫秒后收起，空闲 2 秒后隐藏。展开和收起各用 167 毫秒，淡入淡出用 83 毫秒。点击箭头移动一行，点击轨道移动一页。遵循 Windows 的 [AutoHideScrollBars](https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.uisettings.autohidescrollbars) 设置，关闭自动隐藏时保持展开。对比度主题使用系统色。轨道使用 Qt 半透明填充，箭头使用微软官方 SVG。原生 Acrylic 材质和字形的像素一致性须单独对照。
 - **滚轮位移**。角度输入每 120 单位移动系统滚轮行数乘以 24 逻辑像素，单档最多一页。按带符号的比例累积目标，反向抵消，边界截断。动效开启时使用 Qt `NumberAnimation` 从当前位置向目标减速移动 210 毫秒。关闭动效时即刻到达相同目标。像素输入直接接管，保留设备惯性。拖动、外部定位和视口隐藏须停止未完成的动画，禁止给 `contentX` 或 `contentY` 添加全局动画。
@@ -99,6 +128,26 @@
 - **弹幕快捷工具栏与调试信息**：覆盖层调试信息默认宽 `320` 逻辑单位、标题最多两行纯文本省略。快捷工具栏以弹幕窗为所属窗口，由 `WindowLayerController` 统一协调 Z 序；顶部感应带与主条同宽、高 `10` 逻辑单位，未固定时离开整体区域 1 秒隐藏。
 
 ## 7. 验收要求
+
+### 组件预览
+
+构建 `windows-release` 后，在项目根目录用 PowerShell 7 运行以下命令。预览页只由 Qt Test 加载，不注册到正式应用。默认自动退出，设置 `DANMAKU_PREVIEW_SECONDS` 可保留交互窗口，最长 300 秒。
+
+```powershell
+. ./scripts/common.ps1
+Invoke-ProjectEnvironment {
+    $tools = Initialize-Toolchain
+    $env:QT_QUICK_BACKEND = 'rhi'
+    $env:QSG_RHI_BACKEND = 'd3d11'
+    $env:DANMAKU_POPUP_ARTIFACTS = Get-ProjectPath 'out/validation/ui-refactor'
+    $env:DANMAKU_PREVIEW_SECONDS = '60'
+    & (Get-ProjectPath 'out/build/windows-release/bin/ui_workflow_tests.exe') componentGallery
+}
+```
+
+检查深浅色卡片、警告横幅、下拉框、菜单、信息浮层和模态对话框。另运行 `pwsh -File scripts/verify-qml-contracts.ps1 -Baseline HEAD -Test` 检查对象名、模型接口与 QML 单元测试。
+
+### 回归范围
 
 UI 自动化与人工验收须覆盖：
 1. 三核心页面（首页、播放、媒体库/设置）的浅/深主题、`520` / `800` / `1080` 窗宽、放大文字（如 `13.5 pt`）与高 DPI 缩放；

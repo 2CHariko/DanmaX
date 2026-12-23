@@ -71,6 +71,7 @@ private slots:
     void realEmbeddedFullscreenDraftAndMenus();
     void standaloneMenusControlsAndTaskDialogs();
     void mainShellLayoutAndVectorIcons();
+    void componentGallery();
     void navigationMotion();
     void videoTaskMenusAndSourceLifetime();
     void dualWorkspaceNavigationAndRecentPlayback();

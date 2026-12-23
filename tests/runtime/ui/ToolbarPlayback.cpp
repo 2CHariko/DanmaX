@@ -9,13 +9,13 @@ void UiWorkflowTests::toolbarPlaybackWorkflow() {
         QObject::disconnect(backend.findChild<MediaMonitor*>(), nullptr, &backend, nullptr);
         QQmlApplicationEngine engine;
         QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
-        QQmlComponent overlayComponent(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/OverlayWindow.qml")));
+        QQmlComponent overlayComponent(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/windows/OverlayWindow.qml")));
         QVERIFY2(overlayComponent.isReady(), qPrintable(overlayComponent.errorString()));
         std::unique_ptr<QObject> overlayObject(overlayComponent.createWithInitialProperties({{"backend", QVariant::fromValue(&backend)}}));
         auto* overlay = qobject_cast<QQuickWindow*>(overlayObject.get());
         QVERIFY(overlay);
         auto* renderer = qobject_cast<DanmakuItem*>(overlay->property("renderer").value<QObject*>());
-        QQmlComponent toolbarComponent(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/ToolbarWindow.qml")));
+        QQmlComponent toolbarComponent(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/windows/ToolbarWindow.qml")));
         QVERIFY2(toolbarComponent.isReady(), qPrintable(toolbarComponent.errorString()));
         std::unique_ptr<QObject> toolbarObject(toolbarComponent.createWithInitialProperties(
             {{"backend", QVariant::fromValue(&backend)}, {"overlayWindow", QVariant::fromValue(overlayObject.get())}}));
@@ -184,7 +184,7 @@ void UiWorkflowTests::toolbarAutoHideWorkflow() {
         QVERIFY(settings->setValue("onTop", 1));
         QQmlApplicationEngine engine;
         QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
-        QQmlComponent overlayComponent(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/OverlayWindow.qml")));
+        QQmlComponent overlayComponent(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/windows/OverlayWindow.qml")));
         QVERIFY2(overlayComponent.isReady(), qPrintable(overlayComponent.errorString()));
         std::unique_ptr<QObject> overlayObject(overlayComponent.createWithInitialProperties(
             {{"backend", QVariant::fromValue(&backend)}}));
@@ -194,7 +194,7 @@ void UiWorkflowTests::toolbarAutoHideWorkflow() {
         auto* canvas = qobject_cast<DanmakuItem*>(overlay.property("renderer").value<QObject*>());
         QVERIFY(canvas);
         auto& renderer = *canvas;
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/ToolbarWindow.qml")));
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/windows/ToolbarWindow.qml")));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties(
             {{"backend", QVariant::fromValue(&backend)}, {"overlayWindow", QVariant::fromValue(overlayObject.get())}}));

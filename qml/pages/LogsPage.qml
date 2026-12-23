@@ -1,19 +1,22 @@
 import QtQuick
-import "../theme"
-import "../components"
+import "../controls/cards"
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "../controls/popups"
+import "../controls/scrolling"
 import "../i18n"
+import "../theme"
 
 ColumnLayout {
     id: page
-    required property QtObject backend
-    readonly property real contentInset: Ui.scrollInset(logScrollBar.implicitWidth,
-        Ui.pageMargin(Window.window ? Window.window.width : width))
+    required property QtObject logs
+    signal exportRequested(string path)
+    readonly property real contentInset: Ui.scroll.inset(logScrollBar.implicitWidth,
+        Ui.layout.pageMargin(Window.window ? Window.window.width : width))
     readonly property int matchingCount: {
-        const revision = backend.logs.count
-        return backend.logs.countForLevel(filter.currentIndex === 0 ? "" : filter.currentText)
+        const revision = page.logs.count
+        return page.logs.countForLevel(filter.currentIndex === 0 ? "" : filter.currentText)
     }
     function focusHeading() { heading.forceActiveFocus() }
     spacing: 20
@@ -24,9 +27,9 @@ ColumnLayout {
         Layout.rightMargin: page.contentInset
         objectName: "pageHeading"
         text: I18n.logs.title
-        font.pixelSize: Ui.titleSize
+        font.pixelSize: Ui.layout.titleSize
         font.weight: Font.DemiBold
-        color: Ui.textColor
+        color: Ui.palette.textColor
         Accessible.role: Accessible.Heading
     }
 
@@ -45,7 +48,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { text: I18n.logs.levelLabel; color: Ui.textColor }
+                Label { text: I18n.logs.levelLabel; color: Ui.palette.textColor }
                 AppComboBox {
                     id: filter
                     objectName: "logFilter"
@@ -60,13 +63,13 @@ ColumnLayout {
                 Layout.alignment: parent.columns === 1 ? Qt.AlignLeft : Qt.AlignRight
                 spacing: 8
                 Button { text: I18n.logs.exportBtn; onClicked: exportDialog.open() }
-                Button { text: I18n.logs.clearBtn; enabled: page.backend.logs.count > 0; onClicked: page.backend.logs.clear() }
+                Button { text: I18n.logs.clearBtn; enabled: page.logs.count > 0; onClicked: page.logs.clear() }
             }
         }
 
         Label {
-            text: I18n.format(I18n.logs.statsFormat, page.backend.logs.count, page.matchingCount)
-            color: Ui.secondaryText
+            text: I18n.format(I18n.logs.statsFormat, page.logs.count, page.matchingCount)
+            color: Ui.palette.secondaryText
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -76,19 +79,14 @@ ColumnLayout {
     Control {
         id: logPanel
         objectName: "logPanel"
-        readonly property real contentInset: Ui.scrollInset(logScrollBar.implicitWidth, 16)
+        readonly property real contentInset: Ui.scroll.inset(logScrollBar.implicitWidth, 16)
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.leftMargin: page.contentInset
         Layout.rightMargin: page.contentInset
         Layout.bottomMargin: 16
 
-        background: Rectangle {
-            radius: Ui.cardRadius
-            color: Ui.cardBackground
-            border.width: 1
-            border.color: Ui.cardBorder
-        }
+        background: CardSurface {}
 
         contentItem: Item {
             anchors.fill: parent
@@ -101,8 +99,8 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 visible: page.matchingCount === 0
-                text: page.backend.logs.count === 0 ? I18n.logs.emptyAll : I18n.logs.emptyFiltered
-                color: Ui.secondaryText
+                text: page.logs.count === 0 ? I18n.logs.emptyAll : I18n.logs.emptyFiltered
+                color: Ui.palette.secondaryText
             }
 
             ListView {
@@ -111,7 +109,7 @@ ColumnLayout {
                 anchors.margins: logPanel.contentInset
                 objectName: "logList"
                 clip: true
-                model: page.backend.logs
+                model: page.logs
                 ScrollBar.vertical: AppScrollBar {
                     id: logScrollBar
                     objectName: "logVerticalScrollBar"
@@ -136,7 +134,7 @@ ColumnLayout {
 
                         Label {
                             text: entry.time + " · " + entry.level
-                            color: entry.level === "ERROR" ? Ui.errorText : (entry.level === "WARNING" ? Ui.cautionText : Ui.secondaryText)
+                            color: entry.level === "ERROR" ? Ui.palette.errorText : (entry.level === "WARNING" ? Ui.palette.cautionText : Ui.palette.secondaryText)
                             font.weight: entry.level === "ERROR" ? Font.DemiBold : Font.Normal
                             Layout.fillWidth: true
                             wrapMode: Text.WrapAnywhere
@@ -144,7 +142,7 @@ ColumnLayout {
 
                         Label {
                             text: entry.message
-                            color: Ui.textColor
+                            color: Ui.palette.textColor
                             wrapMode: Text.WrapAnywhere
                             Layout.fillWidth: true
                             Accessible.name: entry.time + " " + entry.level + " " + text
@@ -160,6 +158,6 @@ ColumnLayout {
         title: I18n.logs.exportDialogTitle
         fileMode: FileDialog.SaveFile
         nameFilters: [I18n.logs.exportFilter]
-        onAccepted: page.backend.exportLogs(selectedFile.toString())
+        onAccepted: page.exportRequested(selectedFile.toString())
     }
 }

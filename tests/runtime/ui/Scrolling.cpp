@@ -6,7 +6,7 @@ void UiWorkflowTests::nativeWheelMotion() {
     engine.loadData(R"(
 import QtQuick
 import QtQuick.Layouts
-import "components"
+import "controls/layout"
 import "theme"
 Window {
     width: 640; height: 480; visible: true
@@ -122,7 +122,7 @@ void UiWorkflowTests::marginWheelCoverageAndLifecycle() {
         component.setData(R"(
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
-import "components"
+import "controls/scrolling"
 ApplicationWindow {
     id: root; visible: true; width: 640; height: 480
     property bool overflow: true

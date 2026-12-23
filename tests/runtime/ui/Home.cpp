@@ -260,7 +260,7 @@ void UiWorkflowTests::homePageWorkflow() {
         QCOMPARE(tagCount(), 0);
         QVERIFY(!expandTags->isVisible());
         QQmlExpression restoreDetailBinding(qmlContext(dialog), dialog,
-            QStringLiteral("detail = Qt.binding(function() { return page.backend.metadata.currentDetail })"));
+            QStringLiteral("detail = Qt.binding(function() { return page.metadata.currentDetail })"));
         restoreDetailBinding.evaluate();
         QVERIFY2(!restoreDetailBinding.hasError(), qPrintable(restoreDetailBinding.error().toString()));
         QTest::qWait(80);
@@ -387,7 +387,8 @@ void UiWorkflowTests::railScrollingAndEpisodeRanges() {
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
-import "components"
+import "controls/layout"
+import "features/anime"
 import "theme"
 ApplicationWindow {
     id: harness; width: 1080; height: 760; visible: true
