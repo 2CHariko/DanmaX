@@ -136,19 +136,7 @@ ColumnLayout {
                 anchors.fill: parent
                 acceptedButtons: Qt.NoButton
                 onWheel: wheel => {
-                    const shifted = (wheel.modifiers & Qt.ShiftModifier) !== 0
-                    const pixels = wheel.pixelDelta.x !== 0 || wheel.pixelDelta.y !== 0
-                    const dx = pixels ? wheel.pixelDelta.x : wheel.angleDelta.x
-                    const dy = pixels ? wheel.pixelDelta.y : wheel.angleDelta.y
-                    if (!shifted && Math.abs(dy) >= Math.abs(dx) && dy !== 0) {
-                        railRoot.verticalScrollRequested(wheel.pixelDelta.y, wheel.angleDelta.y)
-                        wheel.accepted = true
-                        return
-                    }
-                    const delta = dx || (shifted ? dy : 0)
-                    const next = Math.max(0, Math.min(Math.max(0, cardList.contentWidth - cardList.width), cardList.contentX - delta))
-                    wheel.accepted = delta !== 0 && next !== cardList.contentX
-                    if (wheel.accepted) cardList.contentX = next
+                    wheel.accepted = hbar.handleWheel(wheel)
                 }
             }
         }

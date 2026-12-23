@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import "../theme"
+import "../i18n"
 
 Menu {
     id: menu
@@ -17,7 +18,9 @@ Menu {
     topPadding: 2
     bottomPadding: 2
     leftPadding: 4
-    rightPadding: 4
+    // Menu sizes its actions to the full contentItem width. Keep the gutter
+    // outside it so overflow never changes row widths or feeds back into height.
+    rightPadding: 4 + Ui.scrollInset(menuBar.implicitWidth)
     leftInset: 0
     rightInset: 0
     topInset: 0
@@ -41,7 +44,16 @@ Menu {
             currentIndex: menu.currentIndex
             interactive: contentHeight > height
             keyNavigationEnabled: false
-            ScrollIndicator.vertical: ScrollIndicator {}
+            ScrollBar.vertical: AppScrollBar {
+                id: menuBar
+                viewport: list
+                parent: motion.parent
+                wheelRegion: motion.parent
+                y: motion.y + list.y
+                visible: menu.opened && list.interactive
+                watchingTheme: menu.watchingTheme
+                Accessible.name: I18n.common.optionsScrollBarAccessible
+            }
             header: Label {
                 width: list.width
                 height: menu.headerText.length ? implicitHeight : 0

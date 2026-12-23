@@ -102,5 +102,6 @@ private slots:
     void playbackFlyouts();
     void popupGeometryAndInput();
     void marginWheelCoverageAndLifecycle();
+    void nativeWheelMotion();
     void globalScrollLayout();
 };

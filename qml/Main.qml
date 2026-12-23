@@ -15,6 +15,7 @@ ApplicationWindow {
     Binding { target: root.backdrop; property: "compatibilityOpaque"; value: root.backend.videoViewport.active; when: root.backdrop !== null }
     Binding { target: Ui; property: "micaActive"; value: root.backdrop ? root.backdrop.effectiveMica : false }
     Binding { target: Ui; property: "systemAnimationsEnabled"; value: root.backend.uiPreferences.animationsEnabled }
+    Binding { target: Ui; property: "autoHideScrollBars"; value: root.backend.uiPreferences.autoHideScrollBars }
     property alias selectedPage: pages.selectedPage
     readonly property bool navigationRunning: pages.transitionRunning || navPane.indicatorMoving
     readonly property bool navigationMotion: visible && visibility !== Window.Minimized

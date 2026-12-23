@@ -93,8 +93,8 @@ void UiWorkflowTests::videoTaskMenusAndSourceLifetime() {
             settings->setValue("theme", theme); window->resize(width, width == 800 ? 600 : 760); QTest::qWait(80);
             checkWheelMargins(window, cacheBar, list, outer);
             list->setProperty("contentY", 0); cacheBar->setProperty("active", true); QTest::qWait(20);
-            const auto thumb = cacheBar->mapToScene(QPointF(cacheBar->width() / 2,
-                cacheBar->height() * cacheBar->property("size").toDouble() / 2)).toPoint();
+            auto* grip = cacheBar->property("contentItem").value<QQuickItem*>(); QVERIFY(grip);
+            const auto thumb = grip->mapToScene(grip->boundingRect().center()).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, thumb);
             QTest::mouseMove(window, thumb + QPoint(0, 60), 30);
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, thumb + QPoint(0, 60));
@@ -169,7 +169,8 @@ void UiWorkflowTests::dualWorkspaceNavigationAndRecentPlayback() {
                 .arg(point.x()).arg(point.y()).arg(pixel).arg(flick->width()).arg(flick->height()).arg(flick->property("contentHeight").toDouble())));
         }
         flick->setProperty("contentY", 0); bar->setProperty("active", true); QTest::qWait(80);
-        const auto thumb = bar->mapToScene(QPointF(bar->width()/2, bar->height()*bar->property("size").toDouble()/2)).toPoint();
+        auto* grip = bar->property("contentItem").value<QQuickItem*>(); QVERIFY(grip);
+        const auto thumb = grip->mapToScene(grip->boundingRect().center()).toPoint();
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, thumb); QTest::mouseMove(window, thumb + QPoint(0,60), 50);
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, thumb + QPoint(0,60)); QVERIFY(flick->property("contentY").toDouble() > 0);
         QPointer<QQuickItem> button = find(page, "playRecentVideo"); QVERIFY(button);
@@ -297,7 +298,8 @@ void UiWorkflowTests::externalPlayerConfigurationWorkflow() {
             }
             if (overflowing) {
                 flick->setProperty("contentY", 0); bar->setProperty("active", true); QTest::qWait(80);
-                const auto thumb = bar->mapToScene(QPointF(bar->width()/2, bar->height()*bar->property("size").toDouble()/2)).toPoint();
+                auto* grip = bar->property("contentItem").value<QQuickItem*>(); QVERIFY(grip);
+                const auto thumb = grip->mapToScene(grip->boundingRect().center()).toPoint();
                 QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, thumb);
                 QTest::mouseMove(window, thumb + QPoint(0, 60), 50);
                 QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, thumb + QPoint(0, 60));

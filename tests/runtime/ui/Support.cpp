@@ -44,6 +44,7 @@ void UiWorkflowTests::checkWheelMargins(QQuickWindow* window, QQuickItem* bar, Q
                     Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
                 QCoreApplication::sendEvent(window, &angle);
                 QTRY_VERIFY(flick->property("contentY").toReal() > start + 17);
+                QTRY_VERIFY(!bar->property("wheelMoving").toBool() && !flick->property("moving").toBool());
                 if (outer) QCOMPARE(outer->property("contentY").toReal(), outerStart);
             }
         }

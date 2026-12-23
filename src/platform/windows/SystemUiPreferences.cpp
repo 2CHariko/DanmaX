@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <windows.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <utility>
 
 SystemUiPreferences::SystemUiPreferences(QObject* parent, std::function<bool()> query)
@@ -20,7 +21,11 @@ SystemUiPreferences::~SystemUiPreferences() {
 }
 void SystemUiPreferences::refresh() {
     const bool enabled = query_();
-    if (animationsEnabled_ == enabled) return;
+    bool autoHide = autoHideScrollBars_;
+    try { autoHide = winrt::Windows::UI::ViewManagement::UISettings().AutoHideScrollBars(); }
+    catch (const winrt::hresult_error&) { /* Keep the last value on older Windows builds. */ }
+    if (animationsEnabled_ == enabled && autoHideScrollBars_ == autoHide) return;
+    autoHideScrollBars_ = autoHide;
     animationsEnabled_ = enabled;
     emit changed();
 }

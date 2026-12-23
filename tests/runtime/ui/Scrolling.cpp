@@ -1,5 +1,118 @@
 #include "../UiWorkflowTests.h"
 
+void UiWorkflowTests::nativeWheelMotion() {
+    QQmlApplicationEngine engine;
+    QSignalSpy warnings(&engine, &QQmlApplicationEngine::warnings);
+    engine.loadData(R"(
+import QtQuick
+import QtQuick.Layouts
+import "components"
+import "theme"
+Window {
+    width: 640; height: 480; visible: true
+    property bool animate: true
+    onAnimateChanged: Ui.systemAnimationsEnabled = animate
+    property bool autoHide: true
+    onAutoHideChanged: Ui.autoHideScrollBars = autoHide
+    readonly property bool motion: Ui.motionEnabled
+    PageFrame {
+        anchors.fill: parent
+        Item { Layout.preferredHeight: 3000; Layout.fillWidth: true }
+    }
+})", QUrl::fromLocalFile(QStringLiteral(DANMAKU_UI_DIR "/WheelHarness.qml")));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto* bar = window->findChild<QQuickItem*>("pageVerticalScrollBar");
+    QVERIFY(bar);
+    auto* flick = bar->property("scrollTarget").value<QQuickItem*>();
+    QVERIFY(flick);
+    auto offset = [&] { return flick->property("contentY").toReal(); };
+    auto moving = [&] { return bar->property("wheelMoving").toBool() || flick->property("moving").toBool(); };
+    QElapsedTimer clock;
+    clock.start();
+    auto wheel = [&](QPointF point, int angle) {
+        QWheelEvent event(point, window->mapToGlobal(point.toPoint()), {}, QPoint(0, angle),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        event.setTimestamp(clock.elapsed() + 1);
+        QCoreApplication::sendEvent(window, &event);
+    };
+    const QPointF body(320, 200);
+    auto* indicator = bar->findChild<QQuickItem*>("scrollThumb");
+    auto* increase = bar->findChild<QQuickItem*>("scrollIncrease");
+    QVERIFY(indicator && increase);
+    QCOMPARE(bar->width(), 16.0);
+    QTest::mouseMove(window, body.toPoint());
+    QTRY_COMPARE(indicator->width(), 2.0);
+    const auto distance = QGuiApplication::styleHints()->wheelScrollLines() * 24.0;
+    QVERIFY(distance > 0);
+    if (window->property("motion").toBool()) {
+        for (const auto point : {body, QPointF(4, 200), bar->mapToScene(QPointF(bar->width()/2, 200))}) {
+            flick->setProperty("contentY", 300);
+            wheel(point, -120);
+            QVERIFY(moving());
+            QCOMPARE(offset(), 300.0);
+            QTRY_VERIFY(offset() > 300 && moving());
+            const auto intermediate = offset();
+            QTRY_VERIFY(!moving());
+            QVERIFY(offset() > intermediate);
+            QVERIFY(qAbs(offset() - 300 - distance) < 1);
+        }
+        flick->setProperty("contentY", 300);
+        wheel(body, -120);
+        QTest::qWait(25);
+        wheel(QPointF(4, 200), -120);
+        QTest::qWait(25);
+        wheel(bar->mapToScene(QPointF(bar->width()/2, 200)), -120);
+        QTRY_VERIFY(!moving());
+        QCOMPARE(offset(), 300 + 3 * distance);
+        wheel(body, -120);
+        QTest::qWait(50);
+        wheel(body, 120);
+        QTRY_VERIFY(!moving());
+        QCOMPARE(offset(), 300 + 3 * distance);
+        for (int i = 0; i < 4; ++i) { wheel(body, -30); QTest::qWait(25); }
+        QTRY_VERIFY(!moving());
+        QCOMPARE(offset(), 300 + 4 * distance);
+        wheel(body, -120);
+        QTRY_VERIFY(moving() && offset() > 300 + 4 * distance);
+        flick->setProperty("contentY", 500);
+        QTRY_VERIFY(!moving());
+        QCOMPARE(offset(), 500.0);
+        wheel(body, -120);
+        QTRY_VERIFY(moving() && offset() > 500);
+        const auto beforePixel = offset();
+        QWheelEvent pixel(body, window->mapToGlobal(body.toPoint()), QPoint(0, 13), QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::ScrollMomentum, false);
+        QCoreApplication::sendEvent(window, &pixel);
+        QCOMPARE(offset(), beforePixel - 13);
+        QVERIFY(!moving());
+    }
+    window->setProperty("animate", false);
+    const auto start = offset();
+    wheel(body, -120);
+    QCOMPARE(offset(), start + distance);
+    QVERIFY(!moving());
+    QTest::mouseMove(window, bar->mapToScene(QPointF(8, 200)).toPoint());
+    QTRY_COMPARE(indicator->width(), 6.0);
+    QTRY_VERIFY(increase->isVisible());
+    auto* icon = increase->property("contentItem").value<QQuickItem*>();
+    QVERIFY(icon && icon->width() >= 12 && icon->height() >= 12);
+    const auto beforeClick = offset();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      increase->mapToScene(increase->boundingRect().center()).toPoint());
+    QCOMPARE(offset(), beforeClick + 24);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, bar->mapToScene(QPointF(8, 380)).toPoint());
+    QCOMPARE(offset(), beforeClick + 24 + flick->height());
+    QTest::mouseMove(window, body.toPoint());
+    QTRY_COMPARE(indicator->width(), 2.0);
+    QTRY_COMPARE(indicator->opacity(), 0.0);
+    window->setProperty("autoHide", false);
+    QTRY_COMPARE(indicator->width(), 6.0);
+    QCOMPARE(indicator->opacity(), 1.0);
+    QCOMPARE(warnings.size(), 0);
+}
+
 void UiWorkflowTests::marginWheelCoverageAndLifecycle() {
         QPointingDevice pad("Margin regression touchpad", 7001, QInputDevice::DeviceType::TouchPad,
             QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position | QInputDevice::Capability::Scroll
@@ -143,8 +256,8 @@ void UiWorkflowTests::globalScrollLayout() {
             bar->setProperty("position", 0.0);
             QTest::qWait(40);
             QVERIFY(bar->property("size").toReal() < 1);
-            const auto start = bar->mapToScene(QPointF(bar->width() / 2,
-                bar->height() * bar->property("size").toReal() / 2)).toPoint();
+            auto* grip = bar->property("contentItem").value<QQuickItem*>(); QVERIFY(grip);
+            const auto start = grip->mapToScene(grip->boundingRect().center()).toPoint();
             const auto end = bar->mapToScene(QPointF(bar->width() / 2, bar->height() * 0.85)).toPoint();
             QVERIFY(start.x() >= 0 && start.x() < window->width() && start.y() >= 0 && start.y() < window->height());
             QVERIFY(end.x() >= 0 && end.x() < window->width() && end.y() >= 0 && end.y() < window->height());
@@ -157,15 +270,18 @@ void UiWorkflowTests::globalScrollLayout() {
             bar->setProperty("position", 0.0); QTest::qWait(40);
             const auto start = flick->property("contentY").toReal();
             const auto outerStart = outer ? outer->property("contentY").toReal() : 0;
-            const auto point = bar->mapToScene(QPointF(bar->width() / 2,
-                std::min(40.0, bar->height() * bar->property("size").toReal() / 2)));
+            auto* grip = bar->property("contentItem").value<QQuickItem*>(); QVERIFY(grip);
+            const auto point = grip->mapToScene(grip->boundingRect().center());
             QCursor::setPos(window->mapToGlobal(point.toPoint())); QTest::mouseMove(window, point.toPoint());
             auto wheel = [&](QPoint pixels, QPoint angle, bool onTrack = false) {
                 const auto target = onTrack ? bar->mapToScene(QPointF(bar->width() / 2, bar->height() * 0.85)) : point;
                 QCursor::setPos(window->mapToGlobal(target.toPoint())); QTest::mouseMove(window, target.toPoint());
                 QWheelEvent event(target, window->mapToGlobal(target.toPoint()), pixels, angle,
                     Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                // Moving to the track may have advanced an animation frame.
+                const auto before = flick->property("contentY").toReal();
                 QCoreApplication::sendEvent(window, &event);
+                return before;
             };
             wheel({}, QPoint(0, -120));
             if (!overflowing) {
@@ -173,10 +289,10 @@ void UiWorkflowTests::globalScrollLayout() {
                 if (outer) QCOMPARE(outer->property("contentY").toReal(), outerStart);
                 return;
             }
-            QTRY_VERIFY(flick->property("contentY").toReal() > start);
-            const auto afterAngle = flick->property("contentY").toReal();
-            wheel(QPoint(0, 17), QPoint(0, -120), true);
-            QTRY_COMPARE(flick->property("contentY").toReal(), afterAngle - 17);
+            QTRY_VERIFY(flick->property("contentY").toReal() >= start + 17);
+            const auto afterAngle = wheel(QPoint(0, 17), QPoint(0, -120), true);
+            QCOMPARE(flick->property("contentY").toReal(), afterAngle - 17);
+            QVERIFY(!bar->property("wheelMoving").toBool());
             wheel(QPoint(0, -100000), {});
             QTRY_VERIFY(flick->property("atYEnd").toBool());
             const auto end = flick->property("contentY").toReal();
@@ -249,6 +365,10 @@ void UiWorkflowTests::globalScrollLayout() {
                 QTRY_VERIFY(!serverDialog->property("visible").toBool());
             }
         }
-        QCOMPARE(warnings.count(), 0);
+        QStringList errors;
+        for (const auto& args : warnings)
+            for (const auto& error : args.first().value<QList<QQmlError>>())
+                errors.append(error.toString());
+        QVERIFY2(warnings.isEmpty(), qPrintable(errors.join('\n')));
         backend.stop();
     }

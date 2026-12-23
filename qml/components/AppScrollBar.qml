@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.FluentWinUI3
 import "../theme"
 
-// Retain official visuals and drag behavior; route wheels outside the viewport.
+// Qt owns thumb geometry, drag capture and the attached Flickable binding.
 ScrollBar {
     id: bar
     required property Item viewport
@@ -21,25 +21,70 @@ ScrollBar {
     width: orientation === Qt.Horizontal ? viewport.width : implicitWidth
     height: orientation === Qt.Vertical ? viewport.height : implicitHeight
     policy: ScrollBar.AsNeeded
+    property bool watchingTheme: false
+    readonly property bool wheelMoving: motion.running
+    readonly property bool overflowing: size < 1 && size > 0
+    readonly property real endInset: chrome.arrows ? Ui.scrollTrackSize : 0
+    implicitWidth: Ui.scrollHitSize
+    implicitHeight: Ui.scrollHitSize
+    padding: 0
+    topPadding: vertical ? endInset : 0
+    bottomPadding: topPadding
+    leftPadding: horizontal ? endInset : 0
+    rightPadding: leftPadding
+    minimumSize: Math.min(1, Ui.scrollThumbMinimum / Math.max(1, vertical ? availableHeight : availableWidth))
+    hoverEnabled: true
+    onPressedChanged: if (pressed) motion.cancel()
+    onVisibleChanged: if (!visible) motion.cancel()
 
-    function scrollBy(pixels, angle) {
-        const flick = scrollTarget
-        if (!flick || !flick.enabled || !flick.interactive) return false
-        const vertical = orientation === Qt.Vertical
-        const origin = vertical ? flick.originY : flick.originX
-        const leading = vertical ? flick.topMargin : flick.leftMargin
-        const trailing = vertical ? flick.bottomMargin : flick.rightMargin
-        const extent = vertical ? flick.contentHeight - flick.height : flick.contentWidth - flick.width
-        const minimum = origin - leading
-        const maximum = Math.max(minimum, origin + extent + trailing)
-        const step = pixels || angle / 120 * Ui.wheelScrollStep
-        const position = vertical ? flick.contentY : flick.contentX
-        flick.cancelFlick()
-        const next = Math.max(minimum, Math.min(maximum, position - step))
-        if (vertical) flick.contentY = next
-        else flick.contentX = next
-        // Own the axis even at its bounds, so an outer list cannot also scroll.
-        return true
+    WheelMotion {
+        id: motion
+        view: bar.scrollTarget
+        vertical: bar.vertical
+    }
+    function scrollBy(pixels, angle) { return motion.scroll(pixels, angle) }
+
+    background: Item {}
+    contentItem: Item {
+        z: 1
+        objectName: "scrollThumbHitArea"
+        Rectangle {
+            objectName: "scrollThumb"
+            readonly property real thickness: Ui.scrollIndicatorSize +
+                (Ui.scrollThumbSize - Ui.scrollIndicatorSize) * chrome.expansion
+            readonly property real offset: (Ui.scrollHitSize - Ui.scrollThumbSize) / 2
+                + (Ui.scrollThumbSize - thickness)
+            x: bar.vertical ? offset : 0
+            y: bar.vertical ? 0 : offset
+            width: bar.vertical ? thickness : parent.width
+            height: bar.vertical ? parent.height : thickness
+            radius: thickness / 2
+            color: chrome.ink
+            opacity: bar.overflowing ? chrome.presence : 0
+            Behavior on opacity { enabled: Ui.motionEnabled; NumberAnimation { duration: Ui.scrollFadeDuration } }
+        }
+    }
+    ScrollBarChrome {
+        id: chrome
+        objectName: "scrollChrome"
+        anchors.fill: parent
+        visible: bar.overflowing
+        bar: bar
+        wheelMoving: motion.running
+        watching: bar.watchingTheme
+        onStepRequested: amount => motion.scroll(-amount, 0)
+    }
+
+    // A content handler sits below nested interactive children. The two
+    // region handlers below only own uncovered margins and the bar.
+    WheelHandler {
+        parent: bar.scrollTarget ? bar.scrollTarget.contentItem : null
+        target: null
+        enabled: bar.vertical && bar.visible && bar.enabled && bar.overflowing
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        orientation: Qt.Vertical
+        blocking: true
+        onWheel: event => { event.accepted = bar.handleWheel(event) }
     }
 
     function handleWheel(wheel) {

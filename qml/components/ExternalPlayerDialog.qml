@@ -123,15 +123,6 @@ Dialog {
             padding: 0
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            WheelHandler {
-                parent: playerScroll.contentItem
-                target: null
-                enabled: manager.visible
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                orientation: Qt.Vertical
-                blocking: true
-                onWheel: event => { event.accepted = playerBar.handleWheel(event) }
-            }
             ScrollBar.vertical: AppScrollBar {
                 id: playerBar
                 objectName: "externalPlayerScrollBar"

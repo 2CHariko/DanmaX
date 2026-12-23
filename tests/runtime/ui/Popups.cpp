@@ -255,7 +255,9 @@ ApplicationWindow {
             QCoreApplication::sendEvent(window, &wheel);
             QTRY_VERIFY2_WITH_TIMEOUT(top ? offset() > start : offset() < start,
                 qPrintable(QString("top=%1 edge=%2 offset=%3").arg(top).arg(atEdge).arg(offset())), 800);
-            QTRY_VERIFY(!list->property("moving").toBool());
+            auto* bar = choice->property("listScrollBar").value<QQuickItem*>();
+            QVERIFY(bar);
+            QTRY_VERIFY(!bar->property("wheelMoving").toBool() && !list->property("moving").toBool());
             QTest::qWait(100);
             if (!atEdge) reference = offset();
             else QVERIFY(qAbs(offset() - reference) <= 1);

@@ -7,7 +7,7 @@
 
 ## 1. 控件库边界与主题语义
 
-- **官方控件保真**：按钮、开关、输入框、下拉主体、滑块、标签页、对话框与滚动条均保持 Qt 官方 FluentWinUI3 默认实现、字体、圆角与交互状态，严禁调用 Qt 私有样式 API；`TabButton` 在 Qt 6.11 下允许将公开 `icon.color` 绑定至 `palette.buttonText`。
+- **官方控件保真**。按钮、开关、输入框、下拉主体、滑块、标签页与对话框保持 Qt 官方 FluentWinUI3 默认实现、字体、圆角与交互状态。滚动条仅在第 4 节规定的共享组件内定制公开属性。严禁调用 Qt 私有样式 API。Qt 6.11 下允许将 `TabButton` 的公开 `icon.color` 绑定至 `palette.buttonText`。
 - **主题管理**：默认跟随系统主题，用户选项仅为 **系统**、**浅色**、**深色**；主题色、字号、间距与圆角统一集中于 `qml/theme/Ui.qml` 语义层管理，禁止在各页面散落固定浅色 `palette` 或硬编码状态颜色。系统启用高对比度时单独适配并跟随系统语义。
 - **卡片与标签**。在对比度主题下，卡片悬停或按下时使用系统高亮背景。直接显示在高亮背景上的标题、说明和错误信息使用对应的高亮文本色。带独立背景的计数标签保留窗口背景色和窗口文本色。
 - **评分与封面**。首页横幅和详情页使用 `Ui.ratingFill`、`Ui.ratingBorder` 和 `Ui.ratingText`。封面上的文字和评分使用 `Ui.media*` 配色。对比度主题下，使用不透明的系统窗口背景承托封面文字。海报容器使用 `Ui.subtleFill`，计数标签使用 `Ui.badgeFill`。
@@ -56,8 +56,12 @@
 
 ## 4. 统一滚动条与完整容器滚轮契约（`AppScrollBar`）
 
-- **通道隔离布局**：所有控制界面（整页、内嵌列表、弹窗、下拉浮层与横向列表）统一复用 `AppScrollBar`。滚动条位于内容视口之外的独立留白通道内，完整交互区距所属容器边缘 `Ui.scrollEdgeInset`（`4` 逻辑单位），与内容至少间隔 `Ui.scrollGap`（`8`）。`Ui.scrollInset()` 按官方 `implicitWidth`/`implicitHeight` 与最小内边距较大值并按 4 单位向上取整；启用方向设为 `AsNeeded`，无需方向设为 `AlwaysOff`，显隐与溢出状态不得改变内容宽度或重复扣减条目宽度。
-- **完整容器滚轮兜底**：`AppScrollBar` 的 `wheelRegion` 必须显式关联所属完整容器，覆盖内容区、左侧留白、内容与滚动条之间、滑块/轨道、外侧留白及上下留白（排除弹窗底部动作区）。像素增量优先于角度增量；横向列表上的普通纵向滚轮/触控板手势交还外层页面，横向手势与 `Shift + 滚轮` 驱动列表自身；容器隐藏或销毁时自动停用并释放处理器。
+- **组件边界**。页面、列表、对话框、下拉浮层和菜单统一使用 `AppScrollBar`。Qt Quick 的 `ScrollBar` 与 `Flickable` 或 `ListView` 保持关联，负责滑块定位、拖动和触摸滑行。`ScrollBarChrome` 管理轨道、箭头和显隐状态。`WheelMotion` 只处理所属视口单轴的滚动请求。禁止在页面中另设滚轮动画或向窗口重发事件。
+- **尺寸与布局**。按 [Microsoft 滚动控件指南](https://learn.microsoft.com/windows/apps/develop/ui/controls/scroll-controls)和 [WinUI 3 滚动条模板](https://github.com/microsoft/microsoft-ui-xaml/blob/e776bd62dfa6322427ecb8f7c9843105f8f6ab03/controls/dev/CommonStyles/ScrollBar_themeresources.xaml#L173-L198)设置 `Ui.qml`。交互区宽 16，轨道宽 12，滑块从 2 展开至 6，最短 30，单位均为逻辑像素。空间不足时优先保留滑块。独立通道距容器边缘 4，与内容至少间隔 8。通过 `Ui.scrollInset()` 一次性预留空间，展开、收起或淡出不得挤压内容。启用方向使用 `AsNeeded`，无需方向使用 `AlwaysOff`。
+- **交互与主题**。滚动时显示细条，悬停 400 毫秒后展开，离开 500 毫秒后收起，空闲 2 秒后隐藏。展开和收起各用 167 毫秒，淡入淡出用 83 毫秒。点击箭头移动一行，点击轨道移动一页。遵循 Windows 的 [AutoHideScrollBars](https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.uisettings.autohidescrollbars) 设置，关闭自动隐藏时保持展开。对比度主题使用系统色。轨道使用 Qt 半透明填充，箭头使用微软官方 SVG。原生 Acrylic 材质和字形的像素一致性须单独对照。
+- **滚轮位移**。角度输入每 120 单位移动系统滚轮行数乘以 24 逻辑像素，单档最多一页。按带符号的比例累积目标，反向抵消，边界截断。动效开启时使用 Qt `NumberAnimation` 从当前位置向目标减速移动 210 毫秒。关闭动效时即刻到达相同目标。像素输入直接接管，保留设备惯性。拖动、外部定位和视口隐藏须停止未完成的动画，禁止给 `contentX` 或 `contentY` 添加全局动画。
+- **事件范围**。正文、滑块、轨道及四周留白共享目标。`wheelRegion` 默认使用视口父项，必要时显式指定完整容器和上下界，排除弹窗底部操作区。保留子控件优先处理权。横向列表将普通纵向输入交给外层页面，横向手势与 `Shift + 滚轮` 驱动列表自身。容器隐藏时停用处理器，销毁时释放处理器。
+- **回归验证**。运行 `UiWorkflowTests::nativeWheelMotion` 检查跨帧位移、连续与反向滚动、小角度累积、像素接管、减少动画、显隐与点击。运行 `marginWheelCoverageAndLifecycle`、`globalScrollLayout` 和 `railScrollingAndEpisodeRanges` 检查嵌套路由、边界、拖动和横向列表。真实鼠标、精密触控板、系统设置切换与混合 DPI 仍须实机验收。
 
 ## 5. 原生系统文件对话框与 Fluent SVG 图标资产
 

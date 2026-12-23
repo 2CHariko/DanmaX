@@ -109,7 +109,30 @@ QtObject {
     readonly property int popupItemPadding: 8
     readonly property int popupTextInset: 12
     readonly property int scrollGap: 8
-    readonly property int wheelScrollStep: Math.round(108 * textScale)
+    property bool autoHideScrollBars: true
+    readonly property int scrollHitSize: 16
+    readonly property int scrollTrackSize: 12
+    readonly property int scrollThumbSize: 6
+    readonly property int scrollIndicatorSize: 2
+    readonly property int scrollThumbMinimum: 30
+    readonly property int scrollArrowInset: 2
+    readonly property real scrollArrowPressedScale: 0.875
+    readonly property int scrollExpandDelay: 400
+    readonly property int scrollContractDelay: 500
+    readonly property int scrollHideDelay: 2000
+    readonly property int scrollMorphDuration: 167
+    readonly property var scrollMorphCurve: [0, 0, 0, 1, 1, 1]
+    readonly property int scrollFadeDuration: 83
+    readonly property int scrollRepeatInterval: 50
+    readonly property color scrollThumb: highContrast ? colors.windowText
+        : dark ? "#8BFFFFFF" : "#72000000"
+    readonly property color scrollArrowHover: highContrast ? colors.highlight
+        : dark ? "#C8FFFFFF" : "#9E000000"
+    readonly property color scrollTrack: highContrast ? colors.window
+        : dark ? "#F52C2C2C" : "#F5F9F9F9"
+    readonly property int scrollLine: 24
+    readonly property int wheelScrollStep: Application.styleHints.wheelScrollLines * scrollLine
+    readonly property int wheelDuration: 210
     readonly property int scrollEdgeInset: 4
     function scrollInset(thickness, minimum = 0) {
         return Math.ceil(Math.max(minimum, thickness + scrollGap + scrollEdgeInset) / 4) * 4

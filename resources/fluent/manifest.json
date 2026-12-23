@@ -177,6 +177,11 @@
       "sha256": "5ac1eac82df532662cd1bad2c8e55763846e1b258740bcbb0612a48d22630d40",
       "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Search/SVG/ic_fluent_search_20_regular.svg",
       "file": "search.svg"
+    },
+    {
+      "sha256": "f1829f0979a59e3edc5bcc113657f54772febe7a2f48409fd6c27ff5ebb47fe2",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/cd332ec1f90cda2fad16f86754f8da52f1e9ab30/assets/Caret%20Down/SVG/ic_fluent_caret_down_12_filled.svg",
+      "file": "caret-down.svg"
     }
   ],
   "derivedAssets": [
@@ -354,6 +359,11 @@
       "sha256": "218ece979110612dacc31712c6b767a80d8eb8ed6aeb3594cbbc49118f2d23a9",
       "file": "search-dark.svg",
       "source": "search.svg"
+    },
+    {
+      "sha256": "1bcd8c8079f761c83e50e02e16aff9b1d1f52a004e46982379f3b9a90969c5ef",
+      "file": "caret-down-dark.svg",
+      "source": "caret-down.svg"
     }
   ],
   "rendering": "Official SVG paths preserved; dark SVGs replace #212121 with #DEDEDE. Regenerate offline with scripts/prepare-fluent-assets.ps1 -Offline."

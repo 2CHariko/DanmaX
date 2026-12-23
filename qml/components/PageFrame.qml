@@ -31,27 +31,6 @@ ScrollView {
     function scrollVertical(pixels, angle) {
         verticalBar.scrollBy(pixels, angle)
     }
-    WheelHandler {
-        id: wheelHandler
-        // This handler intentionally preserves content-area mouse wheel behavior.
-        // AppScrollBar supplies the separate full-container padding fallback.
-        parent: page.contentItem ? page.contentItem.contentItem : null
-        target: null
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        orientation: Qt.Vertical
-        blocking: true
-        onWheel: (event) => {
-            const pixels = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
-            const dx = pixels ? event.pixelDelta.x : event.angleDelta.x
-            const dy = pixels ? event.pixelDelta.y : event.angleDelta.y
-            if (!(event.modifiers & Qt.ShiftModifier) && dy !== 0 && Math.abs(dy) >= Math.abs(dx)) {
-                page.scrollVertical(pixels ? dy : 0, pixels ? 0 : dy)
-                event.accepted = true
-            } else {
-                event.accepted = false
-            }
-        }
-    }
     function reveal(item) {
         const point = item.mapToItem(body, 0, 0)
         contentItem.contentY = Math.max(0, Math.min(point.y, contentItem.contentHeight - availableHeight))
